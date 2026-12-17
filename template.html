@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>青岛科技大学 · 高密校区 ｜ 3D 校园漫游</title><style>__STYLE__</style></head>
+<body>
+<canvas id="world" aria-label="高密校区三维校园，拖动旋转，滚轮缩放，右键平移"></canvas>
+<div id="shade"></div>
+<div id="labels"></div>
+<header>
+<div class="brand"><div class="crest"><img alt="" src="data:image/png;base64,__LOGO__"></div><div><strong>青岛科技大学<span></span>高密校区</strong><small>QUST &nbsp;·&nbsp; GAOMI CAMPUS</small></div></div>
+<div class="bar"><div id="period" class="glass"><button data-i="sun" title="晴昼">晴昼</button><button data-i="sunset" title="黄昏">黄昏</button><button data-i="moon" title="夜景">夜景</button></div>
+<button class="glass" id="help" data-i="help" title="操作与资料"></button>
+<button class="glass" id="full" data-i="full" title="全屏"></button></div>
+</header>
+<div id="side">
+<button class="glass" id="north" title="朝向正北"><span id="dial">N<svg viewBox="0 0 20 28"><path fill="#ed644c" d="M10 0L18 18L10 14L2 18Z"/><path fill="#7192a2" d="M10 28L18 18L10 14L2 18Z"/></svg></span></button>
+<div class="glass stack"><button id="zin" data-i="plus" title="拉近"></button><button id="zout" data-i="minus" title="拉远"></button><button id="reset" data-i="target" title="恢复当前视角"></button></div>
+</div>
+<div id="caption"><div id="count"><b>01</b><span id="meter"></span><span id="total"></span></div><h1>明镜湖畔</h1><div id="sub"></div></div>
+<nav class="glass">
+<button id="grid" data-i="grid" title="选择场景">场景</button><i></i>
+<button id="prev" title="上一景" data-i="left"></button><button id="play" title="自动导览" data-i="play">自动导览</button><button id="next" title="下一景" data-i="right"></button><i></i>
+<button id="pins" title="切换地标标注" data-i="pin" aria-pressed="true">标注</button>
+</nav>
+<aside id="places" class="glass" hidden><div class="head">漫游场景<button data-i="close" title="关闭场景"></button></div><div id="list"></div></aside>
+<dialog id="about" class="glass"><div class="head">高密校区 · 3D 漫游<button data-i="close" title="关闭"></button></div>
+<p>山东省高密市杏坛西街 1 号</p>
+<dl><dt>旋转视角</dt><dd>按住左键拖动或单指滑动</dd><dt>缩放与平移</dt><dd>滚轮缩放、右键平移，或双指操作</dd><dt>切换场景</dt><dd>点击地标、场景列表或按左右方向键</dd><dt>自动导览</dt><dd>空格键播放或暂停，拖动可接管视角</dd><dt>其他按键</dt><dd>R 复位，M 标注，F 全屏，Esc 关闭</dd></dl>
+<h3>建模说明与资料</h3><p>根据校方公开资料绘制的非官方艺术模型，重点表现明镜湖及周边校园。楼体尺度、绿化、道路和外围街区作了简化，部分位置参考规划图，供观赏体验。喷泉、水鸟、光照等为艺术化点景。</p>
+<div id="refs"><a href="https://www.qust.edu.cn/xxgk/kddt_.htm">科大地图 ↗</a><a href="https://www.qust.edu.cn/info/2123/14012.htm">校园美景 ↗</a><a href="https://cic.qust.edu.cn/__local/0/5D/E9/986173452DA1250035F959915F6_44843AD2_1534DBA.pdf#page=4">校区航拍 ↗</a><a href="https://gmxq.qust.edu.cn/">校区官网与校徽 ↗</a><a href="https://gmxq.qust.edu.cn/info/1071/9353.htm">明镜湖畔 ↗</a></div>
+</dialog>
+<div id="loader"><span></span>正在绘制高密校区</div>
+<!-- Three.js and addons
+__LICENSE__ -->
+<script>__JS__</script></body></html>

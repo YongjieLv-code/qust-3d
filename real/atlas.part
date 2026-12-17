@@ -1,0 +1,96 @@
+
+// North-up site index. Plan coordinates and the 3D scene share a metre grid.
+const atlas=$('atlas'),layer=$('site'),ns='http://www.w3.org/2000/svg'
+function svg(tag,attrs={},parent=layer){
+ const node=document.createElementNS(ns,tag)
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v)
+ parent.append(node);return node
+}
+function drawArea(p,col,edge='none',w=0,host=layer){
+ return svg('polygon',{points:p.map(q=>q.join(',')).join(' '),fill:col,stroke:edge,'stroke-width':w},host)
+}
+function drawLine(p,col,w,host=layer){
+ return svg('polyline',{points:p.map(q=>q.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':w,'stroke-linejoin':'round'},host)
+}
+function mapText(s,x,y,sz=17,color='#354e52',host=layer){
+ const t=svg('text',{x,y,'font-size':sz,fill:color,'text-anchor':'middle','dominant-baseline':'middle','font-weight':600,'pointer-events':'none'},host)
+ t.textContent=s;return t
+}
+const boundary=geo(3981)
+drawArea(boundary,'#e3ebd7','#738b79',2)
+svg('clipPath',{id:'border'})
+drawArea(boundary,'#fff','none',0,$('border'))
+const inside=svg('g',{'clip-path':'url(#border)'})
+for(let {p,kind} of ofKind('wood','grass'))drawArea(p,kind==='wood'?'#c0d7b8':'#cfdcb5','none',0,inside)
+for(let {p,kind} of ofKind('service','footway'))drawLine(p,kind==='service'?'#fffdf5':'#f8f7ea',kind==='service'?7.6:2.3,inside)
+drawArea(geo(3779),'#c0775e');drawArea(geo(3780),'#89b28a','#fff',1.3)
+drawArea(geo(3783),'#97b9a5','#fff',2);drawArea(geo(3785),'#97b9a5','#fff',2)
+drawArea(lakePts,'#72b8c7','#509caf',1.6)
+for(let {id,p,h} of entries.filter(o=>o.h))drawArea(p,'#a0b1ad','#647b78',1)
+drawArea(geo(4080),'#e3ebd7')
+mapText('昌 安 大 道',-459,-133,16,'#66807e').setAttribute('transform','rotate(-90 -459 -133)')
+mapText('弘 毅 路',-254,237,15)
+mapText('北苑',-115,-381,19);mapText('南苑',178,183,19)
+mapText('球场',122,-202,17)
+mapText('北',249,-490,19)
+drawArea([[249,-473],[237,-432],[249,-442],[261,-432]],'#244348')
+drawLine([[151,-381],[151,-371],[251,-371],[251,-381]],'#314c51',3)
+mapText('100 米',201,-395,16)
+mapText('0',151,-356,14)
+mapText('© OpenStreetMap 贡献者',-288,296,14,'#60736a')
+const mapSpots=[]
+for(let {id,name,h,p,kind} of entries.filter(b=>b.name&&b.h)){
+ let n=kind==='dormitory'?(id>4000?7:3):id===3982?4:id===4077?8:id===4091?9:name[0]==='M'?2:10
+ const {x,z,w,d}=limits(p)
+ let short=name.replace(/.*公寓/,'').replace('号楼','')
+ if(id===4086)n=10
+ mapSpots.push({name,short,x,z,n,id,h,w,d})
+}
+for(let [id,n,name,x,z] of [[9001,12,'许愿树',-214.2,-199.4],[3867,1,'图书馆',-3,-10],[4092,0,'明镜湖',40,135],[3779,5,'田径场',229,-150],[0,6,'西门',-419,237]])mapSpots.push({name,short:name,x,z,n,id,h:null,w:0,d:0})
+const mapLabels=svg('g'),mapBtns=svg('g')
+for(let {name,short,x,z,n,id,h,w,d} of mapSpots){
+ const wide=short.length>3,dx=wide?82:Math.max(39,short.length*19+9)
+ const g=svg('g',{role:'button',tabindex:'0','aria-label':name,'data-key':id,class:'sitePoint'},mapBtns)
+ if(id&&h)drawArea(geo(id),n===3||n===7?'#b56b48':'#568080','#fff',1,mapLabels)
+ const title=svg('title',{},g)
+ title.textContent=name+(h?' · '+h+' 层':'')
+ if(id===4082)z+=40
+ svg('rect',{x:x-dx/2,y:z-13,width:dx,height:26,rx:6,fill:[7,3].includes(n)?'#9d583b':'#155853'},g)
+ mapText(short,x,z+.4,17,'#fff',g)
+ const go=()=>{
+  atlas.close()
+  if(walk.active){moveToSpot({name,x,z,n,id,h,w,d});return}
+  select(n)
+  if(h&&n!==4&&n!==8&&n!==9){
+   const r=Math.max(79,Math.max(w,d)*1.66)*Math.max(1,Math.min(2.28,.95*innerHeight/innerWidth))
+   focusSpot=mapSpots.find(o=>o.id===id)
+   focusView=[x,h*1.5,z,r,id===4082?1.28:n===3?-.39:.42,.53]
+   travel(focusView,1.6)
+   document.querySelector('h1').textContent=name.replace('学生公寓','')
+   $('sub').textContent=h+' 层  ·  '+stops[n][1]
+  }
+ }
+ g.addEventListener('click',go)
+ g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();go()}})
+}
+$('mapBtn').onclick=()=>openAtlas()
+$('atlasClose').onclick=()=>atlas.close()
+atlas.onclick=e=>{const r=atlas.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)atlas.close()}
+let scale=1,ox=0,oy=0
+function mapZoom(f){
+ scale=clamp(scale*f,1,3.5)
+ if(scale===1){ox=0;oy=0}
+ updateMap()
+}
+function updateMap(){
+ let w=810/scale,h=920/scale
+ ox=clamp(ox,(w-810)/2,(810-w)/2);oy=clamp(oy,(h-920)/2,(920-h)/2)
+ layer.setAttribute('viewBox',[-70-w/2+ox,-125-h/2+oy,w,h].join(' '))
+}
+$('mapPlus').onclick=()=>mapZoom(1.45);$('mapMinus').onclick=()=>mapZoom(1/1.45)
+let drag
+layer.onpointerdown=e=>{if(e.target.closest('.sitePoint')||scale<=1)return;drag=[e.clientX,e.clientY];layer.setPointerCapture(e.pointerId)}
+layer.onpointermove=e=>{if(!drag)return;const s=810/scale/layer.clientWidth;ox+=(drag[0]-e.clientX)*s;oy+=(drag[1]-e.clientY)*s;drag=[e.clientX,e.clientY];updateMap()}
+layer.onpointerup=layer.onpointercancel=layer.onlostpointercapture=()=>drag=null
+layer.onwheel=e=>{e.preventDefault();mapZoom(Math.exp(-.001*e.deltaY))}
+

@@ -1,0 +1,132 @@
+// Static walk surfaces and upright colliders in the same metre grid as the scene.
+const collisions=new Map(), cellKey=(x,z)=>Math.floor(x/10)+Math.floor(z/10)*2048
+function obstacle(x,z,w,d,a=0,round=false){
+ const c=cos(a),s=sin(a),rx=w/2,rz=d/2
+ const l=Math.abs(c)*rx+Math.abs(s)*rz+.55,t=Math.abs(s)*rx+Math.abs(c)*rz+.55
+ const item={x,z,c,s,rx,rz,round}
+ for(let j=Math.floor((x-l)/10);j<=Math.floor((x+l)/10);j++)
+ for(let k=Math.floor((z-t)/10);k<=Math.floor((z+t)/10);k++){
+  const key=j+2048*k
+  if(!collisions.has(key))collisions.set(key,[])
+  collisions.get(key).push(item)
+ }
+}
+function onDeck(x,z){
+ if(x< -24||x>22||z<56||z>202)return false
+ return [3870,3871,3874,3875].some(k=>interior(x,z,geo(k)))
+}
+function walkwayHeight(x,z){
+ if(z>=9.05&&z<=23.26&&Math.abs(x+2.78)<3.3+(z-9.05)*.248)
+  return clamp((23.26-z)*.331,0,4.69)
+ if(onDeck(x,z))return .9
+ if(Math.abs(x+40.5)<3.9&&Math.abs(z-230.6)<3.9||Math.abs(x+59.85)<3.9&&Math.abs(z-96.3)<3.9)return .62
+ return 0
+}
+function wall(p,thickness){
+ for(let j=1;j<p.length;j++){
+  const [x,z]=p[j-1],[X,Z]=p[j]
+  obstacle((x+X)/2,(z+Z)/2,Math.hypot(X-x,Z-z),thickness,Math.atan2(z-Z,X-x))
+ }
+}
+function collectModel(){
+ for(const b of entries)if(b.h)wall(b.p,.16)
+ for(const line of wires)wall(line,.07)
+ for(const [x,z,a] of cyclePositions)obstacle(x,z,1.84,.48,a)
+ wall(bank,.48)
+ obstacle(wishX,wishZ,6.5,6.5,0,true)
+ for(const [x,z] of [[-25.2,88.8],[8,43.1]])obstacle(x,z,3.12,3.12)
+ // Include columns, doors, tree trunks, lamps, vehicles and railings. No hits on overhead beams.
+ for(const {g,items} of groups.values()){
+  if(g===barkGeo){
+   for(const [matrix] of items){
+    const m=matrix.elements
+    if(m[13]<.8||Math.abs(m[4])>.001||Math.abs(m[6])>.001)continue
+    const w=Math.hypot(m[0],m[2])*2
+    obstacle(m[12],m[14],w,w,0,true)
+   }
+  }
+  if(g!==cube)continue
+  for(const [matrix] of items){
+   const m=matrix.elements,x=m[12],z=m[14],y=m[13],h=Math.abs(m[5])
+   if(x< -473||x>310||z< -565||z>312||y-h/2>1.89||y+h/2<.53||Math.abs(m[6])>.02)continue
+   if(z>=9&&z<23.25&&Math.abs(x+2.78)<6.95&&h<5)continue
+   const w=Math.hypot(m[0],m[2]),d=Math.hypot(m[8],m[10])
+   if(w<.03||d<.03)continue
+   obstacle(x,z,w,d,Math.atan2(-m[2],m[0]),w<.48&&d<.48)
+  }
+ }
+ obstacle(-2.55,9.04,7,.31)
+ for(const [x,z,a] of seatPosts)obstacle(x,z,1.99,.6,a)
+ for(let s of [-1,1])obstacle(-2.76+s*4.94,16.26,.14,14.75,s*.243)
+ // Guard the edge of the lake, including the riprap along the bank.
+ for(let j=1;j<lakePts.length;j++){
+  const [x,z]=lakePts[j-1],[X,Z]=lakePts[j]
+  obstacle((x+X)/2,(z+Z)/2,Math.hypot(X-x,Z-z),1.46,Math.atan2(z-Z,X-x))
+ }
+}
+const bodyRadius=.36
+function freePoint(x,z){
+ if(!interior(x,z,geo(3981))&&!(x>=-457&&x<=-435&&z>=217&&z<=255))return false
+ if(x>=-14&&x<=86&&z>43&&z<211&&interior(x,z,lakePts))return false
+ if(blocked.some(b=>x>b.l&&x<b.r&&z>b.t&&z<b.b&&interior(x,z,b.p)))return false
+ const nearby=collisions.get(cellKey(x,z))
+ if(!nearby)return true
+ for(const o of nearby){
+  let dx=x-o.x,dz=z-o.z
+  if(o.round){
+   if(dx*dx+dz*dz<(Math.max(o.rx,o.rz)+bodyRadius)**2)return false
+  }else{
+   const u=Math.max(0,Math.abs(dx*o.c-dz*o.s)-o.rx)
+   if(u>=bodyRadius)continue
+   const v=Math.max(0,Math.abs(dx*o.s+dz*o.c)-o.rz)
+   if(u*u+v*v<bodyRadius*bodyRadius)return false
+  }
+ }
+ return true
+}
+function clearSpawn(x,z,toward=null){
+ const nearby=foliageKeepOut.filter(([a,b])=>Math.abs(x-a)<56&&Math.abs(z-b)<56)
+ const plantFree=(X,Z)=>!nearby.some(([a,b,r])=>(X-a)**2+(Z-b)**2<r*r)
+
+ for(let radius=0;radius<=42;radius+=.72){
+  const samples=Math.max(1,Math.ceil(radius*7))
+  for(let i=0;i<samples;i++){
+   const X=x+radius*sin(i*TAU/samples),Z=z+radius*cos(i*TAU/samples)
+   if(!plantFree(X,Z))continue
+   if(toward){
+    const len=Math.hypot(toward[0]-X,toward[1]-Z)||1
+    const u=(toward[0]-X)/len,v=(toward[1]-Z)/len
+    if(![1.2,2.3,3.4].every(t=>plantFree(X+t*u,Z+t*v)&&freePoint(X+t*u,Z+t*v)))continue
+   }
+   if(freePoint(X,Z)&&freePoint(X+.38,Z)&&freePoint(X-.38,Z)&&freePoint(X,Z+.38)&&freePoint(X,Z-.38))return [X,Z]
+  }
+ }
+ return null
+}
+function moveBy(w,dx,dz){
+ const steps=Math.max(1,Math.ceil(Math.hypot(dx,dz)/.14))
+ dx/=steps;dz/=steps
+ const allowed=(x,z)=>freePoint(x,z)&&Math.abs(walkwayHeight(x,z)-walkwayHeight(w.x,w.z))<=.94
+ for(let i=0;i<steps;i++){
+  if(allowed(w.x+dx,w.z+dz)){w.x+=dx;w.z+=dz;continue}
+  // Project the remaining displacement onto a local edge, including angled facades.
+  const targetX=w.x+dx,targetZ=w.z+dz
+  let slid=false
+  for(const o of collisions.get(cellKey(targetX,targetZ))||[]){
+   const X=targetX-o.x,Z=targetZ-o.z
+   let u=X*o.c-Z*o.s,v=X*o.s+Z*o.c
+   if(!o.round){u-=clamp(u,-o.rx,o.rx);v-=clamp(v,-o.rz,o.rz)}
+   const len=Math.hypot(u,v)
+   if(len<1e-6||len>bodyRadius+(o.round?Math.max(o.rx,o.rz):0))continue
+   const nx=(u*o.c+v*o.s)/len,nz=(v*o.c-u*o.s)/len
+   const overlap=dx*nx+dz*nz
+   if(overlap>=0)continue
+   const sx=targetX-nx*(overlap-.0001),sz=targetZ-nz*(overlap-.0001)
+   if(allowed(sx,sz)){w.x=sx;w.z=sz;slid=true;break}
+  }
+  if(!slid){
+   if(allowed(w.x+dx,w.z))w.x+=dx
+   if(allowed(w.x,w.z+dz))w.z+=dz
+  }
+ }
+}

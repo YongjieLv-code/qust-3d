@@ -1,0 +1,13 @@
+<section id="walkHud" hidden aria-label="第一人称漫游">
+ <button id="walkMap" aria-label="打开步行地图"><canvas id="mini" width="320" height="320"></canvas></button>
+ <div id="where"><strong id="walkName">明镜湖畔</strong><small id="direction"></small></div>
+ <span id="reticle"></span>
+ <div id="walkHint" role="status"></div>
+ <div class="glass" id="walkTools">
+  <button id="audioBtn" title="脚步声 (V)" aria-pressed="false" data-i="volume"></button>
+  <button id="bob" title="步行起伏 (B)" data-i="motion"></button>
+  <button id="leaveWalk" title="返回航拍 (P)" data-i="air">返回航拍</button>
+ </div>
+ <div id="keys"><span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 行走</span><span><kbd>Shift</kbd> 跑步</span><span><kbd>M</kbd> 地图</span><span id="mouseStatus"></span></div>
+ <div id="stick"><div id="knob"></div></div><button id="sprint" class="glass" data-i="run" title="按住跑步"></button>
+</section>

@@ -1,0 +1,138 @@
+// Local east / south metres. OSM structure IDs are offset in plan.json.
+const geo=k=>plan[k].p, entries=Object.entries(plan).map(([k,v])=>({id:+k,...v}))
+const ofKind=(...types)=>entries.filter(o=>types.includes(o.kind))
+const lakePts=geo(4092)
+function poly(p,col){
+ G.beginPath();p.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));G.closePath();G.fillStyle=col;G.fill()
+}
+function limits(p){
+ let X=p.map(a=>a[0]),Z=p.map(a=>a[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Z),b=Math.max(...Z)
+ return {x:(l+r)/2,z:(b+t)/2,w:r-l,d:b-t,l,r,t,b}
+}
+function eachLine(pts,step,fn){
+ let rest=0
+ for(let i=1;i<pts.length;i++){
+  let [x,z]=pts[i-1],[X,Z]=pts[i],d=Math.hypot(X-x,Z-z)
+  if(d<.01)continue
+  while(rest<d){fn(mix(x,X,rest/d),mix(z,Z,rest/d),(X-x)/d,(Z-z)/d);rest+=step}
+  rest-=d
+ }
+}
+function interior(x,z,p){
+ let hit=false
+ for(let i=0,j=p.length-1;i<p.length;j=i++){
+  const [a,b]=p[i],[u,v]=p[j]
+  if((b>z)!=(v>z)&&x<(u-a)*(z-b)/(v-b)+a)hit=!hit
+ }
+ return hit
+}
+function lawn(p,base){
+ poly(p,base)
+ let {w,d,l,t}=limits(p)
+ G.save();G.clip()
+ for(let i=0;i<w*d*.028;i++)circle(l+rand()*w,t+rand()*d,range(1,7),pick(['#2c431616','#9a99431e','#3c71361f','#ebcf7822']))
+ G.restore()
+}
+const paver='#c6bfb1',grass='#7e9351'
+poly(geo(3981),'#93995e')
+rect(-190,-385,380,283,paver)
+rect(-311,-402,194,228,'#c1b9aa')
+poly([[-296,-25],[-54,-24],[-72,39],[-101,155],[-114,225],[-291,225]],paver)
+poly([[67,-24],[241,-27],[260,12],[274,300],[112,300],[105,92]],'#cbc2b2')
+poly([[-49,-62],[31,-61],[52,-49],[78,0],[50,41],[22,52],[-18,53],[-56,33],[-76,-1]],'#cfc6b6')
+rect(-103,-393,52,88,'#cfc5b4')
+rect(-441,236,64,63,paver)
+for(let k of [3964,1431394947]){let p=geo(k);poly(p,'#777b79');let {w,d,l,t}=limits(p);for(let i=0;i<w;i+=2.8)line([[l+i,t],[l+i,t+5]],.18,'#d8d4c7')}
+for(const {p,kind} of ofKind('wood','grass','greenfield'))lawn(p,kind==='wood'?'#657744':grass)
+for(const {p} of ofKind('square'))poly(p,'#c9b394')
+for(let id of [264776715,510655182])road(geo(id),id===264776715?17:14,true)
+road([[-489,-670],[-494,420]],14,true);road([[326,-256],[326,380]],17,true)
+for(let i of [-482,-476,-470]){G.setLineDash([5,7]);line([[i,-650],[i-4,378]],.25,'#ebe8d6');G.setLineDash([])}
+for(const {id,kind,p} of ofKind('service','footway')){
+ const w=kind==='footway'?(id===3897?4.6:2.05):[4100,4096].includes(id)?14:[4093,4097,4098,4099,4084,3853].includes(id)?7.8:5.2
+ let pts=id===4097?p.slice(14):p
+ if(id===3979)continue
+ if([4093,4097,4084,3853,3852,4078,4073].includes(id)){
+  line(pts,w+1.7,'#b6afa2');line(pts,w,'#626567')
+  G.setLineDash([4,7]);line(pts,.16,'#eae7d9');G.setLineDash([])
+ }else{
+  line(pts,w+.4,'#a69b86');line(pts,w,kind==='footway'?'#d4c7af':'#d2cbbc')
+  if(w>8)eachLine(pts,6,(x,z,u,v)=>line([[x-v*w/2,z+u*w/2],[x+v*w/2,z-u*w/2]],.33,'#aba292'))
+ }
+}
+path([[-430,237],[-111,237]],4,'#c5bdaf')
+for(let j=0;j<4;j++)line([[-428,224.5+j*8.2],[-120,225+j*8.5]],2.35,'#637337')
+line([[-64,-47],[51,-47]],9,paver)
+line([[-70,5],[-41,30],[-18,43],[8,46],[53,30],[71,13]],6,'#d5c9b5')
+poly(geo(3858),'#aca392')
+line(lakePts,2.9,'#aa9f8b')
+for(let i=0;i<3;i++)line(geo(3897),.17,'#d9d1ba')
+// Second-phase sports ground and courts, east of the curved road.
+function athletics(){
+ G.save();G.translate(229.5,-149.7)
+ rect(0,0,105,184,'#538cad')
+ const track=(r,fill)=>{G.beginPath();G.arc(0,41,r,0,PI);G.arc(0,-41,r,PI,TAU);G.closePath();G.lineWidth=.23;G.strokeStyle='#eed7bb';G.fillStyle=fill;G.fill();G.stroke()}
+ for(let i=0;i<=8;i++)track(46.7-i*1.22,i===8?'#647f42':'#ba5442')
+ const col='#eeeade'
+ for(let j=-6;j<=6;j++)rect(0,j*8.1,67.5,8.11,j%2?'#468655':'#559062')
+ line([[-33.5,-52],[33.5,-52],[33.5,52],[-33.5,52]],.32,col,true)
+ line([[-33.5,0],[33.5,0]],.31,col);G.beginPath();G.arc(0,0,9.15,0,TAU);G.stroke()
+ for(let s of [-1,1]){
+  line([[-20,s*52],[-20,s*35.5],[20,s*35.5],[20,s*52]],.32,col)
+  line([[-9,s*52],[-9,s*46],[9,s*46],[9,s*52]],.32,col)
+  circle(0,41*s,.34,col)
+  box(229.5,2.45,-149.7+s*52,7.32,.15,.15,col)
+  for(let a of [-3.66,3.66])box(229.5+a,1.23,-149.7+s*52,.15,2.46,.15,col)
+  line([[37*s,40],[46.7*s,40]],.31,col)
+ }
+ G.restore()
+ rect(121,-203,104,72,'#578db9')
+ for(let i=0;i<6;i++)for(let j=0;j<2;j++){
+  let x=78.8+i*16.8,z=-220+j*34;rect(x,z,15.5,29.4,'#478579')
+  G.strokeStyle=col;G.lineWidth=.23;G.strokeRect(x-7.5,z-14,15,28)
+  line([[x-7.5,z],[x+7.5,z]],.23,col);G.beginPath();G.arc(x,z,1.8,0,TAU);G.stroke()
+  for(let s of [-1,1]){
+   G.strokeRect(x-2.43,z+s*8.25,4.86,5.75*s)
+   G.beginPath();G.arc(x,z+s*12.3,6.6,s===1?PI:0,s===1?TAU:PI);G.stroke()
+   box(x,1.65,z+s*14.68,.21,3.3,.36,'#266b53');box(x,3.53,z+s*13.7,1.81,1.12,.12,'#d2dbd3')
+   box(x,3,z+s*14.1,.19,.21,1.25,'#266b53')
+  }
+ }
+ rect(137,-146,76,36,'#609485')
+ for(let i=0;i<5;i++){let x=107+i*15;G.strokeRect(x-5.5,-158,11,24);line([[x-6,-146],[x+6,-146]],.28,col);box(x,.6,-146,12,1.1,.07,'#56675e')}
+ for(let k of [3781,3782,3784]){poly(geo(k),'#457eb1');line(geo(k),.25,'#ede9d4')}
+ for(let x of [48.8,62.7]){
+  G.strokeStyle=col;G.lineWidth=.19;G.strokeRect(x-4.5,-233,9,18)
+  for(let z of [-227,-224,-221])line([[x-4.5,z],[x+4.5,z]],.16,col)
+ }
+}
+athletics()
+const lampShade=new T.CylinderGeometry(1,.38,1,12),lampHood=new T.CylinderGeometry(.62,1,1,12)
+const lamps=[]
+function lamp(x,z,h=5.1){
+ box(x,h/2,z,.092,h,.092,'#344349',0,lit,false)
+ box(x,.4,z,.163,.8,.163,'#30383d')
+ inst(lampShade,bulbs,'#ecf1e6',x,h,z,.306,.385,.306,0,0,0,false)
+ inst(lampHood,lit,'#3d4948',x,h+.225,z,.419,.115,.419,0,0,0,false)
+ for(let s of [-1,1])box(x+s*.222,h,z,.034,.432,.034,'#344246',0,lit,false)
+ lamps.push([x,h,z])
+}
+for(let id of [4093,4096,4097,4100,3897,4098,4099,4084]){
+ let p=geo(id)
+ if(id===4097)p=p.slice(14)
+ eachLine(p,24,(x,z,u,v)=>{let w=id===3897?2.54:id===4096?7.62:id===4100?-7.62:4.4;lamp(x-v*w,z+u*w,id===3897?3.8:5.5)})
+}
+for(let j of [-1,1])for(let z of [-216,-149,-81]){
+ let x=229.5+j*50;box(x,8,z,.31,16,.31,'#a5a9a7')
+ box(x,15.4,z,.35,2.4,4.6,'#565b60')
+ for(let b of [14.85,15.95])for(let k of [-1,0,1])box(x-j*.21,b,z+k*1.43,.11,.88,1.19,'#f1e7d6',0,bulbs)
+ lamps.push([x,15,z])
+}
+for(let id of [3856,3857,3983,3855]){
+ let p=geo(id);if(id===3856)p=p.slice(0,12)
+ for(let j=1;j<p.length;j++){
+  let [x,z]=p[j-1],[X,Z]=p[j]
+  for(let h of [.32,1.86])beam(x,z,X,Z,h,.24,h<1?.64:.14,'#737375')
+ }
+ eachLine(p,3,(x,z)=>box(x,1,z,.31,2.12,.31,'#9b9588',0,lit,false))
+}

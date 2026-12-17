@@ -1,0 +1,51 @@
+const shape=new T.Shape(lakePts.map(([x,z])=>new T.Vector2(x,-z)))
+const lake=new Reflector(new T.ShapeGeometry(shape),{textureWidth:small?544:960,textureHeight:small?384:592,multisample:0,clipBias:.0002})
+lake.rotation.x=-PI/2;lake.position.y=.32;scene.add(lake)
+const lakeM=lake.material
+lakeM.uniforms.water={value:new C()};lakeM.uniforms.clock={value:0}
+lakeM.vertexShader='varying vec2 wp;\n'+lakeM.vertexShader.replace('vUv =','wp = position.xy;vUv =')
+lakeM.fragmentShader=`varying vec2 wp;uniform vec3 water;uniform float clock;
+${noise}
+`+lakeM.fragmentShader.replace('vec4 base = texture2DProj( tDiffuse, vUv );',`
+ vec2 p=wp*vec2(.65,2.8);
+ float d=noise(p+clock*.48)+noise(p*2.1-clock*.65)-1.;
+ vec2 offset=vec2(d*.0019,d*.0059);
+ vec4 base=texture2D(tDiffuse,vUv.xy/vUv.w+offset);
+ vec3 eye=normalize(cameraPosition-vec3(wp.x,.32,-wp.y));
+ float f=.22+.66*pow(1.-eye.y,1.9);
+ float fleck=smoothstep(.60,.92,d);
+ vec3 result=mix(water*(.80+.23*noise(wp*.058)+d*.10),base.rgb,f)+fleck*vec3(.62,.83,.84)*(.05+water.g*.48);
+ `).replace('blendOverlay( base.rgb, color )','result')
+const reflect=lake.onBeforeRender
+let dirty=true
+// Retain the projected reflection matrix with its texture until a meaningful change.
+// The water shader still animates every displayed frame.
+const reflectedFrom=new V(0,-900,0),reflectedQ=new T.Quaternion()
+let reflectedAt=-Infinity,reflectionInvalid=true,reflectionPending=false
+lake.onBeforeRender=function(...args){
+ if(!dirty&&!reflectionPending)return
+ const now=performance.now(),age=now-reflectedAt
+ const rotation=1-Math.abs(camera.quaternion.dot(reflectedQ))
+ const delta=camera.position.distanceToSquared(reflectedFrom)
+ const jump=rotation>.00017||delta>Math.max(1.4,camera.position.y*.03)**2
+ const interval=camera.position.y<15?62:97
+ if(reflectionInvalid||jump||age>=interval){
+  reflect.apply(this,args)
+  reflectedFrom.copy(camera.position);reflectedQ.copy(camera.quaternion)
+  reflectedAt=now;reflectionPending=false;reflectionInvalid=false
+ }else reflectionPending=true
+ dirty=false
+}
+const stone=['#b4a592','#e3dbc9','#a39683','#b4b5a8']
+// Architecture. Local x runs along a facade, local z points outwards.
+const ivory='#e8d5bc',trim='#f3e9db',red='#bd5940',blue='#266992',glass='#32789c',deep='#1e4765',roof='#9f9f98'
+function local(X,Z,a=0){
+ return (x,y,z,w,h,d,c,m=lit,casts=true)=>box(X+x*cos(a)+z*sin(a),y,Z-x*sin(a)+z*cos(a),w,h,d,c,a,m,casts)
+}
+function pane(b,x,y,z,w,h,c=deep){
+ b(x,y,z,w,h,.18,c,(u=>u<.19?lightWin:u<.43?dimWin:lit)(rand()),false)
+}
+function parapet(b,w,d,h,c){
+ for(const i of [-1,1]){b(0,h,i*(d/2-.23),w,.95,.46,c);b(i*(w/2-.23),h,0,.46,.95,d,c)}
+ b(0,h-.46,0,w-.3,.09,d-.3,roof)
+}
