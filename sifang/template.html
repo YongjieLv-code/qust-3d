@@ -1,0 +1,47 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>青岛科技大学 · 四方校区 ｜ 3D 校园漫游 · 红瓦老校版</title><style>__STYLE__</style></head>
+<body>
+<canvas id="world" aria-label="四方校区三维校园，拖动旋转，滚轮缩放，右键平移"></canvas>
+<div id="shade"></div>
+<div id="labels"></div>
+<header>
+<div class="brand"><div class="crest"><img alt="" src="data:image/png;base64,__LOGO__"></div><div><strong>青岛科技大学<span></span>四方校区</strong><small>QUST &nbsp;·&nbsp; SIFANG CAMPUS</small></div></div>
+<div class="bar"><div id="campus" class="glass" role="navigation" aria-label="校区切换与关于"><a href="../gaomi/高密校区·实景比例版.html" title="切换至高密校区">高密<b>校区</b></a><a href="../laoshan/青岛科技大学崂山校区.html" title="切换至崂山校区">崂山<b>校区</b></a><span class="active" aria-current="page" title="当前：四方校区">四方<b>校区</b></span><i></i><button id="infoBtn" type="button" title="关于本项目">关于</button></div><div id="period" class="glass"><button data-i="sun" title="晴昼">晴昼</button><button data-i="sunset" title="黄昏">黄昏</button><button data-i="moon" title="夜景">夜景</button></div>
+<button class="glass" id="help" data-i="help" title="操作指南"></button>
+<button class="glass" id="full" data-i="full" title="全屏"></button></div>
+</header>
+<dialog id="atlas" class="glass"><div class="head">四方校区 · 楼栋索引<button id="atlasClose" data-i="close" title="关闭平面图"></button></div>
+<svg id="site" viewBox="-535 -365 1070 730" role="group" aria-label="校园平面图"></svg>
+<div id="mapFoot">点地标定位，放大后可拖动<button id="mapMinus" data-i="minus" title="缩小平面图"></button><button id="mapPlus" data-i="plus" title="放大平面图"></button></div></dialog>
+<div id="side"><button id="mapBtn" class="glass" aria-label="校区平面图" title="校区平面图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6-14v17"/></svg></button>
+<button class="glass" id="north" title="朝向正北"><span id="dial">N<svg viewBox="0 0 20 28"><path fill="#ed644c" d="M10 0L18 18L10 14L2 18Z"/><path fill="#7192a2" d="M10 28L18 18L10 14L2 18Z"/></svg></span></button>
+<div class="glass stack"><button id="zin" data-i="plus" title="拉近"></button><button id="zout" data-i="minus" title="拉远"></button><button id="reset" data-i="target" title="恢复当前视角"></button></div>
+</div>
+<div id="caption"><div id="count"><b>01</b><span id="meter"></span><span id="total"></span></div><h1>郑州路南一门</h1><div id="sub"></div></div>
+<nav class="glass">
+<button id="grid" data-i="grid" title="选择场景">场景</button><i></i>
+<button id="prev" title="上一景" data-i="left"></button><button id="play" title="自动导览" data-i="play">自动导览</button><button id="next" title="下一景" data-i="right"></button><i></i>
+<button id="walkMode" title="第一人称步行 (P)" data-i="walk" aria-pressed="false">步行漫游</button><button id="pins" title="切换地标标注" data-i="pin" aria-pressed="true">标注</button>
+</nav>
+__WALK__
+<aside id="places" class="glass" hidden><div class="head">漫游场景<button data-i="close" title="关闭场景"></button></div><div id="list"></div></aside>
+<dialog id="about" class="glass"><div class="head">四方校区 · 操作指南<button data-i="close" title="关闭"></button></div>
+<p>山东省青岛市市北区郑州路 53 号</p>
+<dl><dt>第一人称</dt><dd>按 P 切换步行和航拍。WASD 行走，按住 Shift 跑步。移动鼠标环视，Esc 释放鼠标。也可按住左键拖动，或用方向键环视。</dd><dt>步行地图</dt><dd>按 M 或点小地图选楼栋，抵达楼外。按 R 回到本次起点。</dd><dt>步行体验</dt><dd>B 切换步行起伏，V 开关脚步声。数字 1、2、3 切换光照。手机用左侧摇杆移动，滑动画面转向。</dd><dt>航拍旋转</dt><dd>按住左键拖动或单指滑动</dd><dt>缩放与平移</dt><dd>滚轮缩放、右键平移，或双指操作</dd><dt>切换场景</dt><dd>点击地标或场景列表，点右侧地图可选地标</dd><dt>自动导览</dt><dd>空格键播放或暂停，拖动可接管视角</dd><dt>航拍按键</dt><dd>R 复位，M 标注，F 全屏，Esc 关闭</dd></dl>
+</dialog>
+<dialog id="project" class="glass"><div class="head">关于 · 青岛科技大学 3D 校园<button data-i="close" title="关闭"></button></div>
+<p>为青岛科技大学打造的多校区三维数字漫游作品。无需联网或安装插件，单个离线网页即可在自由航拍与第一人称步行之间切换，供校友重温校园记忆、新生提前熟悉环境、师生云端漫步。</p>
+<div class="wipNote">开发进度说明：崂山与四方校区正在开发完善中，建筑细节与校园场景持续更新。</div>
+<div class="campuses">
+<div><strong><span>高密校区<a class="jump" href="../gaomi/高密校区·实景比例版.html">前往漫游 →</a></span><span class="tag">实景比例版 · 已开放</span></strong>以明镜湖为中心，还原图书馆、一/二期教学区、通德会堂及南北苑生活区，含 14 处导览景致与校园行人氛围。</div>
+<div><strong><span>崂山校区<a class="jump" href="../laoshan/青岛科技大学崂山校区.html">前往漫游 →</a></span><span class="tag wip">开发完善中</span></strong>融合真实山地高程地形，串联松岭路东门、图书馆、明德楼、弘毅楼与山间步道（17 处导览点），建筑细节与环境正在持续完善中。</div>
+<div><strong><span>四方校区</span><span class="tag wip">开发完善中 · 当前</span></strong>郑州路 53 号老校区红瓦绿树历史风貌，串联一号楼、小五四广场、图书馆、第一教学楼、慧园与东区体育场馆（17 处导览点），场景细节持续完善中。</div>
+</div>
+<h3>技术与设计特点</h3><p>基于 Three.js 与 WebGL 2 程序化三维建模，红瓦坡屋顶历史建筑群、现代科研楼群、植被与晴昼 / 黄昏 / 夜景光影均由代码与轻量贴图实时渲染生成；采用纯离线单文件架构，零外部运行时依赖，支持桌面键鼠环视、手机虚拟摇杆漫游与自适应帧率调节。</p>
+<h3>作者署名与版本信息</h3>
+<dl class="meta"><dt>创作者</dt><dd>青科大 20 级校友 五味</dd><dt>版本日期</dt><dd>2026 · QUST-3D</dd><dt>联系邮箱</dt><dd><a href="mailto:1035945832lv@gmail.com">1035945832lv@gmail.com</a> / <a href="mailto:yjl@muse.ai">yjl@muse.ai</a></dd></dl>
+<h3>非官方声明与致谢</h3><p>本作品为个人非官方校园室外漫游展示，不代表学校官方发布。场景按 OpenStreetMap 校界与楼宇、官方校区平面图、公开高程及卫星影像近似建模；楼高、立面、植被及周边街区含合理估算，不适用于测绘、施工或现场导航。致谢公开地图、高程地形、天空材质及校园资料来源：</p>
+<div id="refs"><a href="https://www.qust.edu.cn/xxgk/kddt_.htm">科大地图 · 四方校区 ↗</a><a href="https://www.openstreetmap.org/way/544273716">校区轮廓 ↗</a><a href="https://www.openstreetmap.org/copyright">© OpenStreetMap 贡献者 · ODbL ↗</a><a href="https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9">Esri 影像对照 ↗</a><a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">地形 · Mapzen / SRTM ↗</a><a href="https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky">Poly Haven 天空 ↗</a><a href="https://www.qust.edu.cn/">学校官网与校徽 ↗</a></div></dialog>
+<a id="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap 贡献者</a><div id="loader"><span></span>正在加载校园模型</div>
+<!-- Three.js and addons
+__LICENSE__ -->
+<script>__JS__</script></body></html>

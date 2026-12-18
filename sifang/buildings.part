@@ -1,0 +1,177 @@
+// Extruded campus buildings with red-tiled pitched roofs in the historic West Zone and modern lab/dorm towers in the East & North Zones.
+const facadeModern=['#eae8df','#e2e3de','#e7e3d8','#dadbd4']
+const facadeHistoric=['#dfd0bc','#e4d7c5','#d7c3ab','#e2cfc0']
+const glassColors=['#3b555b','#46636c','#536f79','#6d8992','#83969b','#465b64']
+const buildingSolids=[],solidDetails=[]
+
+function bodyShape(p,base,top,color){
+ const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
+ const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
+ return mesh(g,new T.MeshLambertMaterial({color}))
+}
+function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
+ const old=ornament;ornament=true;box(x,y,z,w,h,d,color,a,m,false);ornament=old
+}
+function orientedRectInfo(p,a=ANG){
+ let uMin=Infinity,uMax=-Infinity,vMin=Infinity,vMax=-Infinity
+ const ca=cos(a),sa=sin(a)
+ for(const [x,z] of p){
+  const u=x*ca-z*sa,v=x*sa+z*ca
+  if(u<uMin)uMin=u;if(u>uMax)uMax=u
+  if(v<vMin)vMin=v;if(v>vMax)vMax=v
+ }
+ const uc=(uMin+uMax)/2,vc=(vMin+vMax)/2
+ return {cx:uc*ca+vc*sa,cz:-uc*sa+vc*ca,w:uMax-uMin,d:vMax-vMin,a}
+}
+function pitchedRoof(x,z,w,d,y,h,a=ANG,tileColor='#a94b3b',trimColor='#ebe4d7'){
+ const longAlongU=w>=d,W=longAlongU?w:d,D=longAlongU?d:w,ang=longAlongU?a:a+PI/2
+ const q=W*.5+.35,v=D*.5+.35,q1=Math.max(.6,q-.38*D)
+ const pts=[-q,0,-v,q,0,-v,q,0,v,-q,0,v,-q1,h,0,q1,h,0]
+ const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pts,3))
+ g.setIndex([0,1,5,0,5,4,1,2,5,2,3,4,2,4,5,3,0,4])
+ g.computeVertexNormals()
+ const o=mesh(g,new T.MeshLambertMaterial({color:tileColor,side:T.DoubleSide}),true,true)
+ o.position.set(x,y,z);o.rotation.y=ang
+ box(x,y-.06,z,W+.64,.34,D+.64,trimColor,ang)
+ box(x,y+h+.06,z,2*q1+.16,.22,.32,'#89392c',ang)
+}
+function uPitchedRoofs(p,y,h,tileColor='#a84939'){
+ // Cover each wing of a U-shaped or courtyard historic building with pitched tile roofs.
+ for(let j=1;j<p.length;j++){
+  const [x1,z1]=p[j-1],[x2,z2]=p[j],len=Math.hypot(x2-x1,z2-z1)
+  if(len<22)continue
+  const ang=Math.atan2(z1-z2,x2-x1)
+  let signed=0
+  for(let k=1;k<p.length;k++)signed+=p[k-1][0]*p[k][1]-p[k][0]*p[k-1][1]
+  const s=signed>0?-1:1,depth=14.6
+  const cx=(x1+x2)/2+sin(ang)*s*(depth*.5),cz=(z1+z2)/2+cos(ang)*s*(depth*.5)
+  if(interior(cx,cz,p))pitchedRoof(cx,cz,len-.4,depth,y,h,ang,tileColor)
+ }
+}
+function windowBand(x,y,z,width,h,a,historic=false,wide=false){
+ const mat=rand()>.89?lightWin:dimWin
+ const F=(u,v,out,w,d,t,c)=>detailBox(x+cos(a)*u+sin(a)*out,y+v,z-sin(a)*u+cos(a)*out,w,d,t,c,a)
+ box(x,y,z,width,h,.115,pick(glassColors),a,mat,false)
+ const n=Math.max(2,Math.round(width/(historic?1.05:1.3)))
+ for(let j=1;j<n;j++)F((j/n-.5)*width,0,.078,.075,h,.06,historic?'#dfd7ca':wide?'#77929b':'#b5bab6')
+ F(0,h*.2,.08,width,.048,.064,historic?'#e4ddd0':'#bac1bf')
+ F(0,-h/2-.06,.1,width+.18,.13,.24,historic?'#d8cbb9':'#c1c6c4')
+ if(historic)F(0,h/2+.08,.09,width+.24,.15,.22,'#b8634e')
+}
+function wallPanels(x,z,X,Z,base,floors,dh,opt={}){
+ const w=Math.hypot(X-x,Z-z)
+ if(w<2.1)return
+ const a=Math.atan2(z-Z,X-x)+(opt.flip?PI:0),n=Math.max(1,Math.round(w/(opt.bay||4.6))),q=w/n
+ for(let j=0;j<n;j++){
+  const t=(j+.5)/n,u=mix(x,X,t)+sin(a)*.08,v=mix(z,Z,t)+cos(a)*.08
+  for(let k=0;k<floors;k++){
+   const width=Math.max(1.05,q*(opt.glass?.94:opt.historic?.58:opt.dorm?.62:.73))
+   const wh=dh*(opt.glass?.86:opt.historic?.54:opt.dorm?.5:.53)
+   windowBand(u,base+dh*(k+.54),v,width,wh,a,opt.historic,opt.glass||opt.strip)
+   if(opt.slabs){box(u,base+dh*k+.18,v,q-.06,.28,.26,'#dfdcd2',a,lit,false)}
+   if(k===0&&opt.dorm&&j%4===1)box(u+sin(a)*.7,base+3.0,v+cos(a)*.7,3.4,.22,1.6,'#ecebe6',a)
+  }
+  if(!opt.dorm&&n>2){
+   const h=dh*floors
+   box(u+q*.48*cos(a)+sin(a)*.12,base+h/2,v-q*.48*sin(a)+cos(a)*.12,.22,h+.22,.42,opt.historic?'#cbb8a2':'#e3dfd5',a,lit,false)
+  }
+ }
+ if(w>4)beam(x,z,X,Z,base+floors*dh+.22,.82,.48,opt.historic?'#efe8dc':'#f0eee8')
+}
+function shell(p,base,floors,dh,color,opt={}){
+ const roof=base+floors*dh
+ const floor=Math.min(base-.4,...p.map(([x,z])=>level(x,z)-.8))
+ bodyShape(p,floor,roof,color)
+ bodyShape(p,roof+.01,roof+.18,opt.roof||'#949e9f')
+ let signed=0
+ for(let j=1;j<p.length;j++)signed+=p[j-1][0]*p[j][1]-p[j][0]*p[j-1][1]
+ for(let j=1;j<p.length;j++){
+  const [x,z]=p[j-1],[X,Z]=p[j]
+  wallPanels(x,z,X,Z,base,floors,dh,{...opt,flip:signed>0})
+  beam(x,z,X,Z,base+.25,.46,.46,opt.historic?'#9e8f7e':'#8f9389')
+ }
+ const b=limits(p)
+ buildingSolids.push({p,...b,roof,kind:opt.kind||'study',name:opt.name||''})
+ shade(b.x,b.z,b.w*.72,b.d*.74,.4)
+ return roof
+}
+function hvac(x,y,z,a=ANG){
+ box(x,y+.65,z,5.2,1.3,2.6,'#cfd2cf',a)
+ for(let i of [-1,1])disc(x+1.25*i*cos(a),y+1.34,z-1.25*i*sin(a),.86,.09,'#586362')
+}
+
+for(const b of buildings){
+ const {x,z}=limits(b.p),base=grade(x,z),info=orientedRectInfo(b.p)
+ if(b.kind==='historic'||b.kind==='dorm_old'){
+  const isDorm=b.kind==='dorm_old',dh=isDorm?3.35:3.75
+  const col=b.id===1147371260?'#dfd0bc':pick(facadeHistoric)
+  const top=shell(b.p,base,b.h,dh,col,{historic:true,bay:3.9,roof:'#b55644',kind:isDorm?'dorm':'historic',name:b.name})
+  if(b.p.length<=6)pitchedRoof(info.cx,info.cz,info.w,info.d,top+.18,Math.min(3.1,Math.min(info.w,info.d)*.16),info.a,isDorm?'#ad5240':'#a44636')
+  else uPitchedRoofs(b.p,top+.18,2.35,b.id===1147371260?'#9e3f30':'#ad4f3e')
+  if(b.id===1147371260){
+   // Building No.1 main south portico, grand entrance doors & emblem facing South Gate 1
+   const px=-290.5,pz=128.2,py=base,ca=cos(ANG),sa=sin(ANG)
+   box(px,py+8.2,pz,18,16.4,3.6,'#e8decb',ANG)
+   for(let i=-1.5;i<=1.5;i++)box(px+ca*i*4.4+sa*1.9,py+7.2,pz-sa*i*4.4+ca*1.9,.78,14.2,.78,'#f4efe4',ANG)
+   for(const i of [-1,0,1]){
+    box(px+ca*i*4.4+sa*1.84,py+2.1,pz-sa*i*4.4+ca*1.84,2.5,3.8,.16,'#4b5b61',ANG,dimWin,false)
+    for(let f=1;f<=2;f++)windowBand(px+ca*i*4.4+sa*1.84,py+3.75*(f+.55),pz-sa*i*4.4+ca*1.84,2.6,2.1,ANG,true)
+   }
+   box(px+sa*2.4,py+4.15,pz+ca*2.4,13.6,.38,1.8,'#dfd4c2',ANG)
+   pitchedRoof(px,pz,19.4,5.4,py+16.5,2.2,ANG,'#9c3d2e')
+   sign('一号楼',px+sa*2.05,py+14.1,pz+ca*2.05,4.8,1.15,ANG,'#9c2f23')
+  }
+  if(b.id===8006)sign('高分子科学与工程学院',info.cx+sin(ANG)*(info.d/2+.3),top-1.4,info.cz+cos(ANG)*(info.d/2+.3),11.5,1.05,ANG,'#8f2d22')
+ }else if(b.kind==='library'){
+  const top=shell(b.p,base,b.h,4.05,'#e8e2d5',{library:true,slabs:true,bay:4.5,roof:'#7d8c8d',kind:'library',name:b.name})
+  box(info.cx,top+1.1,info.cz,info.w*.46,2.2,info.d*.48,'#dcd5c7',info.a)
+  sign('图书馆',info.cx-sin(ANG)*(info.d/2+.35),base+17.6,info.cz-cos(ANG)*(info.d/2+.35),5.8,1.3,ANG+PI,'#1d5f63')
+  sign('图书馆',info.cx+sin(ANG)*(info.d/2+.35),base+17.6,info.cz+cos(ANG)*(info.d/2+.35),5.8,1.3,ANG,'#1d5f63')
+ }else if(b.kind==='main_study'){
+  const top=shell(b.p,base,b.h,3.95,'#eae6dc',{strip:true,slabs:true,bay:4.6,roof:'#7b8b90',kind:'study',name:b.name})
+  const fx=info.cx+sin(ANG)*(info.d/2-.5),fz=info.cz+cos(ANG)*(info.d/2-.5)
+  box(fx,base+11.8,fz,22,23.6,3.2,'#ded8cb',ANG)
+  box(fx+sin(ANG)*1.65,base+10.5,fz+cos(ANG)*1.65,16,16.5,.28,'#4f7684',ANG,dimWin,false)
+  sign('第一教学楼',fx+sin(ANG)*1.85,base+21.4,fz+cos(ANG)*1.85,8.6,1.35,ANG,'#9e2d22')
+  hvac(info.cx-cos(ANG)*22,top+.2,info.cz+sin(ANG)*22)
+ }else if(b.kind==='gym'){
+  const top=shell(b.p,base,b.h,4.9,'#dce4e8',{glass:true,bay:6.2,roof:'#4d5960',kind:'hall',name:b.name})
+  // Long-span arched/stepped silver arena roof
+  for(let k=0;k<5;k++){
+   const f=1-k*.14
+   box(info.cx,top+.55+k*.52,info.cz,info.w*f,0.56,info.d*(.88-k*.12),k%2?'#86949c':'#9aa7ae',info.a)
+  }
+  sign('体育馆',info.cx+sin(ANG)*(info.d/2+.4),base+12.2,info.cz+cos(ANG)*(info.d/2+.4),6.6,1.45,ANG,'#225268')
+ }else if(b.kind==='workshop'){
+  // Distinctive bright cobalt-blue engineering training center roof seen in aerial imagery
+  const top=shell(b.p,base,b.h,4.6,'#e3e5e2',{strip:true,bay:5.5,roof:'#3b6ca8',kind:'study',name:b.name})
+  box(info.cx,top+.35,info.cz,info.w+.5,.42,info.d+.5,'#386aa6',info.a)
+  for(let i=-3;i<=3;i++)box(info.cx+cos(ANG)*i*8.5,top+.88,info.cz-sin(ANG)*i*8.5,3.2,.75,info.d*.74,'#6d96c4',info.a,dimWin)
+  sign('机械工程训练中心',info.cx-sin(ANG)*(info.d/2+.35),top-1.2,info.cz-cos(ANG)*(info.d/2+.35),11.2,1.15,ANG+PI,'#244d78')
+ }else if(b.kind==='tower'||b.kind==='tower_dorm'){
+  const isDorm=b.kind==='tower_dorm',col=isDorm?'#ebd5c5':'#dfe3e2'
+  const top=shell(b.p,base,b.h,3.55,col,{strip:!isDorm,dorm:isDorm,slabs:!isDorm,bay:isDorm?3.8:4.5,roof:'#7e898c',kind:isDorm?'dorm':'study',name:b.name})
+  box(info.cx,top+1.8,info.cz,info.w*.38,3.6,info.d*.44,col,info.a)
+  box(info.cx,top+3.75,info.cz,info.w*.42,.35,info.d*.48,'#8c989b',info.a)
+  if(b.id===1518359970)sign('化学化工实验楼',info.cx+sin(ANG)*(info.d/2+.35),top-2.1,info.cz+cos(ANG)*(info.d/2+.35),10.5,1.25,ANG,'#1d5564')
+ }else if(b.kind==='dorm'){
+  const col=pick(['#eac2ae','#e5b7a1','#efd0bf','#e2ccb8'])
+  const top=shell(b.p,base,b.h,3.28,col,{dorm:true,bay:3.7,roof:'#9e948d',kind:'dorm',name:b.name})
+  if(b.p.length<=6)box(info.cx,top+1.2,info.cz,6.2,2.4,5.6,'#e4c8b6',info.a)
+ }else if(b.kind==='food'){
+  const top=shell(b.p,base,b.h,4.35,'#e3d3be',{strip:true,bay:4.8,roof:'#9d604b',kind:'food',name:b.name})
+  for(let j=1;j<b.p.length;j++){
+   const [u,v]=b.p[j-1],[X,Z]=b.p[j]
+   if(Math.hypot(u-X,v-Z)>6)beam(u,v,X,Z,top-.45,.92,.52,'#934937')
+  }
+ }else if(b.kind==='hall'){
+  const top=shell(b.p,base,b.h,4.5,'#e6dfd3',{glass:true,bay:5.0,roof:'#69787d',kind:'hall',name:b.name})
+  if(b.id===1583188667)sign('尚舜报告厅',info.cx-cos(ANG)*(info.w/2+.35),base+10.5,info.cz+sin(ANG)*(info.w/2+.35),6.8,1.15,ANG-PI/2,'#8f3226')
+  if(b.id===8002)sign('大学生活动中心',info.cx+sin(ANG)*(info.d/2+.35),base+10.8,info.cz+cos(ANG)*(info.d/2+.35),9.2,1.15,ANG,'#8f3226')
+ }else{
+  const top=shell(b.p,base,b.h,3.85,pick(facadeModern),{strip:true,bay:4.6,kind:'study',name:b.name})
+  if(interior(info.cx,info.cz,b.p))hvac(info.cx,top+.2,info.cz,info.a)
+  if(b.id===8001)sign('第二教学楼',info.cx+sin(ANG)*(info.d/2+.35),top-1.5,info.cz+cos(ANG)*(info.d/2+.35),8.2,1.2,ANG,'#8f2f24')
+  if(b.id===8021)sign('生态化工重点实验室',info.cx-cos(ANG)*(info.w/2-14)+sin(ANG)*(info.d/2+.35),top-1.6,info.cz+sin(ANG)*(info.w/2-14)+cos(ANG)*(info.d/2+.35),11.5,1.15,ANG,'#1c5864')
+ }
+}

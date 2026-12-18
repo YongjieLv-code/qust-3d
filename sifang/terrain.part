@@ -1,0 +1,128 @@
+// Mapzen/Terrarium SRTM elevation centered at 120.38393E, 36.14936N (Zhengzhou Rd No.53).
+const smooth=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)}
+function gridSample(data,x,z){
+ const {rows,step}=data
+ const u=clamp((x-data.x)/step,0,rows[0].length-1.00001),v=clamp((z-data.z)/step,0,rows.length-1.00001),i=Math.floor(u),j=Math.floor(v)
+ return mix(mix(rows[j][i],rows[j][i+1],u-i),mix(rows[j+1][i],rows[j+1][i+1],u-i),v-j)
+}
+function dem(x,z){
+ const rad=Math.max(Math.abs(x),Math.abs(z)),wide=gridSample(elevations.wide,x,z)
+ return ((rad>=689?wide:mix(gridSample(elevations.near,x,z),wide,smooth(640,689,rad)))-3.5)*.55
+}
+const plateau=(x,z,l,t,r,b,fade)=>1-smooth(0,fade,Math.max(0,l-x,x-r,t-z,z-b))
+function rotPlateau(x,z,cx,cz,w,d,fade,a=ANG){
+ const dx=x-cx,dz=z-cz,u=Math.abs(dx*cos(a)-dz*sin(a))-w/2,v=Math.abs(dx*sin(a)+dz*cos(a))-d/2
+ return 1-smooth(0,fade,Math.max(0,u,v))
+}
+const terrainPads=entries.filter(o=>o.h).map(o=>({...limits(o.p),id:o.id}))
+for(const b of terrainPads)b.alt=dem(b.x,b.z)
+const stadiumLevel=dem(366,-109), northCourtLevel=dem(248,-98), westCourtLevel=dem(-189,-2), tennisLevel=dem(-288,37)
+
+function grade(x,z){
+ let alt=dem(x,z)
+ // Level athletic fields and courts cleanly so markings and hoops rest flush.
+ alt=mix(alt,stadiumLevel,rotPlateau(x,z,366,-109,115,175,18))
+ alt=mix(alt,northCourtLevel,rotPlateau(x,z,248,-98,96,68,14))
+ alt=mix(alt,westCourtLevel,rotPlateau(x,z,-189,-2,88,72,14))
+ alt=mix(alt,tennisLevel,rotPlateau(x,z,-288,37,68,58,12))
+ // Smooth ceremonial terrace for Building No.1 & South Gate 1
+ alt=mix(alt,dem(-281,115),rotPlateau(x,z,-285,122,135,98,16))
+ for(const b of terrainPads){
+  if(x<b.l-16||x>b.r+16||z<b.t-16||z>b.b+16)continue
+  alt=mix(alt,b.alt,plateau(x,z,b.l-1,b.t-1,b.r+1,b.b+1,13))
+ }
+ return alt
+}
+
+const segments=software?176:384,cell=side/segments
+const groundGeometry=new T.PlaneGeometry(side,side,segments,segments).rotateX(-PI/2)
+const gp=groundGeometry.attributes.position
+for(let i=0;i<gp.count;i++)gp.setY(i,grade(gp.getX(i),gp.getZ(i)))
+groundGeometry.computeVertexNormals()
+function level(x,z){
+ if(Math.abs(x)>=640||Math.abs(z)>=640)return grade(x,z)
+ const u=(x+640)/cell,v=(z+640)/cell,i=Math.min(segments-1,Math.floor(u)),j=Math.min(segments-1,Math.floor(v))
+ const a=u-i,b=v-j,k=i+(segments+1)*j
+ return a+b<=1?(1-a-b)*gp.getY(k)+a*gp.getY(k+1)+b*gp.getY(k+segments+1):
+ (a+b-1)*gp.getY(k+segments+2)+(1-a)*gp.getY(k+segments+1)+(1-b)*gp.getY(k+1)
+}
+
+function outskirts(){
+ const radii=[640,655,685,735,810,910]
+ for(let r=1040;r<=2600;r+=120)radii.push(r)
+ for(let r=2800;r<=4600;r+=200)radii.push(r)
+ const pos=[],rgb=[],index=[],N=software?480:1280,around=N/4
+ const c=new C(),urban=new C('#848e74'),park=new C('#5d764e'),slate=new C('#989b92')
+ for(let r of radii)for(let j=0;j<N;j++){
+  const s=j%around/around,face=Math.floor(j/around)
+  let x=face===1?r:face===3?-r:face===0?mix(-r,r,s):mix(r,-r,s)
+  let z=face===0?-r:face===2?r:face===1?mix(-r,r,s):mix(r,-r,s)
+  pos.push(x,grade(x,z),z)
+  const n=.5+.24*sin(x*.011+z*.019)+.16*cos(x*.027-z*.023)
+  c.copy(urban).lerp(park,smooth(.3,.72,n)*.7).lerp(slate,smooth(.45,.82,1-n)*.45)
+  c.lerp(urban,1-smooth(640,820,r))
+  rgb.push(c.r,c.g,c.b)
+ }
+ for(let k=0;k<radii.length-1;k++)for(let j=0;j<N;j++){
+  const a=k*N+j,b=k*N+(j+1)%N,d=a+N,e=b+N
+  index.push(a,b,d,d,b,e)
+ }
+ const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)).setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ g.setIndex(index);g.computeVertexNormals()
+ mesh(g,new T.MeshLambertMaterial({vertexColors:true}),false,true)
+}
+outskirts()
+
+const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
+rect(0,0,side,side,'#848e74')
+for(let i=0;i<22000;i++)circle(range(-640,640),range(-640,640),range(1.5,14),pick(['#4a4f4418','#33522c1f','#d6cca91a','#9aa38820']))
+poly(boundary,'#93a86d')
+for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#648048':'#88a358')
+for(let i=0;i<14000;i++)circle(range(-520,520),range(-340,340),range(1,7),pick(['#2d421a16','#7d974b1e','#dfd0891c']))
+
+// Surrounding city avenues (Zhengzhou Rd, Wuyang Rd, Siliu South Rd, Keda Branch Rd)
+for(let o of ofKind('outer'))road(o.p,14,true)
+
+// Xiao Wusi Square ceremonial granite promenade & flowerbeds
+const wusiPoly=geo(1147371259)
+poly(wusiPoly,'#dfd6c7')
+line(wusiPoly,1.6,'#c2b6a3',true)
+G.save();G.beginPath();wusiPoly.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));G.closePath();G.clip()
+G.translate(-90,124);G.rotate(-ANG)
+for(let u=-32;u<=32;u+=3.2)line([[u,-120],[u,120]],.07,'#776c5f38')
+for(let v=-115;v<=115;v+=3.2)line([[-36,v],[36,v]],.07,'#776c5f38')
+for(let v of [-64,-24,26,66]){
+ rect(0,v,7.4,18,'#bfae98')
+ rect(0,v,6.2,16.8,'#658246')
+}
+circle(0,0,9.5,'#c8b9a5');circle(0,0,8.1,'#eadfce')
+G.restore()
+
+// South Gate 1 forecourt, Building No.1 courtyard, Student Center square (Shengteng Square), and Huiyuan circle
+function rotPave(cx,cz,w,d,col,edge='#c2b7a5'){
+ G.save();G.translate(cx,cz);G.rotate(-ANG)
+ rect(0,0,w+1.6,d+1.6,edge);rect(0,0,w,d,col)
+ for(let u=-w/2;u<=w/2;u+=2.8)line([[u,-d/2],[u,d/2]],.06,'#6a605533')
+ for(let v=-d/2;v<=d/2;v+=2.8)line([[-w/2,v],[w/2,v]],.06,'#6a605533')
+ G.restore()
+}
+rotPave(-294,148,36,34,'#e4dcd0')
+rotPave(-276,94,68,38,'#cfc7b8')
+rotPave(-342,-14,32,22,'#dfd7ca')
+rotPave(28,54,48,20,'#e2dad0')
+circle(188,138,17.5,'#dcd3c4');circle(188,138,15.5,'#ebe4d7');circle(188,138,7.8,'#6d8b4d')
+
+// Building aprons
+for(let b of buildings){
+ line(b.p,6.6,'#c8c0b0',true);poly(b.p,'#b4aca2')
+}
+
+// Campus roads & crosswalks
+for(let o of [...ofKind('footway'),...ofKind('service')]){
+ if(o.kind==='footway'){
+  path(o.p,o.w,'#dfd5c1')
+ }else{
+  line(o.p,o.w+3.2,'#d4cbb9');line(o.p,o.w+.56,'#ece5d6');line(o.p,o.w,'#757b7d')
+  if(o.w>=8.5){G.setLineDash([4,5]);line(o.p,.18,'#f8eebc');G.setLineDash([])}
+ }
+}

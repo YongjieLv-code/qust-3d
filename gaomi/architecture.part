@@ -72,7 +72,7 @@ function glazing(mode){
 const facadeStone=surface('#e7ddcc')
 facadeStone.onBeforeCompile=shader=>{
  shader.vertexShader='varying vec3 stoneP;\n'+shader.vertexShader.replace('#include <project_vertex>', 'stoneP=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>')
- shader.fragmentShader='varying vec3 stoneP;\n'+noise+shader.fragmentShader.replace('#include <color_fragment>',`
+ shader.fragmentShader='varying vec3 stoneP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`
  #include <color_fragment>
  vec3 p=stoneP;
  vec3 N=abs(normalize(cross(dFdx(p),dFdy(p))));

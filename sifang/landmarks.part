@@ -1,0 +1,105 @@
+// Sifang Campus signature gates, Xiao Wusi Square monument, Aixin Pavilion, and urban context silhouettes.
+function cappedBox(x,y,z,w,h,d,col,a=ANG){
+ box(x,y,z,w,h,d,col,a)
+ solidDetails.push([x,z,w,d,a])
+}
+
+// 1. Zhengzhou Rd Main South Gate (南一门 · 郑州路53号) facing Building No.1
+{
+ const gx=-298,gz=164,gy=level(gx,gz),ca=cos(ANG),sa=sin(ANG)
+ const at=(u,v)=>[gx+ca*u+sa*v,gz-sa*u+ca*v]
+ for(const s of [-1,1]){
+  const [px,pz]=at(s*9.4,0)
+  cappedBox(px,gy+3.4,pz,2.6,6.8,2.6,'#dfd5c5')
+  box(px,gy+1.2,pz,2.9,2.4,2.9,'#9f4536',ANG)
+  box(px,gy+6.95,pz,3.2,.42,3.2,'#ebe4d6',ANG)
+  const [wx,wz]=at(s*15.5,0)
+  cappedBox(wx,gy+2.1,wz,10.2,4.2,1.2,'#d8ccb8')
+  box(wx,gy+4.3,wz,10.6,.32,1.5,'#9e4435',ANG)
+ }
+ // Gatehouse on west flank & overhead lintel emblem
+ const [hx,hz]=at(-14.5,-2.6)
+ cappedBox(hx,gy+2.3,hz,6.8,4.6,4.8,'#e5dccd')
+ pitchedRoof(hx,hz,7.2,5.2,gy+4.65,1.25,ANG,'#a34535')
+ const [lx,lz]=at(9.4,.8)
+ sign('青岛科技大学',lx+sa*.68,gy+4.2,lz+ca*.68,5.6,.95,ANG,'#9e2a20')
+ // Flagpole between South Gate 1 and Building No.1
+ const [fx,fz]=at(2.5,-21),fy=level(fx,fz)
+ cappedBox(fx,fy+.32,fz,3.4,.64,3.4,'#dfd6c7')
+ disc(fx,fy+8.4,fz,.09,16.2,'#d6dce0')
+ box(fx+.95,fy+15.6,fz,1.8,1.18,.05,'#d92920',ANG)
+}
+
+// 2. South Gate 2 (南二门 · 小五四广场入口)
+{
+ const gx=-135,gz=220,gy=level(gx,gz),ca=cos(ANG),sa=sin(ANG)
+ for(const s of [-1,1]){
+  const px=gx+ca*s*10.5,pz=gz-sa*s*10.5
+  cappedBox(px,gy+2.9,pz,2.2,5.8,1.8,'#e4ddd0')
+  box(px,gy+5.95,pz,2.7,.35,2.2,'#9c4234',ANG)
+ }
+ const sx=gx-ca*10.5+sa*1.02,sz=gz+sa*10.5+ca*1.02
+ sign('青岛科技大学',sx,gy+3.5,sz,4.8,.82,ANG,'#9e2a20')
+}
+
+// 3. West Gate on Wuyang Road (舞阳路西门)
+{
+ const gx=-382,gz=-79,gy=level(gx,gz),wa=ANG+PI/2,ca=cos(wa),sa=sin(wa)
+ for(const s of [-1,1]){
+  const px=gx+ca*s*7.5,pz=gz-sa*s*7.5
+  cappedBox(px,gy+2.7,pz,2.1,5.4,2.1,'#dfd7c8',wa)
+  box(px,gy+5.55,pz,2.5,.32,2.5,'#9e4435',wa)
+ }
+}
+
+// 4. Xiao Wusi Square Central Torch / Youth Sculpture (小五四广场主题雕塑)
+{
+ const mx=-90,mz=124,my=level(mx,mz)
+ disc(mx,my+.22,mz,4.2,.44,'#d9cfc0')
+ disc(mx,my+.58,mz,2.9,.34,'#ebe3d6')
+ cappedBox(mx,my+1.55,mz,2.2,1.6,2.2,'#b8aa98')
+ // Stylized rising red flame ribbons symbolizing May Fourth youth & chemical innovation
+ for(let k=0;k<3;k++){
+  const a=ANG+k*TAU/3
+  inst(cube,lit,k===0?'#c9372c':'#db4b38',mx+cos(a)*.38,my+4.2+k*.35,mz-sin(a)*.38,.62,4.8+k*.5,.28,a,.14,-.11)
+ }
+ inst(ball,lit,'#e5a93c',mx,my+6.9,mz,.46,.62,.46)
+ sign('五四广场',mx+sin(ANG)*1.16,my+1.58,mz+cos(ANG)*1.16,2.1,.52,ANG,'#9e2d22')
+}
+
+// 5. Aixin Pavilion (爱心亭) in the historic West Campus wooded garden
+{
+ const px=-225,pz=56,py=level(px,pz)
+ disc(px,py+.22,pz,4.6,.44,'#d6ccb9')
+ disc(px,py+.48,pz,3.9,.18,'#e5dccb')
+ solidDetails.push([px,pz,3.8,3.8,0,true])
+ for(let k=0;k<6;k++){
+  const a=k*TAU/6,cx=px+3.05*cos(a),cz=pz+3.05*sin(a)
+  inst(cyl,lit,'#8e382b',cx,py+1.95,cz,.13,2.95,.13)
+  if(k!==2&&k!==5){
+   const na=(k+1)*TAU/6,nx=px+3.05*cos(na),nz=pz+3.05*sin(na)
+   beam(cx,cz,nx,nz,py+.82,.26,.44,'#c9bfa9')
+  }
+ }
+ const roof1=mesh(new T.ConeGeometry(4.45,1.45,6),new T.MeshLambertMaterial({color:'#9e3f30'}),true,true)
+ roof1.position.set(px,py+4.05,pz)
+ const roof2=mesh(new T.ConeGeometry(2.75,1.2,6),new T.MeshLambertMaterial({color:'#ad4939'}),true,true)
+ roof2.position.set(px,py+5.05,pz)
+ inst(ball,lit,'#d8a949',px,py+5.75,pz,.22,.32,.22)
+}
+
+// 6. Subtle contextual city blocks outside the boundary (Rubber Valley, Science Park & Zhengzhou Rd apartments)
+{
+ const ctxColor='#cfd4cf',ctxRoof='#a6b0b2'
+ const outerBlocks=[
+  [76,225,52,26,9],[132,254,54,26,10],[182,284,48,24,8], // Rubber Valley & Mesnac R&D south-east
+  [-270,-188,54,26,12],[-212,-225,48,20,8],[-322,-176,46,18,7], // Science Park & Rubber Valley Tower north-west
+  [-465,265,42,16,7],[-410,295,42,16,7],[-355,325,42,16,7],[-255,335,44,16,7] // South of Zhengzhou Rd
+ ]
+ for(const [x,z,w,d,f] of outerBlocks){
+  if(interior(x,z,boundary))continue
+  const y=grade(x,z),h=f*3.3
+  box(x,y+h/2-.4,z,w,h,d,ctxColor,ANG)
+  box(x,y+h-.2,z,w+.4,.35,d+.4,ctxRoof,ANG)
+ }
+}

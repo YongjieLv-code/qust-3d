@@ -1,0 +1,78 @@
+// North-up SVG campus index map. Plan coordinates and 3D scene share the same metre grid.
+const atlas=$('atlas'),layer=$('site'),ns='http://www.w3.org/2000/svg'
+const mapW=1070,mapH=730
+function svg(tag,attrs={},parent=layer){
+ const node=document.createElementNS(ns,tag)
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v)
+ parent.append(node);return node
+}
+function drawArea(p,col,edge='none',w=0,host=layer){
+ return svg('polygon',{points:p.map(q=>q.join(',')).join(' '),fill:col,stroke:edge,'stroke-width':w},host)
+}
+function drawLine(p,col,w,host=layer){
+ return svg('polyline',{points:p.map(q=>q.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':w,'stroke-linejoin':'round'},host)
+}
+function mapText(s,x,y,sz=16,color='#354e52',host=layer){
+ const t=svg('text',{x,y,'font-size':sz,fill:color,'text-anchor':'middle','dominant-baseline':'middle','font-weight':600,'pointer-events':'none'},host)
+ t.textContent=s;return t
+}
+
+drawArea(boundary,'#e4ead6','#78926e',2.5)
+const clip=svg('clipPath',{id:'border'});drawArea(boundary,'#fff','none',0,clip)
+const inside=svg('g',{'clip-path':'url(#border)'})
+for(const g of ofKind('wood','grass'))drawArea(g.p,g.kind==='wood'?'#c3d8b2':'#d2e2bf','none',0,inside)
+drawArea(wusiPoly,'#ebe4d3','#c7bca8',1.2,inside)
+for(const o of roads)drawLine(o.p,'#fffdf3',o.w,inside)
+drawArea(geo(1569911368),'#c77c65','none',0,inside)
+drawArea(geo(1518359977),'#89b78a','#fff',1.5,inside)
+drawArea(geo(1457700633),'#6ca697','#fff',1.4,inside)
+drawArea(geo(1147371277),'#6a98b5','#fff',1.4,inside)
+for(const c of ofKind('court_b'))drawArea(c.p,'#6ca697','#fff',.8,inside)
+
+for(const b of buildingSolids){
+ const fill=b.kind==='historic'?'#bf6855':b.kind==='dorm'?'#c9896a':b.kind==='food'?'#ceb175':b.kind==='library'?'#5c9295':'#79a2a1'
+ drawArea(b.p,fill,'#5a6e6a',1,inside)
+}
+
+mapText('郑  州  路',-245,216,20).setAttribute('transform','rotate(25.3 -245 216)')
+mapText('舞 阳 路',-445,-25,19).setAttribute('transform','rotate(-62 -445 -25)')
+mapText('国家大学科技园',-115,-145,18,'#68816c')
+mapText('橡 胶 谷',105,248,18,'#68816c')
+mapText('北',-455,-295,21)
+drawArea([[-455,-276],[-469,-226],[-455,-237],[-441,-226]],'#275253')
+drawLine([[-495,-195],[-495,-186],[-395,-186],[-395,-195]],'#275253',2.8)
+mapText('100 米',-445,-166,16)
+mapText('© OpenStreetMap 贡献者',355,326,15,'#547367')
+
+const mapSpots=stops.flatMap(([name,sub,view,p],n)=>p?[{name,x:p[1],z:p[3],n,id:n}]:[])
+for(const o of mapSpots){
+ const {name,n,x,z,id}=o,label=stops[n][3],dx=Math.max(72,label[0].length*19+18)
+ const g=svg('g',{role:'button',tabindex:'0','aria-label':name,'data-key':id,class:'sitePoint'})
+ svg('title',{},g).textContent=name
+ const xx=x+(n===0?-16:n===1?12:n===5?18:n===13?-14:0),zz=z+(n===0?16:n===1?-14:n===3?12:0)
+ svg('rect',{x:xx-dx/2,y:zz-16,width:dx,height:32,rx:8,fill:label[5],stroke:'#fff','stroke-width':1.7},g)
+ mapText(label[0],xx,zz+1,18,'#fff',g)
+ const go=()=>{atlas.close();if(walk.active)moveToSpot(o);else select(n)}
+ g.addEventListener('click',go)
+ g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();go()}})
+}
+$('mapBtn').onclick=()=>openAtlas()
+$('atlasClose').onclick=()=>atlas.close()
+atlas.onclick=e=>{const r=atlas.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)atlas.close()}
+let scale=1,ox=0,oy=0
+function mapZoom(f){
+ scale=clamp(scale*f,1,3.5)
+ if(scale===1){ox=0;oy=0}
+ updateMap()
+}
+function updateMap(){
+ let w=mapW/scale,h=mapH/scale
+ ox=clamp(ox,(w-mapW)/2,(mapW-w)/2);oy=clamp(oy,(h-mapH)/2,(mapH-h)/2)
+ layer.setAttribute('viewBox',[-w/2+ox,-h/2+oy,w,h].join(' '))
+}
+$('mapPlus').onclick=()=>mapZoom(1.45);$('mapMinus').onclick=()=>mapZoom(1/1.45)
+let drag
+layer.onpointerdown=e=>{if(e.target.closest('.sitePoint')||scale<=1)return;drag=[e.clientX,e.clientY];layer.setPointerCapture(e.pointerId)}
+layer.onpointermove=e=>{if(!drag)return;const s=Math.max(mapW/layer.clientWidth,mapH/layer.clientHeight)/scale;ox+=(drag[0]-e.clientX)*s;oy+=(drag[1]-e.clientY)*s;drag=[e.clientX,e.clientY];updateMap()}
+layer.onpointerup=layer.onpointercancel=layer.onlostpointercapture=()=>drag=null
+layer.onwheel=e=>{e.preventDefault();mapZoom(Math.exp(-.001*e.deltaY))}

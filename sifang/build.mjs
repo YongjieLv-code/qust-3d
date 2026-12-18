@@ -1,0 +1,12 @@
+import {build} from 'esbuild'
+import fs from 'node:fs'
+import {fileURLToPath} from 'node:url'
+process.chdir(fileURLToPath(new URL('.', import.meta.url)))
+const read=p=>fs.readFileSync(p,'utf8'), b64=p=>fs.readFileSync(p).toString('base64')
+const source=['base','terrain','buildings','landmarks','landscape','navigation','light','views','input','atlas','walk']
+ .map(x=>read(x+'.part')).join('\n').replace('__CROWNS__', JSON.stringify(Array.from({length:5},(_,i)=>'data:image/webp;base64,'+b64('../shared/crown'+i+'.webp'))))
+const r=await build({stdin:{contents:source,resolveDir:process.cwd(),sourcefile:'sifang.js'},bundle:true,format:'iife',target:'es2020',minify:true,write:false,legalComments:'none'})
+const output=read('template.html').replace('__WALK__',()=>read('../shared/walk-ui.html').replaceAll('明镜湖畔','郑州路南一门')).replace('__STYLE__',()=>read('../shared/style.css')+'\n'+read('sifang.css')).replace('__LOGO__',b64('../shared/logo.png')).replace('__JS__',()=>r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')).replace('__LICENSE__',read('../node_modules/three/LICENSE')).replace('__SKY__',b64('../shared/sky.webp'))
+if(/__(SKY|LOGO|CROWNS|WALK|STYLE|JS|LICENSE)__/.test(output))throw new Error('Missing inline asset')
+fs.writeFileSync('青岛科技大学四方校区.html',output)
+console.log('Built',Buffer.byteLength(output),'bytes')

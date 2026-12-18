@@ -3,13 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node gaomi/build.mjs && node laoshan/build.mjs",
+    "build": "node gaomi/build.mjs && node laoshan/build.mjs && node sifang/build.mjs",
     "build:gaomi": "node gaomi/build.mjs",
     "build:laoshan": "node laoshan/build.mjs",
+    "build:sifang": "node sifang/build.mjs",
     "build:classic": "node gaomi/classic/build.mjs",
     "test": "cd gaomi && node model-check.mjs && node model-check.mjs --small",
     "test:gaomi": "cd gaomi && node verify.mjs",
     "test:laoshan": "node laoshan/verify.mjs",
+    "test:sifang": "node sifang/verify.mjs",
     "test:classic": "cd gaomi/classic && node verify.mjs"
   },
   "dependencies": {

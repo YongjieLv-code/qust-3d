@@ -1,0 +1,209 @@
+// Sifang Campus athletics stadium, 16 basketball courts, 4 tennis courts, 2 courtyard volleyball courts, mature trees & lamps.
+function athletics(){
+ const ca=cos(ANG),sa=sin(ANG),col='#eeeade'
+ // 1. East Athletics Stadium (东区田径场, OSM 1518359977, centered at 366, -108.7)
+ {
+  const cx=366.0,cz=-108.7,y0=level(cx,cz)
+  const at=(u,v)=>[cx+ca*u+sa*v,cz-sa*u+ca*v]
+  G.save();G.translate(cx,cz);G.rotate(-ANG)
+  rect(0,0,104,178,'#608a6e')
+  const track=(r,fill)=>{G.beginPath();G.arc(0,39,r,0,PI);G.arc(0,-39,r,PI,TAU);G.closePath();G.lineWidth=.22;G.strokeStyle='#eed7bb';G.fillStyle=fill;G.fill();G.stroke()}
+  for(let i=0;i<=8;i++)track(45.2-i*1.18,i===8?'#627e42':'#ba5442')
+  for(let j=-6;j<=6;j++)rect(0,j*7.8,65,7.82,j%2?'#468655':'#559062')
+  line([[-32,-50],[32,-50],[32,50],[-32,50]],.32,col,true)
+  line([[-32,0],[32,0]],.31,col);G.beginPath();G.arc(0,0,9.15,0,TAU);G.stroke()
+  for(const s of [-1,1]){
+   line([[-19,s*50],[-19,s*34],[19,s*34],[19,s*50]],.31,col)
+   line([[-8.8,s*50],[-8.8,s*44.5],[8.8,s*44.5],[8.8,s*50]],.31,col)
+   circle(0,39.5*s,.34,col)
+   const [gx,gz]=at(0,s*50)
+   box(gx,y0+2.42,gz,7.32,.15,.15,col,ANG)
+   for(const o of [-3.66,3.66]){
+    const [px,pz]=at(o,s*50)
+    box(px,y0+1.22,pz,.15,2.44,.15,col,ANG)
+   }
+  }
+  G.restore()
+  // West grandstand & canopy along stadium west flank
+  for(let i=0;i<11;i++){
+   const [sx,sz]=at(-48.5-i*.72,0),sy=y0+.32+i*.37
+   box(sx,sy,sz,.75,.5,104,'#b9bfb9',ANG)
+   for(let j=-2;j<=2;j++){
+    const [bx,bz]=at(-48.5-i*.72,j*19.5)
+    box(bx,sy+.29,bz,.7,.1,17.8,Math.abs(j)===2?'#5b9a6f':'#477fa9',ANG)
+   }
+  }
+  const [wx,wz]=at(-56.8,0),[rx,rz]=at(-51.8,0)
+  cappedBox(wx,y0+2.4,wz,1.4,4.8,102,'#b7b6b0',ANG)
+  box(rx,y0+9.6,rz,14.5,.48,44,'#4f6974',ANG)
+  for(let v=-20;v<=20;v+=8){const [px,pz]=at(-56.2,v);box(px,y0+6.8,pz,.34,5.6,.34,'#e6e6de',ANG)}
+  // Stadium floodlights
+  for(const u of [-47,47])for(const v of [-56,0,56]){
+   const [lx,lz]=at(u,v),ly=level(lx,lz)
+   box(lx,ly+8.0,lz,.32,16,.32,'#aeb2b1',ANG)
+   box(lx,ly+15.6,lz,.42,2.2,4.8,'#596468',ANG)
+   box(lx+(u<0?.24:-.24)*ca,ly+15.6,lz-(u<0?.24:-.24)*sa,.16,1.6,4.1,'#ece7ce',ANG,bulbs)
+   lamps.push([lx,ly+15.6,lz])
+  }
+ }
+
+ // 2. All 16 OSM Basketball Courts (6 in West Zone + 10 in North Zone)
+ for(const c of ofKind('court_b')){
+  const info=orientedRectInfo(c.p),{cx,cz,a}=info,y0=level(cx,cz)
+  const longV=info.d>=info.w,ang=longV?a:a+PI/2
+  const ca2=cos(ang),sa2=sin(ang),at=(u,v)=>[cx+ca2*u+sa2*v,cz-sa2*u+ca2*v]
+  G.save();G.translate(cx,cz);G.rotate(-ang)
+  rect(0,0,16.4,29.4,'#4c8678')
+  rect(0,0,15,28,'#437c6d')
+  G.strokeStyle=col;G.lineWidth=.24;G.strokeRect(-7.5,-14,15,28)
+  line([[-7.5,0],[7.5,0]],.24,col);G.beginPath();G.arc(0,0,1.8,0,TAU);G.stroke()
+  for(const s of [-1,1]){
+   rect(0,s*11.1,4.8,5.7,'#bc755e')
+   G.strokeRect(-2.4,s*8.25,4.8,5.7*s)
+   G.beginPath();G.arc(0,s*12.3,6.5,s===1?PI:0,s===1?TAU:PI);G.stroke()
+   const [px,pz]=at(0,s*14.6),[bx,bz]=at(0,s*13.65)
+   box(px,y0+1.65,pz,.2,3.3,.34,'#276952',ang)
+   box(bx,y0+3.35,bz,1.8,1.08,.12,'#d4ddd5',ang)
+   box(bx,y0+2.95,bz,.45,.08,.48,'#d6583b',ang)
+  }
+  G.restore()
+ }
+
+ // 3. All 4 West Tennis Courts (OSM 1569911358..361)
+ for(const c of ofKind('court_t')){
+  const info=orientedRectInfo(c.p),{cx,cz,a}=info,y0=level(cx,cz)
+  const ang=info.d>=info.w?a:a+PI/2
+  G.save();G.translate(cx,cz);G.rotate(-ang)
+  rect(0,0,15.2,27.5,'#578e7d')
+  rect(0,0,11,23.8,'#4477a0')
+  G.strokeStyle=col;G.lineWidth=.24;G.strokeRect(-5.5,-11.9,11,23.8)
+  line([[-4.1,-11.9],[-4.1,11.9]],.2,col);line([[4.1,-11.9],[4.1,11.9]],.2,col)
+  line([[-4.1,-6.4],[4.1,-6.4]],.2,col);line([[-4.1,6.4],[4.1,6.4]],.2,col)
+  line([[0,-6.4],[0,6.4]],.2,col)
+  G.restore()
+  box(cx,y0+.54,cz,11.8,1.05,.07,'#384d4a',ang)
+ }
+
+ // 4. Twin Courtyard Volleyball Courts inside Building No.1 U-courtyard
+ for(const s of [-1,1]){
+  const vx=-276+ca*s*17,vz=93-sa*s*17,vy=level(vx,vz)
+  G.save();G.translate(vx,vz);G.rotate(-ANG)
+  rect(0,0,11.6,20.4,'#5a917c');rect(0,0,9,18,'#bd765e')
+  G.strokeStyle=col;G.lineWidth=.22;G.strokeRect(-4.5,-9,9,18);line([[-4.5,0],[4.5,0]],.24,col)
+  G.restore()
+  box(vx,vy+1.22,vz,9.6,1.0,.06,'#3c504d',ANG)
+ }
+}
+const lamps=[]
+athletics()
+
+const foliageKeepOut=[]
+const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
+const foliageGeo=new T.PlaneGeometry(1,1)
+const crowns=__CROWNS__
+function canopy(type){
+ const t=new T.TextureLoader().load(crowns[type],()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
+ t.colorSpace=T.SRGBColorSpace;t.anisotropy=2
+ const m=new T.MeshLambertMaterial({map:t,side:T.DoubleSide,alphaTest:.38,shadowSide:T.DoubleSide})
+ m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(-.16,.92,.04));')}
+ return m
+}
+const woods=[0,1,2,3,4].map(canopy)
+function tree(x,z,h=10,k=0){
+ let a=range(0,PI),w=h*(k===4?.45:k===3?.58:range(.72,1)),c=new C().setScalar(range(.94,1.27))
+ if(h<8)foliageKeepOut.push([x,z,w*.5+.65])
+ const trunk=h*.55,base=level(x,z)
+ if(h>4)solidDetails.push([x,z,h*.035,h*.035,0,true])
+ inst(barkGeo,lit,'#584937',x,base+trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false)
+ if(h>5){
+  for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),base+h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false)
+ }
+ inst(barkGeo,lit,'#c8c5b7',x,base+h*.057,z,.0188*h,h*.114,.0188*h,a,0,0,false)
+ shade(x,z,w*.74,w*.7,.55)
+ for(let i=0;i<3;i++)inst(foliageGeo,woods[k],c,x,base+h*.565,z,w,h*.87,1,a+PI*i/3,i%2?.16:-.16,0,i===0)
+ inst(foliageGeo,woods[k],c,x,base+h*.674,z,w*.73,w*.72,1,a,-1.01,0,true)
+}
+function shrub(x,z,w=1.55,c=1){
+ const a=rand()*PI,b=rand()*PI
+ foliageKeepOut.push([x,z,w*.68+.32])
+ w=Math.min(w,2.3);const base=level(x,z)
+ inst(leaf,lit,'#394c22',x,base+w*.16,z,w*.5,w*.22,w*.36,a,0,0,false)
+ for(let j=0;j<3;j++)inst(foliageGeo,woods[c],'#ced2b2',x,base+w*.189,z,w*1.39,w*.694,1,a+j*PI/3,-.18,0,false)
+ inst(foliageGeo,woods[c],'#e3e2bc',x,base+w*.269,z,w*1.35,w*.87,1,b,-1.11,0,false)
+}
+
+const paths=roads.concat(ofKind('outer')).map(o=>{
+ const {l,r,t,b}=limits(o.p),size=(o.w||14)/2
+ return {p:o.p,size,l:l-size,r:r+size,t:t-size,b:b+size}
+})
+const sportKeepOut=[...ofKind('football','grounds','basketball','tennis'),{p:wusiPoly}].map(o=>({...limits(o.p),p:o.p}))
+function clearLand(x,z,r=1.2){
+ if(Math.hypot(x+225,z-56)<6.5||Math.hypot(x+90,z-124)<11||Math.hypot(x+294,z-150)<20)return false
+ if(Math.hypot(x+276,z-93)<32)return false
+ for(const s of sportKeepOut)if(x>s.l-r&&x<s.r+r&&z>s.t-r&&z<s.b+r&&interior(x,z,s.p))return false
+ for(const b of buildingSolids)if(x>b.l-r&&x<b.r+r&&z>b.t-r&&z<b.b+r&&interior(x,z,b.p))return false
+ return !paths.some(o=>x>o.l-r&&x<o.r+r&&z>o.t-r&&z<o.b+r&&o.p.some(([a,c],j,p)=>j>0&&segmentDistance(x,z,...p[j-1],a,c)<o.size+r))
+}
+function placeLight(x,z,h=5.2){
+ const y=level(x,z)
+ box(x,y+h/2,z,.118,h,.118,'#353f46',0,lit,false)
+ box(x,y+.42,z,.19,.84,.19,'#454a4a')
+ disc(x,y+h,z,.29,.47,'#f0ecdc',bulbs)
+ disc(x,y+h+.28,z,.4,.095,'#46545b')
+ lamps.push([x,y+h,z]);solidDetails.push([x,z,.24,.24,0,true])
+}
+
+// Ceremonial double tree colonnade & lamps flanking Xiao Wusi Square
+{
+ const ca=cos(ANG),sa=sin(ANG)
+ for(let v=-96;v<=96;v+=12){
+  for(const s of [-1,1]){
+   const tx=-90+ca*(s*13.8)+sa*v,tz=124-sa*(s*13.8)+ca*v
+   if(Math.abs(v)>8)tree(tx,tz,range(9.5,13.2),v%24===0?0:2)
+   if(v%24===0){
+    const lx=-90+ca*(s*11.2)+sa*(v+6),lz=124-sa*(s*11.2)+ca*(v+6)
+    placeLight(lx,lz,5.0)
+   }
+  }
+ }
+}
+
+// Avenue sycamores & street lamps along internal campus roads
+for(const o of ofKind('service'))for(const s of [-1,1]){
+ eachLine(o.p,11,(x,z,u,v)=>{
+  const a=x+s*v*(o.w/2+3.4),b=z-s*u*(o.w/2+3.4)
+  if(interior(a,b,boundary)&&clearLand(a,b,2.1)&&rand()>.14)tree(a,b,range(7.2,11.6),pick([0,0,1,2,3]))
+ })
+ eachLine(o.p,30,(x,z,u,v)=>{
+  const a=x+s*v*(o.w/2+.85),b=z-s*u*(o.w/2+.85)
+  if(interior(a,b,boundary)&&clearLand(a,b,.6))placeLight(a,b)
+ })
+}
+
+// Lush mature red-tile-green-tree canopy across the historic West Campus & East gardens
+for(let z=-290;z<=290;z+=10.5)for(let x=-475;x<=475;x+=10.5){
+ const a=x+range(-4.1,4.1),b=z+range(-4.1,4.1)
+ if(!interior(a,b,boundary)||!clearLand(a,b,2.7))continue
+ const inGrove=interior(a,b,geo(9100)),westOld=a<-65
+ const prob=inGrove?.82:westOld?.42:.27
+ if(rand()<prob)tree(a,b,range(inGrove?8.5:6.2,westOld?13.6:10.8),pick([0,1,2,3,4]))
+ else if(rand()<.18)shrub(a,b,range(1.1,2.2),pick([0,1,3]))
+}
+
+// Soft fade at the edge of the 1280m ground canvas into the outer mesh
+for(let edge=0;edge<4;edge++){
+ G.save();G.rotate(edge*PI/2)
+ const fade=G.createLinearGradient(0,548,0,640)
+ fade.addColorStop(0,'#848e7400');fade.addColorStop(1,'#848e74')
+ G.fillStyle=fade;G.fillRect(-640,548,1280,93);G.restore()
+}
+const groundTex=tex(G)
+function groundFinish(){
+ const m=new T.MeshLambertMaterial({map:groundTex})
+ if(!software)m.onBeforeCompile=s=>{
+  s.vertexShader='varying vec2 geologyXZ;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n geologyXZ=transformed.xz;')
+  s.fragmentShader='varying vec2 geologyXZ;\n'+noise+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n vec2 P=geologyXZ;\n float closeMask=1.-smoothstep(.13,1.4,max(length(dFdx(P)),length(dFdy(P))));\n float midNoise=.5+noise(P*12.)*.54+noise(P*2.8)*.13;\n diffuseColor.rgb*=mix(1.,midNoise,closeMask*.31);')
+ }
+ return m
+}
+const ground=mesh(groundGeometry,groundFinish(),false,true)
