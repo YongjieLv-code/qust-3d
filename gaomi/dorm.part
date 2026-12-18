@@ -1,0 +1,67 @@
+// Both doors occupy the outermost bays. Offsets are measured along the building axis,
+// independent of which long facade faces the shared courtyard.
+const dormDoors=new Map()
+function dormLayout(id,x,z,w,d,a,bays){
+ const num=Number(plan[id].name.match(/\d+/)[0])
+ const north=id>4000
+ const wallSide=north&&num%2===0?-1:1
+ const mainEnd=north&&(num===2||num===3)?1:-1
+ const depth=wallSide*(d/2+1.64)
+ const halfSpan=w/2-Math.max(2.5,w/(2*bays))
+ const pair={wallSide}
+ for(const side of [-1,1]){
+  const offset=side*halfSpan
+  const X=x+offset*cos(a)+depth*sin(a),Z=z-offset*sin(a)+depth*cos(a)
+  const main=side===mainEnd,angle=a+(wallSide<0?PI:0)
+  pair[main?'main':'secondary']={x:X,z:Z,a:angle,offset,main}
+  entrances.push([X+1.9*sin(angle),Z+1.9*cos(angle)])
+ }
+ dormDoors.set(id,pair)
+ return pair
+}
+function dormPortal({x,z,a,main},name){
+
+ const b=local(x,z,a)
+ const steel='#566269',frame='#aeb7b5',wall='#e9e6dc'
+ if(!main){
+  // Flush closed pair with metal lower panels, a transom and a single shallow sill.
+  b(0,1.37,-.94,3.74,2.74,1.65,wall)
+  for(const s of [-1,1])b(s*1.53,1.37,-.24,.44,2.74,.72,wall)
+  b(0,1.37,-.18,2.66,2.74,.45,steel)
+  for(const s of [-1,1]){
+   b(.605*s,1.29,.07,1.17,2.23,.081,'#869598')
+   b(.605*s,1.77,.125,.92,.86,.04,'#26383f',windowDay,false)
+   b(.126*s,1.17,.174,.046,.34,.061,frame,lit,false)
+   b(.605*s,.645,.129,.88,.67,.038,'#768487',lit,false)
+  }
+  b(0,1.29,.102,.047,2.23,.036,steel)
+  b(0,2.548,.082,2.43,.18,.048,deep,windowDay,false)
+  b(0,.084,.27,2.94,.168,1.12,'#aca69b')
+  b(0,2.79,.23,2.94,.139,.99,wall)
+  return
+ }
+ // Open leaves over an opaque, recessed backing. The walk stops at the threshold.
+ b(0,1.466,-.76,4.14,2.935,1.57,'#12252b')
+ for(const s of [-1,1]){
+  b(s*1.525,1.413,.081,.939,2.127,.084,'#2f515e',windowDay,false)
+  for(const t of [1.012,2.018])b(t*s,1.454,.162,.077,2.254,.13,frame)
+  b(2.216*s,1.57,.59,.32,3.14,2.42,wall)
+  const theta=s*1.21,hinge=s*.978
+  const leafX=hinge-s*.486*cos(theta),leafZ=.158+.486*sin(theta)*s
+  const door=local(x+leafX*cos(a)+leafZ*sin(a),z-leafX*sin(a)+leafZ*cos(a),a+theta)
+  door(0,1.397,0,.965,2.024,.071,'#45626b',windowDay,false)
+  for(let edge of [-1,1]){
+   door(edge*.469,1.397,0,.055,2.055,.096,frame)
+   door(0,1.397+edge*.986,0,.94,.072,.099,frame)
+  }
+  door(0,1.014,.044,.94,.063,.058,frame)
+  door(-s*.341,1.424,.091,.046,.45,.055,frame)
+ }
+ b(0,2.954,1.04,4.8,.29,2.39,wall)
+ b(0,2.59,1.923,4.79,.56,.365,wall)
+ b(0,2.63,.097,4.04,.351,.1,steel)
+ for(let i=0;i<3;i++)b(0,.063+i*.129,2.11-i*.43,4.36,.129,2.24,'#b6b2aa')
+ sign('欢迎回家',x+2.13*sin(a),2.59,z+2.13*cos(a),2.55,.416,a,'#972c22')
+ b(1.99,1.77,1.842,.59,.45,.091,'#234659')
+ sign(name.replace('学生公寓',''),x+1.99*cos(a)+1.91*sin(a),1.77,z-1.99*sin(a)+1.91*cos(a),.558,.167,a,'#fffdf1')
+}

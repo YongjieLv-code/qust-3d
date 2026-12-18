@@ -1,0 +1,242 @@
+
+// Branching tree silhouettes drawn once. The crossed cards retain volume from above.
+const foliageKeepOut=[]
+const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
+const foliageGeo=new T.PlaneGeometry(1,1)
+const crowns=__CROWNS__
+function canopy(type){
+ const t=new T.TextureLoader().load(crowns[type],()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
+ t.colorSpace=T.SRGBColorSpace;t.anisotropy=2
+ const m=new T.MeshLambertMaterial({map:t,side:T.DoubleSide,alphaTest:.38,shadowSide:T.DoubleSide})
+ m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(-.16,.92,.04));')}
+ return m
+}
+const woods=[0,1,2,3,4].map(canopy)
+function tree(x,z,h=10,k=0){
+ let a=range(0,PI),w=h*(k===4?.45:k===3?.58:range(.72,1)),c=new C().setScalar(range(.94,1.29))
+ if(z>=55&&z<215&&x> -33&&x<94&&geo(3897).some(([u,v],i,p)=>i&&segmentDistance(x,z,...p[i-1],u,v)<2.6))return
+ if(Math.hypot(x+214.2,z+199.4)<12.4||z>-200&&z< -181&&Math.abs(x+215)<4.35)return
+ if(x>160&&x<185&&z>217&&z<246)return
+ if(entrances.some(([X,Z])=>Math.abs(x-X)<2.88&&Math.abs(z-Z)<3.15))return
+ if(h<8)foliageKeepOut.push([x,z,w*.5+.68])
+ const trunk=h*.59
+ const avenue=x> -428&&x< -119&&z>221&&z<253
+ if(avenue){h*=1.18;w*=1.32}
+ inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false)
+ if(h>5){
+  for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false)
+ }
+ inst(barkGeo,lit,'#c8c5b7',x,h*.067,z,.0188*h,h*.135,.0188*h,a,0,0,false)
+ shade(x,z,w*.74,w*.7,.58)
+ for(let i=0;i<3;i++)inst(foliageGeo,woods[k],c,x,h*.565,z,w,h*.87,1,a+PI*i/3,i%2?.16:-.16,0,i===0)
+ inst(foliageGeo,woods[k],c,x,h*.674,z,w*.73,w*.72,1,a,-1.01,0,true)
+}
+function shrub(x,z,w=1.62,c=1){
+ const a=rand()*PI,b=rand()*PI
+ if(z>52&&z<218&&x> -31&&x<93&&geo(3897).some(([u,v],i,p)=>i&&segmentDistance(x,z,...p[i-1],u,v)<2.38))return
+ if(Math.hypot(x+214.2,z+199.4)<12.4)return
+ if(entrances.some(([X,Z])=>Math.abs(x-X)<3.46&&Math.abs(z-Z)<3.46))return
+ foliageKeepOut.push([x,z,w*.7+.35])
+ w=Math.min(w,2.35)
+ inst(leaf,lit,'#394c22',x,w*.16,z,w*.5,w*.22,w*.36,a,0,0,false)
+ for(let j=0;j<3;j++)inst(foliageGeo,woods[c],'#ced2b2',x,w*.189,z,w*1.39,w*.694,1,a+j*PI/3,-.18,0,false)
+ inst(foliageGeo,woods[c],'#e3e2bc',x,w*.269,z,w*1.35,w*.87,1,b,-1.11,0,false)
+}
+function grove(p,spacing,h){
+ let {l,r,t,b}=limits(p)
+ for(let z=t+1;z<b;z+=spacing)for(let x=l+1;x<r;x+=spacing){
+  let X=x+range(-.43,.43)*spacing,Z=z+range(-.44,.44)*spacing
+  if(!interior(X,Z,p)||interior(X,Z,lakePts))continue
+  if(blocked.some(b=>X>b.l-1&&X<b.r+1&&Z>b.t-1&&Z<b.b+1&&interior(X,Z,b.p)))continue
+  if(rand()>.2)tree(X,Z,h*range(.7,1.27),pick([0,1,1,2,3,4,0]))
+  else shrub(X,Z,range(2.3,4.7),0)
+ }
+}
+for(let {p,h} of entries)if(h)blocked.push({...limits(p),p})
+for(let {id,p} of ofKind('wood')){
+ let h=id===3989?5.4:id>=3899&&id<=3901?10.93:10.35
+ grove(p,id===3989?7.32:id===3952?9.9:id===3965?6.4:5.78,h)
+}
+for(let {id,p} of ofKind('grass')){
+ if(id>=3928&&id<=3931){
+  eachLine(p,1.17,()=>{rand();rand()})
+  const {x,z}=limits(p);tree(x,z,5.33,3)
+ }else if(id===3885){
+  eachLine(p.slice(2,21),5.8,(x,z)=>{tree(x,z,range(6.5,9.3),pick([1,0,4]))})
+  eachLine(p.slice(22),1.48,(x,z)=>shrub(x,z,range(1.46,2.81)))
+ }else if(id!==3933&&id!==3946&&id!==3947){
+  grove(p,id===3842?6.83:9.9,6.2)
+  eachLine(p,2.3,(x,z)=>shrub(x,z,range(.89,1.74),pick([0,1,2])))
+ }
+}
+for(let h of [224.1,232.5,241.9,250.1]){
+ for(let x=-426;x< -118;x+=6.4){
+  tree(x,h,range(6.1,8.62),0);for(let j=0;j<4;j++){if(h===232.5||h===241.9){rand();rand()}else shrub(x+j*1.57,h,1.48,2)}
+ }
+}
+for(let id of [4093,4100,4096,4097,4084,3853,4078]){
+ let p=geo(id);if(id===4097)p=p.slice(14)
+ for(let side of [-1,1])eachLine(p,6.55,(x,z,u,v)=>{
+  let w=(id===4100||id===4096?9.6:5.6)*side
+  if(Math.abs(x)<97&&z<40&&z>-58)return
+  tree(x-v*w,z+u*w,range(6.74,9.15),id===4093?4:pick([1,0,2]))
+ })
+}
+for(let x of [-451,-462,314]){
+ for(let z=-550;z<356;z+=6){
+  if(Math.abs(z-236)<31||Math.abs(z+248)<19)continue
+  tree(x,z,range(8.6,13.3),4)
+ }
+}
+for(let id of [3884,3932,3939,3941,3938]){
+ const p=geo(id)
+ eachLine(p,1.29,(x,z)=>shrub(x,z,1.56,0))
+}
+tree(-214.2,-199.4,14,3) // Retain the seeded sequence. The landmark has a custom crown.
+for(let j=0;j<95;j++){
+ let [x,z]=pick([[-39,150],[-35,83],[-78,123],[-190,-119],[-122,-137]])
+ tree(x+range(-18,18),z+range(-17,17),range(6,12),pick([1,2,0]))
+}
+// Roof and fenestration rhythm for the neighbouring residential districts.
+const outside=mesh(new T.PlaneGeometry(7700,7700),surface('#788355'),false,true)
+outside.rotation.x=-PI/2;outside.position.y=-.3
+function neighbour(x,z,w,d,h,c,a=0){
+ const b=local(x,z,a)
+ b(0,h*.5,0,w,h,d,c,lit,false)
+ b(0,h,0,w+.21,.64,d+.18,'#afa69c',lit,false)
+ b(0,h+1.31,0,w*.15,2.3,d*.7,'#b4aca5',lit,false)
+ for(let i=2;i<h;i+=3.28)b(0,i,0,w+.11,1.49,d+.19,'#626e71',lit,false)
+ for(let i=-w/2+.77;i<w/2;i+=4.3)b(i,h/2,0,1.82,h,d+.6,c,lit,false)
+}
+for(let i=0;i<6;i++)for(let j=0;j<3;j++){
+ const x=39+j*62+(i%2?8:0),z=-518+i*44
+ neighbour(x,z,52,14,i%2?29:21,'#b9a384',.051)
+ for(let k=0;k<14;k++)tree(x+range(-31,31),z+range(10,29),range(7,11),1)
+}
+for(let i=0;i<14;i++)for(let x of [225,274]){
+ neighbour(x,-538+i*20,44,11,6.7,'#c6b8a5')
+ box(x,7,-538+i*20,45,.88,12,'#96553d',0,lit,false)
+}
+for(let i=0;i<3;i++)for(let j=0;j<4;j++){
+ neighbour(136+j*44,333+i*40,26,11,19,'#bcaea2')
+}
+for(let x of [-231,-174])for(let z of [285,341,388,430])neighbour(x,z,50,16,17,'#d1cabd')
+for(let j=0;j<12;j++)neighbour(-538,-499+j*66,47,18,range(20,32),'#bbab95',PI/2)
+for(let j=0;j<9;j++)neighbour(-419+85*j,-630,66,16,range(14,27),'#c4b69f')
+for(let j=0;j<8;j++)for(let k=0;k<28;k++){
+ let x=-1260+k*94+range(-18,18),z=j%2===0?-718-j*82:540+j*84
+ neighbour(x,z,range(36,75),20,range(13,49),pick(['#b4aba3','#afaba2','#b9b2a6','#c4b59e']))
+}
+for(let j=-7;j<8;j++)for(let i=0;i<5;i++)neighbour(i%2?-670-i*106:547+i*120,j*88-79,52,21,range(13,44),'#c4b79f')
+for(let j=0;j<2100;j++){
+ const x=range(-930,790),z=range(-890,850)
+ if(x>-495&&x<318&&z>-603&&z<309)continue
+ inst(foliageGeo,woods[0],'#bdcbb4',x,4.5,z,18,14,1,j,.32,0,false)
+ inst(foliageGeo,woods[1],'#c1cfb7',x,4.6,z,15,14,1,j+1.57,-.25,0,false)
+ inst(foliageGeo,woods[1],'#c1cfb7',x,6.3,z,16,16,1,j,1.48,0,false)
+ shade(x,z,10,9,.58)
+}
+const wheelGeo=new T.CylinderGeometry(1,1,1,14).rotateX(PI/2)
+for(let id of [4093,4097,4098,4099,4100,4096,3853,4084]){
+ let p=id===4097?geo(id).slice(14):geo(id)
+ eachLine(p,16,(x,z,u,v)=>{
+  if(rand()>.35||x< -413||Math.abs(x)<82&&z> -56&&z<60)return
+  let a=Math.atan2(-v,u),s=pick([-1,1]),b=local(x-1.75*v*s,z+1.75*u*s,a)
+  const paint=pick(['#b3bec6','#e7eceb','#626978','#313d45','#ac9e94'])
+  const X=x-1.75*v*s,Z=z+1.75*u*s
+  if(x>80&&x<126&&z<223||x< -66&&x> -121&&z>12&&z<225||x>135&&x<258&&Math.abs(z-222)<3||x< -415||z< -173&&z> -227&&x< -187&&x> -236)return
+  shade(X,Z,3.28,2.38,.58)
+  b(0,.69,0,4.29,.66,1.79,paint)
+  b(0,.345,0,4.36,.135,1.82,'#292e31')
+  b(-.19,1.222,0,2.11,.53,1.635,'#273942')
+  b(-.18,1.504,0,2.16,.087,1.668,paint)
+  for(let side of [-1,1]){
+   b(.08,1.246,side*.826,.096,.49,.046,paint)
+   b(2.161,.832,side*.59,.065,.16,.501,'#dedfd4')
+   b(-2.161,.804,side*.57,.069,.18,.548,'#92221a')
+   b(.76,1.1,side*.956,.24,.11,.171,paint)
+   for(let k of [-1,1]){
+    b(-.39+k*.54,.912,side*.9,.168,.038,.02,'#c4cbd1',lit,false)
+    const tx=X+k*1.37*cos(a),tz=Z-k*1.37*sin(a)
+    for(const [d,r,w,c] of [[.872,.336,.21,'#1d2023'],[.983,.213,.018,'#9fa6a6'],[.997,.079,.023,'#484e53']])
+     inst(wheelGeo,lit,c,tx+side*d*sin(a),.337,tz+side*d*cos(a),r,r,w,a,0,0,false)
+   }
+   const xx=-.19+side*1.33
+   inst(cube,lit,'#314b57',X+xx*cos(a),1.241,Z-xx*sin(a),.8,.098,1.59,a,0,-side*.712,false)
+  }
+  b(2.166,.577,0,.058,.223,.97,'#242728')
+  b(-2.169,.702,0,.043,.145,.459,'#3d5a76')
+ })
+}
+// Tile-size surface variation on walls and paths.
+function textureDetail(mat,wall=false){
+ mat.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 modelP;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  #ifdef USE_INSTANCING
+   modelP=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;
+  #else
+   modelP=(modelMatrix*vec4(transformed,1.)).xyz;
+  #endif
+  #include <project_vertex>`)
+  shader.uniforms.twilight=skyU.night
+  shader.fragmentShader='uniform float twilight;\nvarying vec3 modelP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   vec2 p=modelP.xz+modelP.y*vec2(.58,.92);
+   float grit=hash(floor(p*19.))-.5;
+   float patches=noise(p*.65)-.5;
+   float fade=1.-smoothstep(55.,250.,length(cameraPosition-modelP));
+   float variation=1.+fade*(grit*.12+patches*.10);
+   ${wall?'variation*=.78+.22*smoothstep(.0,3.3,modelP.y);':`
+    float grass=step(diffuseColor.r*1.04,diffuseColor.g);
+    float asphalt=1.-smoothstep(.155,.23,diffuseColor.r);
+    if(p.x>40.&&p.x<282.&&p.y< -56.&&p.y> -242.)asphalt=1.;
+    float slab=0.;
+    if(p.y>15.&&p.y<216.&&abs(p.x)<122.){
+     float roadX=107.-.00093*pow(max(0.,171.-p.y),2.);
+     slab=1.-smoothstep(6.7,7.4,abs(abs(p.x)-roadX));
+    }
+    if(p.y>0.&&p.y<49.&&abs(p.x)<63.)slab=.35;
+    vec2 tile=p*mix(vec2(1.33,2.66),vec2(.303,.211),slab);
+    vec2 joint=abs(fract(tile)-.5);
+    vec2 aa=max(fwidth(tile),vec2(.001));
+    vec2 bevel=1.-smoothstep(vec2(.004),vec2(.006)+aa,joint);
+    float pavement=1.+fade*((hash(floor(tile+.5))-.5)*.095-.26*max(bevel.x,bevel.y)*clamp(.26/max(aa.x,aa.y),0.,1.));
+    float grain=(noise(p*32.)-.5)*smoothstep(.0,.97,fade);
+    float slabEdges=1.-smoothstep(.0,.045,min(joint.x,joint.y));
+    pavement-=slab*slabEdges*.085*fade;
+    if(p.y>216.&&p.y<254.&&p.x< -118.&&p.x> -428.&&abs(p.x+286.)>6.5){
+     float stripe=1.-smoothstep(1.28,1.42,abs(abs(p.y-237.)-9.94));
+     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.208,.148),stripe*.88);
+    }
+    variation*=mix(mix(pavement+.082*grain,1.+.24*patches+.3*grit*fade+.51*grain,grass),1.+grain*.22,asphalt);
+    // Analytic lane lines retain real widths even a few centimetres from the camera.
+    vec2 track=p-vec2(229.5,-149.7);
+    float radius=length(vec2(track.x,max(0.,abs(track.y)-41.)));
+    float aaLane=clamp(fwidth(radius),.001,.22);
+    if(radius>36.84&&radius<46.78){
+      float lane=abs(fract((radius-36.94)/1.22+.5)-.5)*1.22;
+      float stripe=1.-smoothstep(.022,.029+aaLane,lane);
+      float finish=1.-smoothstep(.034,.05+min(.18,fwidth(track.y)),abs(track.y-40.));
+      diffuseColor.rgb=mix(vec3(.49,.098,.065),vec3(.89,.83,.72),max(stripe,finish));
+      variation=1.+grain*.35+patches*.065+grit*.11*fade;
+    }
+    if(radius<36.84&&radius>36.48){
+      float slots=step(.4,fract((track.y+track.x)*.88));
+      diffuseColor.rgb=mix(vec3(.30,.085,.05),vec3(.04,.029,.021),slots*fade);
+    }`}
+   diffuseColor.rgb*=variation;`)
+  if(!wall)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+    if(twilight>.01){
+     vec2 pitchOffset=modelP.xz-vec2(229.5,-149.7);
+     float x=abs(pitchOffset.x);
+     float z=pitchOffset.y-clamp(round(pitchOffset.y/67.),-1.,1.)*67.;
+     float light=exp(-.00155*((x-38.)*(x-38.)+z*z));
+     float wash=1.-smoothstep(35.,57.,length(vec2(x,max(abs(pitchOffset.y)-41.,0.))));
+     outgoingLight+=diffuseColor.rgb*twilight*vec3(.84,.9,1.)*(.31*wash+.68*light);
+    }
+    #include <opaque_fragment>`)
+ }
+ mat.customProgramCacheKey=()=>wall?'wall':'ground'
+}
+textureDetail(lit,true)
+
+

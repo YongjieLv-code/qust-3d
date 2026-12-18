@@ -1,0 +1,317 @@
+
+// [east, south, heading clockwise from north, vertical look, landmark].
+const starts=[
+ [-19.25,99.7,.327,.053,'明镜湖 · 西岸步道'],
+ [2.6,44,-.13,.265,'图书馆广场'],
+ [-183.4,109,-.09,.013,'二期教学区'],
+ [181.1,118,-.102,.014,'南苑公寓'],
+ [172.7,217.5,PI,.147,'思源餐厅'],
+ [186.7,-105,.21,.013,'田径场'],
+ [-455.2,236.55,PI/2,.16,'西门'],
+ [-106.6,-312,.19,.116,'北苑公寓'],
+ [-111.2,-410,PI/2,.074,'惠众餐厅'],
+ [-250.8,-382,-PI/2,.125,'通德会堂'],
+ [-320,-459,2.88,.013,'一期教学区'],
+ [43,212.8,-.209,.068,'明镜湖 · 南岸步道'],
+ [-215,-182,.04,.194,'许愿树'],
+ [-417.2,237,PI/2,.012,'弘毅路']
+]
+const walk={active:false,x:0,z:0,bearing:0,pitch:0,vx:0,vz:0,floor:0,phase:0,weight:0,home:null,keys:new Set(),
+ bob:!matchMedia('(prefers-reduced-motion: reduce)').matches,stickX:0,stickY:0,stickID:null,drag:null,
+ yawTarget:0,pitchTarget:0,source:null,mapAt:0,step:0,sound:false,touch:matchMedia('(pointer:coarse)').matches}
+const body=document.body
+const locked=()=>document.pointerLockElement===world
+const setHint=(text,delay=3700)=>{
+ const el=$('walkHint')
+ clearTimeout(walk.hintTimer);el.textContent=text;el.classList.add('show')
+ if(delay)walk.hintTimer=setTimeout(()=>el.classList.remove('show'),delay)
+}
+function clearControls(){
+ walk.keys.clear();walk.drag=null;walk.stickID=null;walk.vx=walk.vz=walk.weight=walk.stickX=walk.stickY=0
+ $('knob').style.transform=''
+}
+function releaseCursor(){
+ clearControls()
+ if(locked())document.exitPointerLock()
+}
+function grabCursor(){
+ if(!walk.active||walk.touch||locked()||modalOpen())return
+ const fallback=()=>{if(walk.active&&!locked())setHint('按住左键拖动环视 · WASD 行走 · P 返回航拍')}
+ if(!world.requestPointerLock){fallback();return}
+ try{world.requestPointerLock()?.catch(fallback)}catch{fallback()}
+}
+document.addEventListener('pointerlockchange',()=>{
+ if(locked()&&!walk.active){document.exitPointerLock();return}
+ body.classList.toggle('captured',locked())
+ if(!walk.active)return
+ walk.drag=null
+ if(locked())setHint('WASD 行走　 Shift 跑步　 M 地图　 Esc 释放鼠标　 P 航拍',5500)
+ else{
+  clearControls()
+  if(!modalOpen())setHint('点击画面继续环视 · P 返回航拍')
+ }
+})
+function aim(dx,dy,k){
+ walk.yawTarget+=dx*k
+ walk.pitchTarget=clamp(walk.pitchTarget-dy*k,-1.4,1.41)
+}
+document.addEventListener('mousemove',e=>{
+ if(walk.active&&locked()&&!modalOpen())aim(e.movementX,e.movementY,.00223)
+})
+function spawn(info,spot=null){
+ const w=walk
+ let [x,z,yaw,pitch,place]=info
+ const mainDoor=dormDoors.get(spot?.id)?.main
+ if(mainDoor){
+  const door=mainDoor
+  const launch=clearSpawn(door.x+sin(door.a)*9,door.z+cos(door.a)*9,[door.x,door.z])
+  if(launch){
+   ;[x,z]=launch
+   yaw=Math.atan2(door.x-x,z-door.z);pitch=.095;place=spot.name
+  }
+ }else if(spot?.h&&![3982,4077,4091].includes(spot.id)){
+  const {x:bx,z:bz,id}=spot
+  const [cx,cz,,depth,angle]=rectInfo(geo(id))
+  const candidates=id===3948?[[-183,91]]:id===4081?[[-333,-380]]:id===4082?[[-389,-421]]:[]
+  const D=depth/2+15
+  for(let side of [1,-1])candidates.push([cx+side*sin(angle)*D,cz+side*cos(angle)*D])
+  for(const [X,Z] of candidates){
+   const match=clearSpawn(X,Z,[bx,bz])
+   if(!match||Math.hypot(match[0]-X,match[1]-Z)>9)continue
+   x=match[0];z=match[1];yaw=Math.atan2(bx-x,z-bz);pitch=.238;place=spot.name;break
+  }
+ }
+ const safe=clearSpawn(x,z)||clearSpawn(43,212.8)
+ clearControls()
+ w.home=[safe[0],safe[1],yaw,pitch,place]
+ w.x=safe[0];w.z=safe[1];w.bearing=w.yawTarget=yaw;w.pitch=w.pitchTarget=pitch
+ w.floor=walkwayHeight(w.x,w.z);w.phase=w.step=w.mapAt=0
+ w.source=place;w.startX=w.x;w.startZ=w.z
+ w.draw=true
+ $('walkName').textContent=place
+ lastPose=[];dirty=true
+}
+function setMode(on){
+ if($('loader'))return
+ if(on===walk.active)return
+ stop();pointers.clear();clearControls()
+ walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
+ $('walkMode').setAttribute('aria-pressed',on)
+ $('labels').hidden=on||!showPins
+ if(on){
+  if(focusView)spawn(starts[index],focusSpot)
+  else spawn(starts[index])
+  $('walkHud').hidden=false
+  setHint(walk.touch?'左侧摇杆移动 · 滑动画面环视 · 点小地图换起点':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
+  grabCursor()
+ }else{
+  releaseCursor();body.classList.remove('captured')
+  $('walkHud').hidden=true;lastPose=[];dirty=true;state=goal.slice()
+  if(walk.sound)setSound(false)
+ }
+ camera.near=on?.075:.65;resize()
+}
+function openAtlas(){
+ stop()
+ if(walk.active){
+  releaseCursor();scale=1;ox=oy=0;updateMap()
+  mapWalker.setAttribute('transform','translate('+walk.x+' '+walk.z+') rotate('+(walk.bearing*180/PI)+')')
+ }
+ mapWalker.style.display=walk.active?'':'none'
+ atlas.showModal()
+}
+function moveToSpot(s){
+ spawn(starts[s.n],s)
+ setHint(walk.source+' · '+(walk.touch?'滑动环视':'点击画面继续环视'))
+}
+function walkPointerDown(e){
+ if(locked())return
+ if(e.pointerType==='touch'){walk.touch=true;body.classList.add('useTouch')}
+ if(walk.drag||e.button!==0)return
+ walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0}
+ world.setPointerCapture(e.pointerId)
+}
+function walkPointerMove(e){
+ const p=walk.drag
+ if(locked()||!p||p.id!==e.pointerId)return
+ const dx=e.clientX-p.x,dy=e.clientY-p.y
+ aim(dx,dy,e.pointerType==='touch'?.0048:.0036)
+ p.travel+=Math.abs(dx)+Math.abs(dy);p.x=e.clientX;p.y=e.clientY
+}
+function walkPointerEnd(e){
+ if(e.pointerId!==walk.drag?.id)return
+ if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
+ walk.drag=null
+}
+function stickMove(e){
+ if(e.pointerId!==walk.stickID)return
+ const r=$('stick').getBoundingClientRect(),x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5
+ let d=Math.max(Math.hypot(x,y),r.width*.32)
+ walk.stickX=x/d;walk.stickY=y/d
+ $('knob').style.transform='translate('+walk.stickX*32+'px,'+walk.stickY*32+'px)'
+}
+$('stick').onpointerdown=e=>{walk.stickID=e.pointerId;$('stick').setPointerCapture(e.pointerId);stickMove(e)}
+$('stick').onpointermove=stickMove
+$('stick').onpointerup=$('stick').onlostpointercapture=$('stick').onpointercancel=e=>{
+ if(e.pointerId===walk.stickID){walk.stickID=null;walk.stickX=walk.stickY=0;$('knob').style.transform=''}
+}
+$('sprint').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);walk.keys.add('ShiftLeft')}
+$('sprint').onpointerup=$('sprint').onlostpointercapture=$('sprint').onpointercancel=()=>walk.keys.delete('ShiftLeft')
+$('walkMode').onclick=()=>setMode(true)
+$('leaveWalk').onclick=()=>setMode(false)
+$('walkMap').onclick=openAtlas
+$('walkMode').addEventListener('pointerdown',e=>{walk.touch=e.pointerType==='touch'})
+$('bob').setAttribute('aria-pressed',walk.bob)
+$('bob').onclick=()=>{$('bob').setAttribute('aria-pressed',walk.bob=!walk.bob);walk.draw=true;setHint(walk.bob?'步行起伏已开启':'平稳视角已开启',1600)}
+$('audioBtn').onclick=()=>setSound(!walk.sound)
+window.addEventListener('blur',()=>{if(walk.active)releaseCursor()})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearControls()})
+window.addEventListener('keyup',e=>walk.keys.delete(e.code))
+function walkKey(e){
+ if(e.altKey||e.ctrlKey||e.metaKey||modalOpen())return
+ if(e.code==='KeyP'&&!e.repeat){setMode(!walk.active);e.preventDefault();return}
+ if(!walk.active)return
+ if(['KeyW','KeyA','KeyS','KeyD','ShiftRight','ShiftLeft','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+  walk.keys.add(e.code);e.preventDefault();return
+ }
+ if(e.repeat)return
+ switch(e.code){
+  case 'Escape':releaseCursor();break
+  case 'KeyM':openAtlas();break
+  case 'KeyR':spawn(walk.home);setHint('已回到'+walk.source);break
+  case 'KeyB':$('bob').click();break
+  case 'KeyH':$('peopleBtn').click();break
+  case 'KeyV':$('audioBtn').click();break
+  case 'KeyF':$('full').click();break
+  case 'Digit1':case 'Digit2':case 'Digit3':timeOfDay(Number(e.code.at(-1))-1);break
+  default:return
+ }
+ e.preventDefault()
+}
+const mapWalker=svg('g',{'pointer-events':'none',style:'display:none'})
+svg('circle',{r:10,fill:'#125cbc',stroke:'#fff','stroke-width':3},mapWalker)
+svg('path',{d:'M0 -28L-8 -14L0 -17L8 -14Z',fill:'#125cbc',stroke:'#fff','stroke-width':2},mapWalker)
+const mini=$('mini').getContext('2d')
+function showLocalMap(){
+ const w=walk,s=2.32
+ mini.setTransform(1,0,0,1,0,0);mini.clearRect(0,0,320,320)
+ mini.fillStyle='#b8cca8';mini.fillRect(0,0,320,320)
+ mini.save();mini.translate(160,160);mini.scale(s,s);mini.translate(-w.x,-w.z)
+ function trace(p,c,width){
+  mini.beginPath();p.forEach(([x,z],i)=>i?mini.lineTo(x,z):mini.moveTo(x,z))
+  if(width){mini.strokeStyle=c;mini.lineWidth=width;mini.stroke()}else{mini.fillStyle=c;mini.fill()}
+ }
+ trace(boundary,'#e6e7d7')
+ for(let o of nearMap){
+  if(o.l>w.x+82||o.r<w.x-82||o.t>w.z+82||o.b<w.z-82)continue
+  if(o.kind==='wood'||o.kind==='grass')trace(o.p,o.kind==='wood'?'#97ba8d':'#b4ce99')
+  else if(o.h){trace(o.p,'#728488');trace(o.p,'#596f6f',.72)}
+  else if(o.kind==='service'||o.kind==='footway')trace(o.p,'#fffdf6',o.kind==='service'?6.8:2.5)
+ }
+ trace(lakePts,'#65b8cd')
+ trace(geo(3779),'#b7725b',8.3);trace(geo(3780),'#78a46c')
+ mini.fillStyle='#38735b';mini.beginPath();mini.arc(wishX,wishZ,4,0,TAU);mini.fill()
+ for(const loc of mapSpots){
+  const radial=Math.hypot(loc.x-w.x,loc.z-w.z)
+  if(radial>53||radial<15)continue
+  const label=loc.name.replace('学生公寓','').replace('号楼','')
+  if(radial+label.length*4.45>65)continue
+  mini.font='bold 8.6px "Microsoft Yahei",sans-serif';mini.textAlign='center';mini.lineJoin='round'
+  mini.lineWidth=1.95;mini.strokeStyle='#ffffffed';mini.fillStyle='#183938'
+  mini.strokeText(label,loc.x,loc.z+2);mini.fillText(label,loc.x,loc.z+2)
+ }
+ mini.restore();mini.save();mini.translate(160,160);mini.rotate(w.bearing)
+ const beam=mini.createRadialGradient(0,0,0,0,0,87)
+ beam.addColorStop(0,'#067aedd6');beam.addColorStop(1,'#067aed00')
+ mini.beginPath();mini.moveTo(0,0);mini.arc(0,0,87,-2.19,-.95);mini.fillStyle=beam;mini.fill()
+ mini.beginPath();mini.moveTo(0,-25);mini.lineTo(16,15);mini.lineTo(0,9);mini.lineTo(-16,15);mini.closePath()
+ mini.fillStyle='#0861c9';mini.lineWidth=5;mini.strokeStyle='white';mini.stroke();mini.fill();mini.restore()
+ mini.fillStyle='#203e44';mini.font='bold 24px Arial';mini.textAlign='center';mini.fillText('N',160,33)
+ const degrees=(Math.round(w.bearing*180/PI)%360+360)%360
+ $('direction').textContent=['北','东北','东','东南','南','西南','西','西北'][Math.round(degrees/45)%8]+'  '+String(degrees).padStart(3,'0')+'°'
+ const dist=Math.hypot(w.x-w.startX,w.z-w.startZ)
+ let name=w.source
+ if(dist>26){
+  let best=Infinity
+  for(const p of mapSpots){
+   let d=Math.hypot(p.x-w.x,p.z-w.z)
+   if(d<best){best=d;name=p.name.replace('学生公寓','')+'附近'}
+  }
+  for(const route of namedRoads){
+   if(route.p.some(([x,z],i)=>i>0&&segmentDistance(w.x,w.z,...route.p[i-1],x,z)<7)){name=route.name;break}
+  }
+  if(w.x> -27&&w.x<96&&w.z>45&&w.z<218)name='明镜湖畔'
+ }
+ $('walkName').textContent=name
+ $('walkMap').title='校区地图 · '+name+' · '+degrees+'°'
+}
+const nearMap=['wood','grass','service','footway'].flatMap(kind=>ofKind(kind)).concat(entries.filter(o=>o.h)).map(o=>({...o,...limits(o.p)}))
+const namedRoads=ofKind('service').filter(o=>o.name)
+function segmentDistance(x,z,a,b,c,d){
+ const u=c-a,v=d-b,t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1),0,1)
+ return Math.hypot(x-a-u*t,z-b-v*t)
+}
+// A short surface-dependent footfall, synthesized locally only after opt-in.
+let audioCtx,noiseBuffer
+function setSound(on){
+ if(on){
+  try{
+   if(!audioCtx){
+    audioCtx=new AudioContext()
+    noiseBuffer=audioCtx.createBuffer(1,Math.floor(.22*audioCtx.sampleRate),audioCtx.sampleRate)
+    const buf=noiseBuffer.getChannelData(0)
+    for(let i=0;i<buf.length;i++)buf[i]=Math.random()*2-1
+   }
+   audioCtx.resume()
+  }catch{setHint('当前浏览器无法启用音效');return}
+ }
+ walk.sound=on;$('audioBtn').setAttribute('aria-pressed',on)
+ if(walk.active)setHint(on?'脚步声已开启':'脚步声已关闭',1700)
+}
+function footfall(running){
+ if(!walk.sound||audioCtx?.state!=='running')return
+ const ctx=audioCtx,t=ctx.currentTime,wood=onDeck(walk.x,walk.z)
+ const track=Math.hypot(walk.x-229.5,Math.max(0,Math.abs(walk.z+149.7)-41))
+ const rubber=track>36.5&&track<47
+ const lawn=!rubber&&nearMap.some(b=>['grass','wood'].includes(b.kind)&&walk.x>b.l&&walk.x<b.r&&walk.z>b.t&&walk.z<b.b&&interior(walk.x,walk.z,b.p))
+ const filters=wood?[195,1100]:rubber?[114,760]:lawn?[92,2900]:[134,1820]
+ filters.forEach((f,i)=>{
+  const source=ctx.createBufferSource(),eq=ctx.createBiquadFilter(),amp=ctx.createGain()
+  source.buffer=noiseBuffer;eq.type=i?'bandpass':'lowpass';eq.frequency.value=f*(.92+Math.random()*.16)
+  const a=t+i*.044
+  amp.gain.setValueAtTime(0,a);amp.gain.linearRampToValueAtTime((i?.045:.49)*(running?1.16:1)*(lawn?.62:rubber?.78:1),a+.009)
+  amp.gain.exponentialRampToValueAtTime(.0001,a+.19)
+  source.connect(eq).connect(amp).connect(ctx.destination);source.start(a);source.stop(a+.21)
+ })
+}
+function updateWalk(dt,now){
+ const w=walk,keys=w.keys,held=k=>Number(keys.has(k))
+ dt=Math.min(dt,.095)
+ w.yawTarget+=(held('ArrowRight')-held('ArrowLeft'))*1.75*dt
+ w.pitchTarget=clamp(w.pitchTarget+(held('ArrowUp')-held('ArrowDown'))*1.4*dt,-1.4,1.41)
+ const smooth=(a,b,k)=>Math.abs(a-b)<.00002?b:mix(a,b,1-Math.exp(-dt*k))
+ w.bearing=smooth(w.bearing,w.yawTarget,43);w.pitch=smooth(w.pitch,w.pitchTarget,43)
+ let u=held('KeyD')-held('KeyA')+w.stickX,v=held('KeyW')-held('KeyS')-w.stickY
+ const running=keys.has('ShiftLeft')||keys.has('ShiftRight')
+ const factor=(running?4.65:1.72)/Math.max(1,Math.hypot(u,v)),a=w.bearing
+ w.vx=smooth(w.vx,(u*cos(a)+v*sin(a))*factor,u||v?8:16)
+ w.vz=smooth(w.vz,(u*sin(a)-v*cos(a))*factor,u||v?8:16)
+ const prevX=w.x,prevZ=w.z
+ if(w.vx||w.vz)moveBy(w,w.vx*dt,w.vz*dt)
+ const dist=Math.hypot(w.x-prevX,w.z-prevZ)
+ w.floor=smooth(w.floor,walkwayHeight(w.x,w.z),17)
+ w.weight=smooth(w.weight,clamp(dist/(dt||1)/1.72,0,1.55),14)
+ w.phase+=dist*PI/(running?1.48:.86)
+ if(w.step!==Math.floor(w.phase/PI)){w.step=Math.floor(w.phase/PI);footfall(running)}
+ const bob=w.bob?w.weight:0,y=w.floor+1.64-.024*cos(w.phase*2)*bob,sway=.021*sin(w.phase)*bob
+ const pose=[w.x+sway*cos(a),y,w.z+sway*sin(a),a,w.pitch,bob*sin(w.phase)*.0016]
+ const moved=w.draw||pose.some((n,i)=>n!==lastPose[i])
+ if(!moved){if(w.mapAt>0&&now>w.mapAt){showLocalMap();w.mapAt=0}return false}
+ w.draw=false;lastPose=pose
+ camera.position.set(pose[0],y,pose[2]);camera.rotation.set(w.pitch,-a,pose[5],'YXZ')
+ camera.updateMatrixWorld();scene.fog.density=.00148;dirty=true
+ if(now>w.mapAt||w.mapAt===0){showLocalMap();w.mapAt=now+66}
+ return true
+}
+
+resize()

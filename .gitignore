@@ -3,7 +3,11 @@ node_modules/
 __pycache__/
 
 # 从学校官网抓取的参考照片与网页快照，体积大且非运行所需
-real/study/exterior/
+gaomi/study/exterior/*.jpg
+gaomi/study/exterior/*.jpeg
+gaomi/study/exterior/*.png
+gaomi/study/exterior/*.webp
+gaomi/study/exterior/*.htm
 
 # 系统与编辑器文件
 .DS_Store

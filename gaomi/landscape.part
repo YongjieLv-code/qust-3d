@@ -1,0 +1,153 @@
+
+// Public film: the four granite beds, clipped hedging and red understory by the dome.
+function leafySurface(){
+ const m=new T.MeshLambertMaterial()
+ m.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 gardenPos;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+  gardenPos=(instanceMatrix*vec4(transformed,1.)).xyz;
+  #include <project_vertex>`)
+  shader.fragmentShader='varying vec3 gardenPos;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    vec2 at=gardenPos.xz+gardenPos.y*vec2(.62,.87);
+    float d=length(gardenPos-cameraPosition);
+    float a=noise(at*2.9);
+    float b=noise(at*21.);
+    diffuseColor.rgb*=(.74+.42*a+.24*b)*(.67+.39*smoothstep(.1,.74,gardenPos.y));
+    diffuseColor.rgb*=1.+(1.-smoothstep(3.,37.,d))*(hash(floor(at*42.))-.47)*.69;`)
+ }
+ return m
+}
+const hedgeMat=leafySurface()
+function hedge(path,h,d,c,base=0){
+ for(let j=1;j<path.length;j++){
+  const [x,z]=path[j-1],[X,Z]=path[j],L=Math.hypot(X-x,Z-z)
+  if(L<.12)continue
+  const a=Math.atan2(z-Z,X-x)
+  box(.5*(x+X),base+h*.49,.5*(z+Z),L+.17,h,d,c,a,hedgeMat,false)
+ }
+ const prev=ornament;ornament=true
+ eachLine(path,.81,(x,z,u,v)=>{
+  const a=Math.atan2(-v,u),r=.46+.05*sin(x*17+z*8)
+  inst(leaf,hedgeMat,c,x,base+h*.91,z,.57,r*.28,d*.61,a,0,0,false)
+  inst(foliageGeo,woods[0],'#dbe8ad',x,base+h*.46,z,1.28,h*1.33,1,a,.26,0,false)
+ })
+ ornament=prev
+}
+for(let k=3928;k<=3931;k++){
+ const p=geo(k),{x,z}=limits(p)
+ const inset=s=>p.map(([X,Z])=>[x+(X-x)*s,z+(Z-z)*s])
+ hedge(inset(.86),.53,.74,'#6d8e26',.325)
+ hedge(inset(.58),.47,.85,'#862e37',.27)
+ const stemX=x-.23
+ for(let i=0;i<3;i++){
+  const a=i*TAU/3+.38
+  inst(barkGeo,lit,'#837254',stemX+.49*sin(a),1.48,z+.49*cos(a),.052,2.61,.052,a,-.39,0,false)
+ }
+}
+function offsetLine(pts,d){
+ return pts.map(([x,z],i)=>{
+  const [a,b]=pts[Math.max(0,i-1)],[u,v]=pts[Math.min(i+1,pts.length-1)],len=Math.hypot(v-b,u-a)||1
+  return [x-(v-b)*d/len,z+(u-a)*d/len]
+ })
+}
+for(let [p,l,r,h,c] of [
+ [4096,11,16,.65,'#748934'],[4096,17,19,.72,'#637d2a'],
+ [4100,10,14,.72,'#6c8628'],[4100,15,18,.67,'#627d28']]){
+ const pts=geo(p).slice(l,r+1)
+ for(const side of [-1,1]){
+  const line=offsetLine(pts,side*7.68)
+  const openings=p===4096?[63,114,175,211]:[55,114,169,193]
+  for(let j=1;j<line.length;j++){
+   const [x,z]=line[j-1],[X,Z]=line[j]
+   const at=y=>[mix(x,X,(y-z)/(Z-z)),y]
+   let start=z
+   for(const mid of openings){
+    if(mid+4<start||mid-4>Z)continue
+    if(mid-4>start+.5)hedge([at(start),at(mid-4)],h,.8,c)
+    start=mid+4
+   }
+   if(Z>start+.5)hedge([at(start),at(Z)],h,.8,c)
+  }
+ }
+}
+for(let z of [232.97,241.11]){
+ for(let [x,X] of [[-425,-297],[-278,-217],[-209,-127]])hedge([[x,z],[X,z]],.87,.92,'#557426')
+}
+for(let [x,z,h] of [[-32,72,7.8],[-23,102,6.9],[-43,59,6.6],[-9,184,6.8],[-42,136,7.3],[-90,80,7.3],[88,98,6.8],[95,165,6.55]]){
+ inst(barkGeo,lit,'#4f4437',x,h*.25,z,.148,h*.5,.148,0,0,0,false)
+ for(let j=0;j<4;j++)inst(foliageGeo,woods[2],j%2?'#ff7a94':'#e84d87',x,h*.61,z,h*.82,h*.82,1,j*.79,j%2?.25:-.2,0,j===0)
+}
+// Zebra crossings and the speed sign visible on the east and west boulevards.
+for(let [x,z,a] of [[93.1,63,.254],[107.9,175,.084],[-104.3,114,-.083],[-110.8,193,-.034]]){
+ const b=local(x,z,a)
+ for(let j=-9;j<=9;j++)b(j*.705,.024,0,.367,.034,3.72,'#f6f5e8',lit,false)
+ for(let s of [-1,1]){
+  b(0,.019,s*5.6,13.2,.035,.19,'#faf3e3',lit,false)
+  for(let j=-10;j<=10;j++)b(j*.603,.045,s*8.8,.59,.09,.39,(j+10)%3?'#343837':'#eac360',lit,false)
+ }
+}
+function speedSign(x,z,a){
+ box(x,1.37,z,.079,2.74,.079,'#a9b0b3',a)
+ const panel=canvas(256)
+ panel.fillStyle='#b92b19';panel.beginPath();panel.arc(128,128,126,0,TAU);panel.fill()
+ panel.fillStyle='#f8f7f1';panel.beginPath();panel.arc(128,128,104,0,TAU);panel.fill()
+ panel.font='bold 128px Arial';panel.textAlign='center';panel.fillStyle='#222528';panel.fillText('15',128,172)
+ const obj=mesh(new T.PlaneGeometry(.78,.78),new T.MeshLambertMaterial({map:tex(panel),alphaTest:.42}),false)
+ obj.position.set(x+.086*sin(a),2.52,z+.086*cos(a));obj.rotation.y=a
+ inst(cyl,lit,'#b9bdbd',x,2.52,z,.38,.08,.38,a,PI/2,0,false)
+}
+speedSign(115.6,164,.02);speedSign(-117.3,172,PI)
+for(let x=-415;x< -128;x+=24){
+ if(Math.abs(x+287)<16)continue
+ for(const s of [-1,1]){
+  const z=s===-1?227.41:247.15
+  box(x,.434,z,2.04,.129,.51,'#d3ccc2')
+  for(let v of [-.8,.8])box(x+v,.192,z,.139,.39,.48,'#b4ada3')
+  seatPosts.push([x,z,0])
+ }
+}
+// Narrow, dark metal balustrade on the east shore.
+const rail=offsetLine(lakePts.slice(4,14),-2.05)
+for(let j=1;j<rail.length;j++){
+ const [x,z]=rail[j-1],[X,Z]=rail[j]
+ for(let h of [.28,1.075])beam(x,z,X,Z,h,.072,.072,'#544e42')
+}
+eachLine(rail,1.8,(x,z)=>box(x,.57,z,.099,1.14,.099,'#4a493f'))
+ornament=true
+eachLine(rail,.194,(x,z)=>box(x,.68,z,.027,.8,.027,'#514d45',0,lit,false))
+ornament=false
+// The white rectangular floating lake bed holds sparse emergent vegetation.
+for(let k=0;k<260;k++){
+ const u=(k*.61803398875)%1,v=(k*.754877666)%1
+ if(u<.12+.095*sin(v*15))continue
+ const x=17.15+u*27.46+v*1.65,z=77.42-4.24*u+v*10.48
+ const r=.25+.21*sin(k*2.04)**2
+ inst(leaf,lit,k%4?'#79803f':'#9d9348',x,.381,z,r,.065+.101*v,r*.65,k,.04,0,false)
+}
+// Narrow service block in the south-east corner of the aerial view.
+for(const side of [-1,1]){
+ const b=local(212,199,side===1?0:PI)
+ for(let j=-7;j<=7;j++){
+  if(j===0){
+   b(0,1.64,16.12,3.2,3.28,.35,deep)
+   b(0,3.61,16.68,5,.24,2.46,cream)
+  }else b(j*4.08,2.31,16.09,2.44,1.94,.195,'#466675',windowDay,false)
+  b(j*4.08,6.45,16.09,2.44,1.94,.195,'#466675',windowDay,false)
+  if(Math.abs(j)<=6)b(j*4.08,10.94,-side*7+1.33,2.02,1.51,.21,'#324959',windowDay,false)
+ }
+ b(0,4.6,16.14,63,.28,.32,trim)
+}
+box(212,10.92,192,54,3.25,2.56,'#dfdfd6')
+box(212,12.65,192,54.61,.23,2.9,'#a5a6a1')
+
+
+// Inset grates set along the red side walks, leaving the cross street open.
+ornament=true
+for(let x=-426;x< -118;x+=6.4){
+ if(Math.abs(x+287)<8)continue
+ for(const sign of [-1,1]){
+  const z=237+sign*10.61
+  box(x,.012,z,1.25,.025,.93,'#66634e',0,lit,false)
+  for(let i=-3;i<=3;i++)box(x+i*.163,.031,z,.055,.02,.93,'#484a42',0,lit,false)
+ }
+}
+ornament=false

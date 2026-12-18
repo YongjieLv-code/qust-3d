@@ -1,0 +1,71 @@
+
+// North-up site index. Plan coordinates and the 3D scene share a metre grid.
+const atlas=$('atlas'),layer=$('site'),ns='http://www.w3.org/2000/svg'
+function svg(tag,attrs={},parent=layer){
+ const node=document.createElementNS(ns,tag)
+ for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v)
+ parent.append(node);return node
+}
+function drawArea(p,col,edge='none',w=0,host=layer){
+ return svg('polygon',{points:p.map(q=>q.join(',')).join(' '),fill:col,stroke:edge,'stroke-width':w},host)
+}
+function drawLine(p,col,w,host=layer){
+ return svg('polyline',{points:p.map(q=>q.join(',')).join(' '),fill:'none',stroke:col,'stroke-width':w,'stroke-linejoin':'round'},host)
+}
+function mapText(s,x,y,sz=17,color='#354e52',host=layer){
+ const t=svg('text',{x,y,'font-size':sz,fill:color,'text-anchor':'middle','dominant-baseline':'middle','font-weight':600,'pointer-events':'none'},host)
+ t.textContent=s;return t
+}
+
+drawArea(boundary,'#e4ead6','#78926e',2.5)
+const clip=svg('clipPath',{id:'border'});drawArea(boundary,'#fff','none',0,clip)
+const inside=svg('g',{'clip-path':'url(#border)'})
+drawArea(geo(548814302),'#c6d9b6','none',0,inside)
+for(let o of roads)drawLine(o.p,'#fffdf3',o.w,inside)
+for(let b of buildingSolids)drawArea(b.p,b.kind==='dorm'?'#c9896a':b.kind==='food'?'#ceb175':'#79a2a1','#5c7a74',1)
+drawLine([[489,109],[408,109],[361,109],[306,109]],'#f4f7f6',3)
+drawArea(geo(382449317),'#c77c65')
+drawArea(geo(382382344),'#89b78a','#fff',1.6)
+drawArea(geo(382449326),'#6ca697','#fff',1.6)
+drawArea(pondFoot,'#729b8b','#446d64',1.55)
+mapText('松 岭 路',549,0,21).setAttribute('transform','rotate(90 549 0)')
+mapText('北',-440,-388,22)
+drawArea([[-440,-369],[-455,-316],[-440,-328],[-425,-316]],'#275253')
+drawLine([[-480,-274],[-480,-265],[-380,-265],[-380,-274]],'#275253',3)
+mapText('100 米',-430,-242,17)
+mapText('西  山',-148,-63,25,'#678464')
+mapText('© OpenStreetMap 贡献者',275,489,17,'#547367')
+
+const mapSpots=stops.flatMap(([name,sub,view,p],n)=>p?[{name,x:p[1],z:p[3],n,id:n}]:[])
+for(let o of mapSpots){
+ const {name,n,x,z,id}=o,label=stops[n][3],dx=Math.max(76,label[0].length*22+20)
+ const g=svg('g',{role:'button',tabindex:'0','aria-label':name,'data-key':id,class:'sitePoint'})
+ svg('title',{},g).textContent=name
+ const xx=x+(n===1?11:n===2?-10:n===6?21:n===5?-14:n===9?-39:n===10?14:n===13?20:n===14?-6:n===15?-2:0),zz=z+(n===1?20:n===2?-20:n===9?15:n===10?-10:n===13?8:n===14?15:n===15?-7:0)
+ svg('rect',{x:xx-dx/2,y:zz-18,width:dx,height:36,rx:8,fill:label[5],stroke:'#fff','stroke-width':1.8},g)
+ mapText(label[0],xx,zz+1,21,'#fff',g)
+ const go=()=>{atlas.close();if(walk.active)moveToSpot(o);else select(n)}
+ g.addEventListener('click',go)
+ g.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.stopPropagation();go()}})
+}
+$('mapBtn').onclick=()=>openAtlas()
+$('atlasClose').onclick=()=>atlas.close()
+atlas.onclick=e=>{const r=atlas.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)atlas.close()}
+let scale=1,ox=0,oy=0
+function mapZoom(f){
+ scale=clamp(scale*f,1,3.5)
+ if(scale===1){ox=0;oy=0}
+ updateMap()
+}
+function updateMap(){
+ let w=1160/scale,h=1130/scale
+ ox=clamp(ox,(w-1160)/2,(1160-w)/2);oy=clamp(oy,(h-1130)/2,(1130-h)/2)
+ layer.setAttribute('viewBox',[-w/2+ox,-h/2+oy,w,h].join(' '))
+}
+$('mapPlus').onclick=()=>mapZoom(1.45);$('mapMinus').onclick=()=>mapZoom(1/1.45)
+let drag
+layer.onpointerdown=e=>{if(e.target.closest('.sitePoint')||scale<=1)return;drag=[e.clientX,e.clientY];layer.setPointerCapture(e.pointerId)}
+layer.onpointermove=e=>{if(!drag)return;const s=Math.max(1160/layer.clientWidth,1130/layer.clientHeight)/scale;ox+=(drag[0]-e.clientX)*s;oy+=(drag[1]-e.clientY)*s;drag=[e.clientX,e.clientY];updateMap()}
+layer.onpointerup=layer.onpointercancel=layer.onlostpointercapture=()=>drag=null
+layer.onwheel=e=>{e.preventDefault();mapZoom(Math.exp(-.001*e.deltaY))}
+

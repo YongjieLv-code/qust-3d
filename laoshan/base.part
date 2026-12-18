@@ -1,0 +1,163 @@
+import * as T from "three"
+import elevations from './elevation.json'
+const $=id=>document.getElementById(id), V=T.Vector3, C=T.Color, PI=Math.PI, TAU=2*PI, sin=Math.sin,cos=Math.cos, clamp=T.MathUtils.clamp, mix=T.MathUtils.lerp
+const world=$('world'), mobile=innerWidth<750
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(44,1,.4,7600)
+let renderer
+try {renderer=new T.WebGLRenderer({canvas:world,antialias:true,alpha:false,powerPreference:'high-performance'})}
+catch(e){$('loader').innerText='请使用支持 WebGL 2 的浏览器，并开启图形加速。';throw e}
+// Keep physical positions while adapting the render quality to software WebGL.
+const graphics=renderer.getContext(),gpuExt=graphics.getExtension('WEBGL_debug_renderer_info')
+const adapter=gpuExt ? graphics.getParameter(gpuExt.UNMASKED_RENDERER_WEBGL) : ''
+const software=/swiftshader|llvmpipe|software|lavapipe/i.test(adapter ?? '')
+const small=software||mobile||(navigator.deviceMemory||8)<5
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.shadowMap.autoUpdate=false
+const sun=new T.DirectionalLight(),hemi=new T.HemisphereLight()
+scene.add(sun,hemi,sun.target);sun.castShadow=true
+sun.target.position.set(15,15,0)
+const size=software?1024:small?2048:4096
+sun.shadow.mapSize.set(size,size);Object.assign(sun.shadow.camera,{left:-757,right:757,top:709,bottom:-709,near:1,far:2300})
+sun.shadow.bias=-.00009;sun.shadow.normalBias=.31
+scene.fog=new T.FogExp2(0xc5ebfa,.00145)
+let seed=127821, rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296),range=(lo,hi)=>mix(lo,hi,rand()),pick=a=>a[Math.floor(rand()*a.length)]
+const canvas=(w,h=w)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
+const tex=ctx=>{let t=new T.CanvasTexture(ctx.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
+const mesh=(g,m,casts=true,receive=true)=>{const o=new T.Mesh(g,m);scene.add(o);o.castShadow=casts;o.receiveShadow=receive;return o}
+const dimWin=new T.MeshLambertMaterial()
+const lit=new T.MeshLambertMaterial(),lightWin=new T.MeshLambertMaterial(), bulbs=new T.MeshBasicMaterial()
+const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,28,16), rock=new T.DodecahedronGeometry(1),cyl=new T.CylinderGeometry(1,1,1,36),pine=new T.ConeGeometry(1,1,8),leaf=new T.IcosahedronGeometry(1,0)
+const groups=new Map(), dummy=new T.Object3D()
+camera.layers.enable(1)
+const detailTiles=[]
+let ornament=false
+function updateDistanceBands(){
+ const p=camera.position
+ for(const {mesh,range,bounds} of detailTiles){
+  const dx=Math.max(0,Math.abs(p.x-bounds.x)-bounds.w*.5),dz=Math.max(0,Math.abs(p.z-bounds.z)-bounds.d*.5)
+  const dist=dx*dx+dz*dz+Math.max(0,p.y-24)**2
+  mesh.visible=dist<(range+(mesh.visible?12:0))**2
+ }
+}
+function inst(g,m,color,x,y,z,w,h,d,angle=0,tilt=0,roll=0,shadow=true){
+ const treeCard=g.type==='PlaneGeometry'&&m.alphaTest>0
+ const thin=g===cube&&Math.min(w,h,d)<.18&&Math.max(w,h,d)<9&&Math.min(w*h,w*d,h*d)<.085
+ const range=ornament?(software?100:155):thin?(software?118:186):g===leaf?154:treeCard&&!shadow?230:Infinity
+ const tileSize=range<Infinity?195:510
+ const tile=(Math.floor(x/tileSize)+128)*512+Math.floor(z/tileSize)
+ const keyTile=g===cube||treeCard||g===leaf||range<Infinity?tile:0
+ const k=g.id+':'+m.id+':'+(shadow?1:0)+':'+keyTile+':'+range
+ if(!groups.has(k))groups.set(k,{g,m,shadow,range,items:[]})
+ dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(tilt,angle,roll,'YXZ');dummy.updateMatrix()
+ groups.get(k).items.push([dummy.matrix.clone(),new C(color)])
+}
+function batch(){
+ for(const {g,m,shadow,items,range} of groups.values()){
+ const obj=new T.InstancedMesh(g,m,items.length)
+ items.forEach(([mat,col],i)=>{obj.setMatrixAt(i,mat);obj.setColorAt(i,col)})
+ obj.castShadow=shadow;obj.receiveShadow=m!==bulbs && !m.transparent
+ if(range<Infinity){
+  obj.castShadow=false
+  obj.layers.set(1)
+  const bounds=limits(items.map(([mat])=>[mat.elements[12],mat.elements[14]]))
+  detailTiles.push({mesh:obj,range,bounds})
+ }
+ if(m.alphaTest>0||g===leaf)obj.receiveShadow=false
+ obj.matrixAutoUpdate=false
+ scene.add(obj)
+ }groups.clear()
+}
+function box(x,y,z,w,h,d,c,a=0,m=lit,shadow=true){inst(cube,m,c,x,y,z,w,h,d,a,0,0,shadow)}
+function disc(x,y,z,r,h,c,m=lit){inst(cyl,m,c,x,y,z,r,h,r)}
+function beam(x,z,X,Z,y,width,h,col,m=lit){box((x+X)/2,y,(z+Z)/2,Math.hypot(x-X,z-Z),h,width,col,Math.atan2(z-Z,X-x),m)}
+function sign(text,x,y,z,w,h,a,color='#ce332a'){
+ const ctx=canvas(128*text.length,128);ctx.font='bold 106px KaiTi,STKaiti,serif';ctx.textBaseline='middle';ctx.textAlign='center';ctx.fillStyle=color
+ Array.from(text).forEach((s,i)=>ctx.fillText(s,(i+.5)*128,68))
+ const obj=mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex(ctx),transparent:true,depthWrite:false}),false,false);obj.position.set(x,y,z);obj.rotation.y=a;obj.layers.set(1);detailTiles.push({mesh:obj,range:368,bounds:{x,z,w,d:0}})
+}
+const noise=`
+float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float noise(vec2 p){
+vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
+float fbm(vec2 p){float v=.0;float a=.52;for(int i=0;i<5;i++){v+=a*noise(p);p=mat2(1.73,1.,-1.,1.73)*p+4.3;a*=.5;}return v;}`
+import plan from './plan.json'
+const skyMap=new T.TextureLoader().load('data:image/webp;base64,__SKY__',()=>{dirty=true;lastPose=[]})
+skyMap.colorSpace=T.SRGBColorSpace;skyMap.wrapS=T.RepeatWrapping;skyMap.generateMipmaps=false;skyMap.minFilter=T.LinearFilter
+const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},sunDir:{value:new V()}}
+const sky=mesh(new T.SphereGeometry(7300,48,28),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:`
+varying vec3 dir;
+void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
+fragmentShader:`uniform sampler2D env;varying vec3 dir;uniform vec3 horizon,zenith,cloud,sunDir;uniform float night;
+${noise}
+void main(){
+ vec3 v=normalize(dir);float h=max(0.,v.y);
+ float s=max(0.,dot(sunDir,v));
+ vec3 col=mix(horizon,zenith,1.-exp(-4.6*h));
+ vec2 p=v.xz/(h+.1)*1.08;
+ float c=smoothstep(.44,.72,fbm(p*vec2(.69,1.05)))*smoothstep(0.,.19,h);
+ col=mix(col,cloud,c*.87);
+ col+=vec3(1.,.73,.37)*(pow(s,10.)*.32+pow(s,900.)*1.6)*(1.-night);
+ vec3 photo=texture2D(env,vec2(atan(v.z,v.x)/6.283185+.19,.5+asin(h)/3.141592)).rgb;
+ photo=mix(horizon,photo*vec3(.97,1.24,1.48),smoothstep(-.04,.10,h));
+ col=mix(col,photo,.88*(1.-smoothstep(0.,.13,night)));
+ col+=night*step(.998,hash(floor(v.xy*600.)))*smoothstep(.08,.45,h)*.85;
+ gl_FragColor=vec4(col,1.);
+ #include <colorspace_fragment>
+}`}),false,false);sky.frustumCulled=false;sky.renderOrder=8
+let dirty=true
+const side=1280, bakeGround=true, G=canvas(software?1856:small?2560:4096), S=G.canvas.width/side
+G.scale(S,S); G.translate(side/2,side/2)
+const rect=(x,z,w,d,c)=>{G.fillStyle=c;G.fillRect(x-w/2,z-d/2,w,d)}
+function circle(x,z,r,c){G.fillStyle=c;G.beginPath();G.arc(x,z,r,0,TAU);G.fill()}
+function line(points,width,color,closed=false){
+ G.beginPath();points.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));if(closed)G.closePath();G.strokeStyle=color;G.lineWidth=width;G.stroke()
+}
+function curve(points,n=60,loop=false){return new T.CatmullRomCurve3(points.map(([x,z])=>new V(x,0,z)),loop).getPoints(n).map(v=>[v.x,v.z])}
+G.lineJoin='round';G.lineCap='round'
+function path(pts,w=5,color='#e9dfc7'){line(pts,w+1.3,'#8e9a75');line(pts,w+.64,'#faf2dd');line(pts,w,color)}
+function road(pts,w=10,dash=false){
+ line(pts,w+4.4,'#e0d9c6');line(pts,w+1,'#f4ecd5');line(pts,w,'#929b9f')
+ if(dash){G.setLineDash([4,4]);line(pts,.36,'#fff8ca');G.setLineDash([])}
+}
+function shade(x,z,w,h,opacity=.45){
+ if(!bakeGround)return
+ G.save();G.translate(x,z);G.scale(w,h);let gradient=G.createRadialGradient(0,0,.02,0,0,1)
+ gradient.addColorStop(0,'rgba(25,42,21,'+opacity+')');gradient.addColorStop(.6,'rgba(25,45,25,'+opacity*.52+')');gradient.addColorStop(1,'rgba(29,54,25,0)');G.fillStyle=gradient;G.fillRect(-1,-1,2,2);G.restore()
+}
+// Local east / south metres. Original OSM way IDs in plan.json.
+const geo=k=>plan[k].p, entries=Object.entries(plan).map(([k,v])=>({id:+k,...v}))
+const ofKind=(...types)=>entries.filter(o=>types.includes(o.kind))
+const boundary=geo(372416289)
+function poly(p,col){
+ G.beginPath();p.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));G.closePath();G.fillStyle=col;G.fill()
+}
+function limits(p){
+ let X=p.map(a=>a[0]),Z=p.map(a=>a[1]),l=Math.min(...X),r=Math.max(...X),t=Math.min(...Z),b=Math.max(...Z)
+ return {x:(l+r)/2,z:(b+t)/2,w:r-l,d:b-t,l,r,t,b}
+}
+function eachLine(pts,step,fn){
+ let rest=0
+ for(let i=1;i<pts.length;i++){
+  let [x,z]=pts[i-1],[X,Z]=pts[i],d=Math.hypot(X-x,Z-z)
+  if(d<.01)continue
+  while(rest<d){fn(mix(x,X,rest/d),mix(z,Z,rest/d),(X-x)/d,(Z-z)/d);rest+=step}
+  rest-=d
+ }
+}
+function interior(x,z,p){
+ let hit=false
+ for(let i=0,j=p.length-1;i<p.length;j=i++){
+  const [a,b]=p[i],[u,v]=p[j]
+  if((b>z)!=(v>z)&&x<(u-a)*(z-b)/(v-b)+a)hit=!hit
+ }
+ return hit
+}
+function lawn(p,base){
+ poly(p,base)
+ let {w,d,l,t}=limits(p)
+ G.save();G.clip()
+ for(let i=0;i<w*d*.028;i++)circle(l+rand()*w,t+rand()*d,range(1,7),pick(['#2c431616','#9a99431e','#3c71361f','#ebcf7822']))
+ G.restore()
+}

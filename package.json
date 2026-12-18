@@ -1,1 +1,22 @@
-{"name":"qust-gaomi","private":true,"type":"module","scripts":{"build":"node build.mjs","test":"node verify.mjs"},"dependencies":{"three":"0.180.0"},"devDependencies":{"esbuild":"0.25.12","playwright-core":"1.56.1"}}
+{
+  "name": "qust-3d",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node gaomi/build.mjs && node laoshan/build.mjs",
+    "build:gaomi": "node gaomi/build.mjs",
+    "build:laoshan": "node laoshan/build.mjs",
+    "build:classic": "node gaomi/classic/build.mjs",
+    "test": "cd gaomi && node model-check.mjs && node model-check.mjs --small",
+    "test:gaomi": "cd gaomi && node verify.mjs",
+    "test:laoshan": "node laoshan/verify.mjs",
+    "test:classic": "cd gaomi/classic && node verify.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "playwright-core": "1.56.1"
+  }
+}

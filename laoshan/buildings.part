@@ -1,0 +1,107 @@
+// Building shells are extruded from the site plan, not rectangles for each bounding box.
+const facadePalette=['#e9e8df','#e1e1dc','#e7e4d9','#d9d9d1']
+const glassColors=['#3b555b','#46636c','#536f79','#6d8992','#8a9da1','#465b64','#a6afa9']
+const buildingSolids=[],solidDetails=[],doors=[],verges=[]
+const rectLoop=(x,z,w,d,a=0)=>[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([u,v])=>[x+cos(a)*u*w/2+sin(a)*v*d/2,z-sin(a)*u*w/2+cos(a)*v*d/2])
+function bodyShape(p,base,top,color){
+ const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
+ const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
+ const m=new T.MeshLambertMaterial({color})
+ return mesh(g,m)
+}
+function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
+ const old=ornament;ornament=true;box(x,y,z,w,h,d,color,a,m,false);ornament=old
+}
+function windowBand(x,y,z,width,h,a,split=true,full=false){
+ const mat=rand()>.917?lightWin:dimWin
+ const F=(u,v,out,w,d,t,c)=>detailBox(x+cos(a)*u+sin(a)*out,y+v,z-sin(a)*u+cos(a)*out,w,d,t,c,a)
+ box(x,y,z,width,h,.115,pick(glassColors),a,mat,false)
+ if(rand()<.45)F(width*.218,-.29,.079,width*.476,h*.61,.028,pick(['#758783','#92988c','#617c77']))
+ if(split){
+  const n=Math.max(2,Math.round(width/1.25))
+  for(let j=1;j<n;j++)F((j/n-.5)*width,0,.078,.075,h,.06,full?'#77929b':'#b3b7b3')
+  if(!full||h>2.7)F(0,h*.19,.08,width,.046,.064,'#bac1bf')
+  F(0,-h/2-.05,.1,width+.16,.12,.24,'#c1c6c4')
+ }
+}
+function wallPanels(x,z,X,Z,base,floors,dh,options={}){
+ const w=Math.hypot(X-x,Z-z)
+ if(w<1.7)return
+ const a=Math.atan2(z-Z,X-x)+(options.flip?PI:0),n=Math.max(1,Math.round(w/(options.bay||5.1))),q=w/n
+ for(let j=0;j<n;j++){
+  const t=(j+.5)/n,u=mix(x,X,t)+sin(a)*.079,v=mix(z,Z,t)+cos(a)*.079
+  for(let k=0;k<floors;k++){
+   if(options.gap?.(u,v,k))continue
+   const wide=options.glass||options.strip
+   const width=Math.max(1.1,q*(options.glass?.98:options.library?.82:options.strip?.83:options.dorm?.63:.72))
+   const wh=dh*(options.glass?.95:options.library?.449:options.dorm?.49:.515)
+   windowBand(u,base+dh*(k+.54),v,width,wh,a,true,wide)
+   if(options.slabs&&j>0){const cy=base+dh*k+.2;box(u,cy,v,q-.07,.31,.256,options.library?'#ddd5c8':'#dedbd1',a,lit,false)}
+   if(k===0&&options.dorm&&j%4===2){
+    box(u+sin(a)*.73,base+3.04,v+cos(a)*.73,3.7,.23,1.8,'#eeeeeb',a)
+   }
+  }
+  if(!options.dorm&&n>2&&j%1===0){
+   const h=dh*floors
+   box(u+q*.48*cos(a)+sin(a)*.12,base+h/2,v-q*.48*sin(a)+cos(a)*.12,.21,h+.25,.448,options.library?'#d7d1c6':'#e5e1d6',a,lit,false)
+  }
+ }
+ if(w>4)beam(x,z,X,Z,base+floors*dh+.25,.88,.54,'#f1eee8')
+}
+function shell(p,base,floors,dh,color,options={}){
+ const roof=base+floors*dh
+ const floor=Math.min(base-.34,...p.map(([x,z])=>level(x,z)-.72))
+ bodyShape(p,floor,roof,color)
+ // Dark silver roof with a light parapet.
+ bodyShape(p,roof+.01,roof+.17,options.roof||'#939e9f')
+ let signed=0
+ for(let j=1;j<p.length;j++)signed+=p[j-1][0]*p[j][1]-p[j][0]*p[j-1][1]
+ for(let j=1;j<p.length;j++){
+  const [x,z]=p[j-1],[X,Z]=p[j]
+  wallPanels(x,z,X,Z,base,floors,dh,{...options,flip:signed>0})
+  beam(x,z,X,Z,base+.24,.45,.45,'#909388')
+ }
+ const b=limits(p)
+ buildingSolids.push({p,...b,roof,kind:options.dorm?'dorm':options.food?'food':'study'})
+ shade(b.x,b.z,b.w*.73,b.d*.77,.42)
+ return roof
+}
+function hvac(x,y,z,a=0){
+ box(x,y+.66,z,5.5,1.32,2.8,'#ced1ce',a)
+ for(let i of [-1,1]){disc(x+1.32*i*cos(a),y+1.35,z-1.32*i*sin(a),.91,.09,'#596463')}
+}
+function notchedBlock(p,base,floors,id){
+ let {x,z,w,d}=limits(p)
+ const color=pick(['#e5b4a0','#eabfa7','#dcac96','#f0ccbb','#efcfc0'])
+ if(d>50&&w>60){
+  // Twin wings instead of blocking the central courtyard and service paths.
+  for(let s of [-1,1])notchedBlock(rectLoop(x,z+s*(d/2-9),w,18),base,floors,id)
+  return
+ }
+ const h=shell(p,base,floors,3.24,color,{dorm:true,bay:3.7,roof:'#a99e97'})
+ for(let j=1;j<p.length;j++){
+  const [u,v]=p[j-1],[U,V]=p[j]
+  if(Math.hypot(U-u,V-v)>10)for(let f=1;f<floors;f++)beam(u,v,U,V,base+f*3.24,.29,.19,'#f7e7d9')
+ }
+ for(let i of [-1,1]){
+  const X=x+w*.28*i
+  if(!interior(X,z,p))continue
+  box(X,h+1.26,z,5.24,2.5,5.7,'#e3c7b4')
+  box(X,h+2.64,z,5.7,.25,6.2,'#e3dfd4')
+ }
+}
+
+for(let b of buildings){
+ if(['library','ring','hall','arts'].includes(b.kind))continue
+ const {x,z,w,d}=limits(b.p),base=b.id>=683558767&&b.id<=683558770?9.5:dem(x,z)
+ if(b.kind==='dorm'){notchedBlock(b.p,base,b.h,b.id);continue}
+ const food=b.kind==='food'
+ let top=shell(b.p,base,b.h,food?4.5:3.85,food?'#deceba':pick(facadePalette),{strip:true,food})
+ for(let i of [-1,0,1])if(interior(x+i*w*.24,z,b.p))hvac(x+i*w*.24,top+.21,z)
+ if(food){
+  for(let j=1;j<b.p.length;j++){
+   let [u,v]=b.p[j-1],[X,Z]=b.p[j]
+   if(Math.hypot(u-X,v-Z)>5)beam(u,v,X,Z,top-.6,1,.56,'#884936')
+  }
+ }
+}

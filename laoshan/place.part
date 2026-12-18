@@ -1,0 +1,99 @@
+// Exterior elements established by school photos and optically checked against the aerial reference.
+function hip(x,z,w,d,y,h,trim,shadeColor){
+ const q=w*.5,v=d*.5,q1=Math.max(.7,q-.39*d)
+ const points=[-q,0,-v,q,0,-v,q,0,v,-q,0,v,-q1,h,0,q1,h,0]
+ const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(points,3))
+ g.setIndex([0,1,5,0,5,4,1,2,5,2,3,4,2,4,5,3,0,4])
+ g.computeVertexNormals()
+ const o=mesh(g,new T.MeshLambertMaterial({color:shadeColor,side:T.DoubleSide}),true,true);o.position.set(x,y,z)
+ box(x,y-.03,z,w+.26,.38,d+.27,trim)
+ for(let s of [-1,1])for(let j=1;j<=7;j++){
+  let f=j/8,X=q-(q-q1)*f
+  box(x,y+h*f+.028,z+s*v*(1-f),2*X,.036,.046,'#915849',0,lit,false)
+ }
+}
+const adminBase=dem(287,305)-.53,adminFloor=3.75
+const adminH=shell(annexFoot,adminBase,5,adminFloor,'#cbbb90',{bay:4.85,roof:'#b7b0a3'})
+const adminBrick='#886959',adminStone='#c8b89d'
+for(let z of [294.9,315.57]){
+ const s=z<305?-1:1
+ for(let j=0;j<16;j++){
+  const x=246.74+j*4.98
+  if(x>280&&x<297)continue
+  box(x,adminBase+9.52,z+0.36*s,.78,18.92,.85,adminBrick)
+ }
+ for(let y of [adminBase+.85,adminBase+16.3,adminH+.41])box(284,y,z,75,.47,1.4,adminStone)
+}
+for(let x of [269.7,308.5]){
+ hip(x,305.3,33.8,14.95,adminH+.47,1.93,'#b5a58c','#865c50')
+ for(let u of [-15,15]){
+  box(x+u,adminH*.6+adminBase*.4,314.9,1.23,adminH-adminBase,.82,'#ac967d')
+ }
+}
+for(let x of [248.6,320.86])hip(x,303.5,14.2,16.5,adminH+.57,2.41,'#b7a58b','#8d5b4b')
+for(let z of [292.34,317.43]){
+ const s=z>305?1:-1
+ box(288.35,adminBase+10.7,z,16.45,20.6,.36,'#b9aa88')
+ for(let x of [282.3,286.36,290.4,294.7]){
+  box(x,adminBase+11,z+s*.231,.682,19.1,.67,'#dad0b1')
+ }
+ for(let i=0;i<4;i++)for(let j=0;j<3;j++)windowBand(284.3+j*4.1,adminBase+6.09+i*3.59,z+s*.258,3.06,2.48,s===1?0:PI)
+ box(288.35,adminBase+1.94,z+s*.32,10.86,3.89,.83,'#bcb5a7')
+ for(let j=-1;j<=1;j++)box(288.35+j*3.31,adminBase+1.85,z+s*.761,1.88,3.29,.171,'#525d5e')
+ box(288.35,adminH+.74,z+s*.11,17.18,.79,.9,'#d4c5a8')
+ box(288.35,adminH+1.58,z+s*.1,5.79,1.32,.73,'#dcd0b8')
+ sign('综合服务楼',288.35,adminBase+4.73,z+s*.31,7.21,1.01,s===1?0:PI,'#665241')
+}
+const artsP=geo(683558766),artsFloor=dem(32,99)-.33
+const artsH=shell(artsP,artsFloor,4,3.76,'#dad8d1',{strip:true,bay:4.74,slabs:true})
+for(let k=0;k<13;k++){
+ const a=.36+k*.2,x=32+39.1*cos(a),z=120-37.5*sin(a)
+ box(x,artsH+.8,z,.61,1.68,.67,'#deddd2')
+}
+const bronze='#565c55',brownGranite='#9b7a63'
+{
+ const {x,z}=kongzi,y=level(x,z)
+ disc(x,y+.11,z,2.02,.23,'#ded2bf')
+ box(x,y+.299,z,1.78,.235,1.8,'#a28a73')
+ box(x,y+.887,z,1.45,1.08,1.42,brownGranite)
+ box(x,y+1.455,z,1.54,.122,1.5,'#77746a')
+ solidDetails.push([x,z,1.97,1.96])
+ // A stylized robe with a narrower head and hands folded below the chest.
+ const g=new T.LatheGeometry([[.405,0],[.397,.09],[.311,.48],[.299,.98],[.384,1.27],[.432,1.52],[.336,1.82],[.17,1.93],[.11,1.97]].map(([a,b])=>new T.Vector2(a,b)),22)
+ g.scale(.94,1,.77)
+ const body=mesh(g,new T.MeshPhongMaterial({color:bronze,shininess:19}),true,true);body.position.set(x,y+1.52,z);body.rotation.y=.14
+ for(let s of [-1,1]){
+  inst(ball,lit,bronze,x+s*.33,y+2.86,z+.09,.176,.52,.197,0,0,s*.27)
+  inst(ball,lit,'#6b6858',x+s*.17,y+2.95,z+.24,.186,.105,.14,0,0,s*.62)
+ }
+ inst(ball,lit,bronze,x,y+3.57,z,.136,.194,.134)
+ inst(ball,lit,'#4c514b',x,y+3.71,z-.027,.156,.074,.137)
+ inst(ball,lit,'#41453e',x,y+3.36,z+.096,.093,.182,.104,0,-.2)
+ sign('孔子圣像',x,y+1.05,z+.713,1.13,.37,0,'#d8b65a')
+ for(let j=0;j<14;j++){
+  const a=j*TAU/14
+  if(sin(a)>.76||sin(a)<-.79)continue
+  const X=x+3.7*cos(a),Z=z+3.7*sin(a)
+  inst(leaf,lit,'#5b7436',X,level(X,Z)+.37,Z,.78,.61,.72)
+ }
+}
+{
+ const shape=new T.Shape(pondFoot.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
+ const g=new T.ShapeGeometry(shape).rotateX(-PI/2).translate(0,pondElevation+.055,0)
+ const m=new T.ShaderMaterial({vertexShader:`
+  varying vec2 q;
+  void main(){q=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+ fragmentShader:`
+  varying vec2 q;
+  ${noise}
+  void main(){
+   float f=fbm(q*.33)+.15*noise(q*.83);
+   float band=smoothstep(.68,.98,f+.06*sin(q.x*.89+q.y*.53));
+   vec3 c=mix(vec3(.037,.092,.065),vec3(.08,.18,.13),f);
+   c=mix(c,vec3(.19,.24,.20),band*.88);
+   gl_FragColor=vec4(c,1.0);
+   #include <colorspace_fragment>
+  }
+ `})
+ mesh(g,m,false,false)
+}

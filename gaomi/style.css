@@ -1,0 +1,6 @@
+
+#peopleRow{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:600;margin-top:12px}
+#peopleBtn{padding:0 12px;height:34px;background:#54656813}
+#peopleBtn[aria-pressed=true]{background:#d7ede8;color:#056e67}
+#peopleBtn[aria-pressed=true]::after{content:'已开启'}
+#peopleBtn[aria-pressed=false]::after{content:'已关闭'}

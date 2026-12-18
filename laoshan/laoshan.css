@@ -1,0 +1,13 @@
+/* Keep the atlas and the tour list usable on short and touch screens. */
+#site{aspect-ratio:1160/1130;max-height:calc(100dvh - 196px);width:100%;height:auto;touch-action:none}
+#atlas{width:min(836px,94vw,calc((100dvh - 168px)*1.026 + 46px));max-height:94dvh}
+#list{max-height:calc(100dvh - 236px);overflow:auto;overscroll-behavior:contain}
+#places{max-height:calc(100dvh - 138px)}
+#about{max-height:86dvh;overflow:auto}
+#caption h1{white-space:nowrap}
+@media(max-width:650px){#atlas{width:94vw}#list{max-height:calc(100dvh - 203px)}}
+@media(max-height:510px){#site{max-height:calc(100dvh - 145px)}#atlas{width:min(92vw,520px)}}
+
+@media(max-width:380px){#list button{font-size:12px;padding-left:7px;gap:5px}#sub{letter-spacing:1.65px}}
+@media(min-width:901px) and (max-width:1140px){#caption{bottom:calc(var(--bottom) + 76px)}}
+#labels button{touch-action:manipulation}

@@ -1,0 +1,168 @@
+// Visible terrain uses two reprojections of Mapzen/Terrarium elevation. WGS84 origin in export-elevation.py.
+const smooth=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)}
+function gridSample(data,x,z){
+ const {rows,step}=data
+ const u=clamp((x-data.x)/step,0,rows[0].length-1.00001),v=clamp((z-data.z)/step,0,rows.length-1.00001),i=Math.floor(u),j=Math.floor(v)
+ return mix(mix(rows[j][i],rows[j][i+1],u-i),mix(rows[j+1][i],rows[j+1][i+1],u-i),v-j)
+}
+function dem(x,z){
+ const rad=Math.max(Math.abs(x),Math.abs(z)),wide=gridSample(elevations.wide,x,z)
+ return (rad>=689?wide:mix(gridSample(elevations.near,x,z),wide,smooth(640,689,rad)))-40.2
+}
+const plateau=(x,z,l,t,r,b,fade)=>1-smooth(0,fade,Math.max(0,l-x,x-r,t-z,z-b))
+const terrainPads=entries.filter(o=>o.h&&['dorm','food','study','arts'].includes(o.kind)).map(o=>({...limits(o.p),id:o.id}))
+for(const b of terrainPads)b.alt=dem(b.x,b.z)
+// Shoreline and pedestal coordinates interpreted from the south close-up reference.
+const pondFoot=[[353.1,372.8],[354.5,363.2],[360.4,352.7],[366,343.7],[372.2,330.8],[383.2,318.6],[392.6,311],[404.9,308.7],[419.9,308.3],[431.7,311.7],[435.5,319.6],[434.4,328.5],[426.6,340.4],[414.8,351.7],[402,363.2],[390.2,373.2],[377.8,379.1],[364.4,381.8],[357.4,378.8],[353.1,372.8]]
+const pondElevation=dem(392,351)-.63
+const kongzi={x:318.8,z:242.5}
+const annexFoot=[[241,291],[257,291],[257,297],[282,296],[282,292],[296,292],[296,296],[319,296],[326.2,292.8],[329.6,297],[327.4,315],[296.5,314],[296.5,317],[280,317],[280,313.7],[258.4,313.7],[257.1,321.0],[241.1,320.4],[241,291]]
+function pondDistance(x,z){
+ let best=Infinity
+ for(let i=1;i<pondFoot.length;i++)best=Math.min(best,segmentDistance(x,z,...pondFoot[i-1],...pondFoot[i]))
+ return best
+}
+function grade(x,z){
+ let alt=dem(x,z)
+ // Broad terraces; preserve the wooded rise between the campus branches.
+ const lerpPad=(l,t,r,b,blend,y)=>alt=mix(alt,y,plateau(x,z,l,t,r,b,blend))
+ lerpPad(208,51,327,186,25,14)
+ lerpPad(-112,140,205,192,23,15)
+ lerpPad(-153,276,43,455,16,4.05)
+ lerpPad(-10,281,190,349,12,4.05)
+ lerpPad(335,23,413,220,22,6.0)
+ lerpPad(408,89,539,150,14,7.2)
+ lerpPad(246,84,405,152,16,14-6.8*smooth(394,410,x))
+ lerpPad(-110,191,208,262,8,12-.085*(z-191))
+ for(const b of terrainPads){
+  if(x<b.l-17||x>b.r+17||z<b.t-17||z>b.b+17)continue
+  lerpPad(b.l-1,b.t-1,b.r+1,b.b+1,14,b.id>=683558767&&b.id<=683558770?9.5:b.alt)
+ }
+ lerpPad(32,186,61,260,5,15-8.9*smooth(188,228,z))
+ if(x>337&&x<451&&z>296&&z<393){
+  const d=pondDistance(x,z),inside=interior(x,z,pondFoot)
+  alt=mix(alt,pondElevation+(inside?-Math.min(d*.39,2.0):Math.min(.024*d*d,3.2)),inside?1:1-smooth(0,12,d))
+ }
+ lerpPad(239,288,331,323,8,dem(289,305)-.58)
+ return alt
+}
+// Exact samples on the triangle grid keep feet, walls, trees and lamp bases on the surface.
+const segments=software?176:400,cell=side/segments
+const groundGeometry=new T.PlaneGeometry(side,side,segments,segments).rotateX(-PI/2)
+const gp=groundGeometry.attributes.position
+for(let i=0;i<gp.count;i++)gp.setY(i,grade(gp.getX(i),gp.getZ(i)))
+groundGeometry.computeVertexNormals()
+function level(x,z){
+ if(Math.abs(x)>=640||Math.abs(z)>=640)return grade(x,z)
+ const u=(x+640)/cell,v=(z+640)/cell,i=Math.min(segments-1,Math.floor(u)),j=Math.min(segments-1,Math.floor(v))
+ const a=u-i,b=v-j,k=i+(segments+1)*j
+ return a+b<=1?(1-a-b)*gp.getY(k)+a*gp.getY(k+1)+b*gp.getY(k+segments+1):
+ (a+b-1)*gp.getY(k+segments+2)+(1-a)*gp.getY(k+segments+1)+(1-b)*gp.getY(k+1)
+}
+
+function outskirts(){
+ const radii=[640,650,670,697,735,790,855,930]
+ for(let r=1030;r<=2420;r+=75)radii.push(r)
+ for(let r=2500;r<=4500;r+=125)radii.push(r)
+ const pos=[],rgb=[],index=[],N=software?512:1600,around=N/4
+ const c=new C(),green=new C('#64784c'),treeShade=new C('#405d43'),warmRock=new C('#b9a894'),soil=new C('#9d9171')
+ function variation(x,z){
+  return (.52+.20*sin(x*.013+z*.028+sin(z*.016))+.134*cos(x*.028-z*.039)+.089*sin(x*.083+z*.081))
+ }
+ for(let r of radii)for(let j=0;j<N;j++){
+  const s=j%around/around,face=Math.floor(j/around)
+  let x=face===1?r:face===3?-r:face===0?mix(-r,r,s):mix(r,-r,s)
+  let z=face===0?-r:face===2?r:face===1?mix(-r,r,s):mix(r,-r,s)
+  let y=grade(x,z)
+  pos.push(x,y,z)
+  const cover=variation(x,z),slope=Math.hypot(dem(x+6,z)-dem(x-6,z),dem(x,z+6)-dem(x,z-6))/12
+  c.copy(green).lerp(treeShade,smooth(.27,.68,cover)*.79).lerp(warmRock,smooth(.31,.85,slope)*smooth(.43,.69,1-cover)*.74).lerp(soil,smooth(.58,.77,1-cover)*.61)
+  c.lerp(green,1-smooth(640,800,r))
+  rgb.push(c.r,c.g,c.b)
+ }
+ for(let k=0;k<radii.length-1;k++)for(let j=0;j<N;j++){
+  const a=k*N+j,b=k*N+(j+1)%N,c=a+N,d=b+N
+  index.push(a,b,c,c,b,d)
+ }
+ const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)).setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ g.setIndex(index);g.computeVertexNormals()
+ mesh(g,new T.MeshLambertMaterial({vertexColors:true}),false,true)
+}
+outskirts()
+const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
+const paver='#d1c9bd', ivory='#eae2d5'
+rect(0,0,side,side,'#758657')
+for(let i=0;i<26000;i++)circle(range(-640,640),range(-640,640),range(1,15),pick(['#412f1517','#1e562324','#ffdd6517','#c5c54721']))
+poly(boundary,'#9cab71')
+for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#647e47':'#8fa45b')
+for(let i=0;i<13000;i++)circle(range(-640,640),range(-640,640),range(1,8),pick(['#33431a15','#80994c1c','#e1c87520']))
+for(let o of ofKind('outer'))road(o.p,13,true)
+ road([[207,359],[215,336],[220,309],[216,286],[227,270]],8,false)
+for(let b of buildings){
+ line(b.p,7.2,'#c6beae',true);poly(b.p,'#b3aba1')
+}
+poly(geo(409019031),'#7b8182')
+poly(pondFoot,'#365d4d')
+line(pondFoot,1.35,'#b1a38d')
+poly(annexFoot,'#b6ada0')
+softRect(231,322,332,348,2,'#848783')
+for(let i=0;i<27;i++)rect(236+i*3.31,343.8,.123,4.8,'#ded9ca')
+circle(kongzi.x,kongzi.z,5.2,'#c7bba8')
+circle(kongzi.x,kongzi.z,4.62,'#e2d6c4')
+for(let i=0;i<15;i++)for(let x of [298,315,334])rect(x,2+i*2.8,5,.14,'#efe8d0')
+for(let o of [...ofKind('footway'),...ofKind('service')]){
+ if(o.kind==='footway'){
+  path(o.p,o.w,o.steps?'#c6b8a5':'#dad0b9')
+  if(o.steps)eachLine(o.p,.72,(x,z,u,v)=>line([[x-v*o.w/2,z+u*o.w/2],[x+v*o.w/2,z-u*o.w/2]],.16,'#a0998f'))
+ }else{
+  line(o.p,o.w+3.3,'#d2c8b5');line(o.p,o.w+.58,'#ebe4d5');line(o.p,o.w,'#777c7d')
+  if(o.w>9){G.setLineDash([4,5]);line(o.p,.18,'#f9eeba');G.setLineDash([])}
+ }
+}
+
+// East gate: detached oval-corner forecourt; connector and library apron are separate.
+function softRect(x1,z1,x2,z2,r,color){
+ G.beginPath();G.roundRect(x1,z1,x2-x1,z2-z1,r);G.fillStyle=color;G.fill()
+}
+const eastGateAxis=[[555,119],[507,119],[494,119]]
+line(eastGateAxis,40,'#d6d0be');line(eastGateAxis,37,'#737879')
+softRect(434,93,501,143,3.5,'#a99f91')
+softRect(437,95,501,140,2.3,'#777977')
+softRect(441,99,493,137,7.4,'#e9e1d5')
+softRect(450,109,482,125,1.6,'#c2b8a7')
+softRect(451.0,110.05,480.85,124,1.25,'#647b40')
+line([[434,94],[434,141]],13,'#747b7c')
+line([[403,114],[431,114]],27,'#746f6a')
+softRect(406,104,426,133,.85,'#d7cbb9')
+softRect(408,106,423,130,.45,'#6e9986')
+softRect(408.6,106.9,422.35,129.02,.25,'#879e89')
+for(let z of [96,141]){
+ line([[399,z],[425,z],[433,z]],9.5,'#747978')
+ line([[431,z],[488,z]],7.4,'#777c7a')
+}
+for(let z=99;z<=137;z+=2.4)rect(523,z,6.5,1.09,'#e4dec5')
+circle(279,120,43,'#d6cdba')
+line([[280,119],[394,119]],47,'#e1dacc')
+for(let r of [9,17,27,34]){G.strokeStyle='#bab1a5';G.lineWidth=.34;G.beginPath();G.arc(279,120,r,0,TAU);G.stroke()}
+rect(45,223,37,84,'#d9cfc4')
+for(let i=0;i<12;i++)rect(45,232+i*2.5,34,.22,'#b5a79c')
+path([[-399,275],[-397,400]],4)
+path([[-302,270],[-301,348]],4)
+path([[-496,347],[-160,346]],4)
+path([[-238,310],[-241,380]],4)
+path([[-239,-450],[-13,-448]],4)
+path([[0,-388],[0,-309]],5)
+path([[1,-351],[118,-351]],5)
+
+// Paving grid and wood-edged planting bed visible from walking height.
+function stonePaving(l,t,r,b,pitch){
+ G.save();G.beginPath();G.rect(l,t,r-l,b-t);G.clip()
+ for(let x=l;x<=r;x+=pitch)line([[x,t],[x,b]],.055,'#685f5540')
+ for(let z=t;z<=b;z+=pitch)line([[l,z],[r,z]],.055,'#685f5540')
+ G.restore()
+}
+stonePaving(441,99,493,137,2.5)
+stonePaving(244,100,350,139,2.5)
+stonePaving(29,226,63,264,2.4)
+for(let z of [99.3,136.7])line([[450,z],[485,z]],.17,'#a49a8d')
+for(let x of [452,464,476,488])for(let z of [103.5,133])rect(x,z,.44,.44,'#abaaa2')
