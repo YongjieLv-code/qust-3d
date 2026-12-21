@@ -1,0 +1,1013 @@
+// 专攻 SVG 施工图级建筑立面/剖面测绘引擎 + CSS/SVG 真实材料肌理板与产地工艺考据模块
+;(()=>{
+ const svgEl=$('archSvg'),tabsEl=$('bpTabs'),boardEl=$('matBoard'),modal=$('matModal')
+ if(!svgEl||!boardEl)return
+
+ // 六大核心建筑材料实景考据数据库（产地、毫米级规格、施工工艺与代表楼栋）
+ const MATERIALS=[
+  {
+   id:'brick',cls:'tex-brick',name:'青岛清水机制红砖',hex:'#9A403F / #E4DDD0',
+   sub:'一顺一丁错缝 · 10mm 麻刀白灰缝',stops:[0,1,2,9,10,11,17],jump:1,
+   origin:'山东青岛四方 / 沧口近代机制砖瓦窑系（孤山黏土矿源高温氧化烧结青红砖）',
+   spec:'240 × 115 × 53 mm 国标五三标准实心黏土砖；水平灰缝 10 mm，竖向灰缝 10 mm；外墙厚 370 mm（一砖半承重墙）。',
+   craft:'采用“一顺一丁”或“梅花丁”清水排砖砌筑；原浆刮缝后以掺麻刀熟石灰砂浆嵌平凹白缝（深 2–3 mm），檐口及腰线处辅以砖挑线脚，兼具抗海风盐雾风化与鲜明红白韵律。',
+   optical:'烧结氧化铁呈暖枣红漫反射（明度 L*≈38），白灰缝提亮立面整体对比度，黄昏低色温斜照下呈现浓郁琥珀红调。',
+   buildings:'一号行政楼（1956 迁青早期主楼）、郑州路南一门、二号楼、3–5 号老宿舍及环校红砖围墙'
+  },
+  {
+   id:'stone',cls:'tex-stone',name:'崂山花岗岩蘑菇石',hex:'#9AA1A5 / #622E2D',
+   sub:'四周剁斧齐边 · 中部自然劈裂凸面',stops:[0,1,3,4,6,7,9,14,17],jump:1,
+   origin:'青岛崂山黑云母花岗岩矿区（浅灰白 G3752 崂山灰 / 铁锈红褐 G3754 崂山红荒料）',
+   spec:'标准勒脚石块 400 × 200 × 120 mm（端墙大料 500 × 250 × 150 mm）；四周凿出 20 mm 宽平整剁斧拼缝带，中部保留 28–42 mm 自然劈裂粗凿凸面。',
+   craft:'承袭青岛近代德式石作“蘑菇石（Rock-faced Ashlar）”工艺：底层座浆满铺水泥砂浆砌筑至一层窗台标高（+1.150 ~ +1.250 m），拼缝严密嵌水泥白灰缝，有效阻断海滨潮气毛细上升与雨水飞溅侵蚀。',
+   optical:'粗犷石英与云母解理面在清晨/黄昏低仰角掠射光下产生强烈凹凸立体阴影，是告别平涂墙面的关键构造层。',
+   buildings:'一号行政楼基座勒脚、郑州路南一门红褐墩座、第一教学楼西南整面深灰蘑菇石端墙'
+  },
+  {
+   id:'tile',cls:'tex-tile',name:'青岛机制牛舌红平瓦',hex:'#A54132',
+   sub:'双槽咬合机制瓦 · 28° 防台风坡顶',stops:[1,2,8,9,11,17],jump:8,
+   origin:'青岛本地近代机制琉璃砖瓦厂（承袭清末民初青岛“亨利王子砖瓦厂”系机械挤压高温陶瓦工艺）',
+   spec:'380 × 230 × 14 mm 双槽咬合机制平瓦（局部翼角配牛舌瓦与半圆脊瓦），搭接长度 ≥ 75 mm，每平方米铺设约 14.5 片，屋面坡度 26°–30°。',
+   craft:'钢筋混凝土斜屋面板或木望板上铺防水卷材，纵横钉 30×25 mm 顺水条与挂瓦条；瓦片上下错缝卡槽密拼并用铜丝/镀锌铁丝穿孔拴牢于挂瓦条，正脊与斜脊采用麻刀灰座浆封固，抵御青岛沿海强风。',
+   optical:'纵向双槽瓦垄与横向阶梯搭接形成密集微阴影条带，正午高仰角下瓦垄高光清晰，构成“红瓦绿树”第五立面核心色彩。',
+   buildings:'一号行政楼四坡顶、六角反宇飞檐爱心亭、西区历史教学宿舍群及郑州路对面老居民楼'
+  },
+  {
+   id:'wood',cls:'tex-wood',name:'天蓝醇酸漆红松木拱门窗',hex:'#1E92D4',
+   sub:'榫卯框料 · 三底两面耐盐雾磁漆',stops:[1,9],jump:1,
+   origin:'东北长白山烘干红松 / 落叶松木芯材 + 青岛造漆厂“海燕牌”户外耐候天蓝醇酸调和磁漆',
+   spec:'门框断面 65 × 100 mm，双开门扇厚 48 mm；下部实木凹凸肚板高 1050 mm，上部 2×2 玻璃格扇 + 半圆三扇放射采光亮子（拱顶标高 +4.020 m），镶 5 mm 浮法平板玻璃。',
+   craft:'传统贯通榫卯拼框加楔钉胶固，木材含水率控制在 12% 以内；表面批刮桐油石膏腻子打磨后，涂刷红丹防潮底漆与三底两面天蓝醇酸磁漆，耐受青岛海洋性高湿盐雾气候。',
+   optical:'高明度天蓝色漆膜具柔和半哑光油脂光泽，与灰白石拱券及深红砖墙形成青岛老校最具辨识度的冷暖撞色。',
+   buildings:'一号行政楼正中五连石拱门廊双开拱门、侧跨半圆拱窗及历史主楼木格窗'
+  },
+  {
+   id:'glass',cls:'tex-glass',name:'深蓝镀膜弯钢化中空玻璃',hex:'#1B527C / #CFD9E0',
+   sub:'圆弧明框幕墙 · 6+12A+6mm 阳光控制',stops:[5,6,14,16],jump:6,
+   origin:'山东浮法玻璃产区在线热反射阳光控制镀膜钢化玻璃 + 阳极氧化银白断桥铝合金型材',
+   spec:'6 mm 深蓝阳光控制镀膜钢化玻璃 + 12 mm 干燥空气层 + 6 mm 透明钢化玻璃；圆柱塔楼曲率半径 R=5600 mm，标准分格 1220 × 1860 mm，竖向立柱断面 65 × 130 mm。',
+   craft:'采用折线/热弯明框铝合金单元幕墙体系，立柱通过镀锌钢转接件锚固于每层圆弧环梁，板块间留 16 mm 胶缝嵌注耐候硅酮密封胶，层间梁部位设防火岩棉封堵与铝单板层间带。',
+   optical:'白昼具显著菲涅耳天空环境反射与太阳镜面高光；蓝调夜景（20:30）镀膜透射率显现室内 2700K 实验楼暖黄灯光。',
+   buildings:'高分子科学与工程学院中央圆柱幕墙塔楼、大学生活动中心及现代科研实验楼大厅'
+  },
+  {
+   id:'split',cls:'tex-split',name:'淄博深棕劈离砖与氟碳飘板',hex:'#6B4F43 / #D48034',
+   sub:'真空挤压双联砖 · 2.4m 悬挑铝板收口',stops:[4,12,15],jump:4,
+   origin:'山东淄博建陶产区真空挤压外墙劈离砖 + 暖橙色三涂两烤 PVDF 氟碳喷涂铝单板（厚 3.0 mm）',
+   spec:'外墙劈离砖 240 × 60 × 11 mm（表面细拉毛抗污肌理，灰缝 8 mm）；西南转角钢筋混凝土悬挑飘板挑出 2400 mm、栏板高 1150 mm，转角包覆暖橙铝板宽 2600 mm。',
+   craft:'劈离砖以抗冻融聚合物水泥砂浆工字错缝满粘，专用填缝剂勾凹缝；转角四层悬挑梁板现浇出挑，外挂龙骨安装浅灰白与暖橙色氟碳铝板并设滴水线槽，防止雨污挂流。',
+   optical:'深棕粗陶哑光砖面稳重吸光，与高明度白灰悬挑水平带及高饱和暖橙转角块在斜阳下形成强烈现代主义体块穿插。',
+   buildings:'第一教学楼（化工学院）、橡塑材料与工程教育部重点实验室及慧园公寓局部'
+  }
+ ]
+
+ // 代表建筑立面图谱切换项（既随 3D 导览点自动同步，也支持手动点击任意图纸精读）
+ const BLUEPRINTS=[
+  {key:'gate',label:'南一门拱券',scale:'1:95',orient:'南偏西 25.3° (205.3°)',stopIdx:0,title:'郑州路南一门 · 三孔红砖拱券门楼正立面测绘图'},
+  {key:'building1',label:'一号行政楼',scale:'1:140',orient:'南偏西 25.3° (205.3°)',stopIdx:1,title:'一号行政楼 · 南立面及五连石拱门廊施工测绘图'},
+  {key:'academic1',label:'第一教学楼',scale:'1:150',orient:'南偏西 25.3° 转角',stopIdx:4,title:'第一教学楼（化工学院）· 蘑菇石端墙与悬挑飘板立面图'},
+  {key:'polymer',label:'高分子塔楼',scale:'1:165',orient:'南偏西 25.3° (205.3°)',stopIdx:6,title:'高分子科学与工程学院 · 圆柱玻璃幕墙主立面测绘图'},
+  {key:'pavilion',label:'爱心亭剖立面',scale:'1:55',orient:'六角攒尖 · 西区林荫',stopIdx:8,title:'爱心亭 · 六角反宇起翘红瓦攒尖立面及台基剖面图'},
+  {key:'sinan',label:'司南雕塑',scale:'1:40',orient:'四象方坛 · 中心广场',stopIdx:7,title:'司南雕塑 · 阶梯花岗岩方坛与黑石司南勺正立面测绘图'},
+  {key:'gym',label:'体育馆与球场',scale:'1:170',orient:'南偏西 25.3° (205.3°)',stopIdx:14,title:'室内体育馆 · 外露钢混壁柱与双层高窗南立面测绘图'},
+  {key:'rubber',label:'橡塑重点实验室',scale:'1:160',orient:'南偏西 25.3° · 东山北端',stopIdx:15,title:'橡塑材料与工程教育部重点实验室 · 南立面测绘图'}
+ ]
+
+ // 18 个导览点到图纸模式的精确映射（每个站点都有真实立面参数，绝不敷衍）
+ function blueprintForStop(idx){
+  const map={0:'gate',1:'building1',2:'building1',3:'library',4:'academic1',5:'ecolab',6:'polymer',7:'sinan',8:'pavilion',9:'academic2',10:'gate',11:'dining',12:'dorm',13:'workshop',14:'gym',15:'rubber',16:'tower',17:'building1'}
+  return map[idx]||'building1'
+ }
+
+ let currentBpKey='gate',manualOverride=false
+
+ // 渲染顶部图纸快捷切换标签（点击时同步刷新图纸、考据说明与对应主材角标）
+ function highlightMaterialsForStop(sIdx){
+  matCards.forEach(({el,tag,data})=>{
+   const hit=data.stops.includes(sIdx)
+   el.classList.toggle('current',hit)
+   tag.hidden=!hit
+  })
+ }
+ BLUEPRINTS.forEach(bp=>{
+  const b=document.createElement('button')
+  b.type='button';b.role='tab';b.textContent=bp.label;b.dataset.bp=bp.key
+  b.onclick=()=>{
+   manualOverride=true;currentBpKey=bp.key
+   const st=stops[bp.stopIdx]
+   if(st){
+    if($('archTitle'))$('archTitle').textContent=st[0]+' · 建筑测绘与材料考据'
+    if($('archText'))$('archText').textContent=st[5]||''
+    highlightMaterialsForStop(bp.stopIdx)
+   }
+   drawCurrentBlueprint()
+  }
+  tabsEl.append(b)
+ })
+
+ // 渲染 6 块程序化肌理材料板
+ const matCards=[]
+ MATERIALS.forEach(m=>{
+  const btn=document.createElement('button')
+  btn.type='button';btn.className='matItem';btn.setAttribute('role','listitem')
+  btn.innerHTML=`<div class="matTex ${m.cls}"><span class="matTag" hidden>当前主材</span></div><div class="matInfo"><strong><span>${m.name}</span><code>${m.hex.split(' ')[0]}</code></strong><small>${m.sub}</small></div>`
+  btn.onclick=()=>openMaterialModal(m)
+  boardEl.append(btn)
+  matCards.push({el:btn,tag:btn.querySelector('.matTag'),data:m})
+ })
+
+ // 材料点击弹窗：展示高倍肌理、产地、规格、施工工艺与一键跳转
+ function openMaterialModal(m){
+  $('matModalTitle').textContent=m.name+' · 构造与工艺考据'
+  $('matMacroTex').className='matTex '+m.cls
+  $('matMacroBadge').innerHTML=`<span>色值 ${m.hex}</span><span>${m.sub}</span>`
+  $('matSpecs').innerHTML=
+   `<dt>具体产地</dt><dd>${m.origin}</dd>`+
+   `<dt>标准规格</dt><dd>${m.spec}</dd>`+
+   `<dt>施工工艺</dt><dd>${m.craft}</dd>`+
+   `<dt>光影特性</dt><dd>${m.optical}</dd>`
+  $('matBuildings').textContent='校内应用：'+m.buildings
+  $('matJump').onclick=()=>{modal.close();setArchOpen(false);select(m.jump)}
+  if(walk.active)releaseCursor()
+  modal.showModal()
+ }
+ if($('matModalClose'))$('matModalClose').onclick=()=>modal.close()
+ if(modal)modal.onclick=e=>{const r=modal.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)modal.close()}
+
+ // ==================== 专业建筑施工图级内联 SVG 绘图原语 ====================
+ const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;')
+
+ // 随四时段光影模拟器动态计算的立面色彩（清晨暖金 / 正午明快 / 黄昏琥珀 / 蓝调暮光+2700K暖窗）
+ function palette(s){
+  const p=s.activePreset??1,g=s.roomGlow??0,n=s.night??0
+  const tint=(day,dawn,dusk,blue)=>p===0?dawn:p===1?day:p===2?dusk:blue
+  return {
+   ink:n>.6?'#d8e6f5':'#1c323d',
+   dimInk:n>.6?'#8ea8c8':'#536c78',
+   gridCol:n>.6?'rgba(160,195,235,0.08)':'rgba(28,50,61,0.055)',
+   frameBg:tint('#f6f4ec','#f8efe4','#f7eadc','#111f3d'),
+   brick:tint('#a24442','#ad4e44','#b24c38','#51293a'),
+   brickDark:tint('#7e3230','#8a3a32','#8e3828','#3c1e2d'),
+   mortar:tint('#ebe5d8','#f2e4d0','#f0dac2','#7a869e'),
+   stone:tint('#b8bfc2','#c5beb8','#c7b2a2','#5c6b86'),
+   darkStone:tint('#5c6268','#686668','#6e5f5c','#354058'),
+   redStone:tint('#6d3432','#7a3c35','#803b2e','#3c2230'),
+   ashlar:tint('#e1e6e8','#eadfd4','#ebd3be','#7989a6'),
+   cream:tint('#ebe2c4','#f2dfc0','#f0cfa8','#7f808e'),
+   roof:tint('#a84233','#b54b35','#ba492c','#542736'),
+   roofRib:tint('#7a291e','#873020','#8a2e18','#381824'),
+   blueDoor:tint('#1e92d4','#2596d0','#2486be','#15588a'),
+   orange:tint('#d88234','#e28b38','#e47a28','#7c4d35'),
+   brownTile:tint('#705346','#7d5b48','#825840','#3e333f'),
+   pinkTile:tint('#ede4e2','#f3e2dc','#f2d5ca','#7d7e96'),
+   skyBlue:tint('#73b8e2','#7eb8dc','#7ca6cc','#3b6590'),
+   shadow:n>.6?'rgba(6,12,28,0.46)':p===2?'rgba(72,28,18,0.34)':p===0?'rgba(48,38,58,0.28)':'rgba(20,36,48,0.26)',
+   winTop:g>.45?'#ffcf7c':p===2?'#e29b6b':p===0?'#9ec6e6':'#7bb2d9',
+   winBot:g>.45?'#f59b3d':p===2?'#6b597e':p===0?'#487396':'#345f82',
+   winLitTop:'#ffe39e',winLitBot:'#f39c38',
+   glow:g,night:n
+  }
+ }
+
+ // 国标标高符号 ▽（GB/T 50104：支持 dyOff 折线错位引出，彻底杜绝 ±0.000 与勒脚标高近距叠字）
+ function levelMark(x,y,val,tag,xTarget,pal,dyOff=0){
+  const yd=y+dyOff
+  const lead=dyOff?`<polyline points="${x+12},${yd} ${x+18},${y} ${xTarget},${y}" fill="none" stroke="${pal.dimInk}" stroke-width="0.55" stroke-dasharray="3 2.5" opacity="0.65"/>`:
+   `<line x1="${x+2}" y1="${y}" x2="${xTarget}" y2="${y}" stroke="${pal.dimInk}" stroke-width="0.55" stroke-dasharray="3 2.5" opacity="0.65"/>`
+  return `<g class="lvl">
+   ${lead}
+   <line x1="${x-36}" y1="${yd}" x2="${x+12}" y2="${yd}" stroke="${pal.ink}" stroke-width="0.85"/>
+   <polygon points="${x-3},${yd} ${x-8.2},${yd-5.4} ${x+2.2},${yd-5.4}" fill="none" stroke="${pal.ink}" stroke-width="0.85"/>
+   <text x="${x-37}" y="${yd-2.2}" font-size="8.2" fill="${pal.ink}" text-anchor="start" font-weight="600">${esc(val)}</text>
+   ${tag?`<text x="${x-37}" y="${yd+8.4}" font-size="7.1" fill="${pal.dimInk}" text-anchor="start">${esc(tag)}</text>`:''}
+  </g>`
+ }
+
+ // 国标定位轴线圆圈 ①②③ + 双层毫米级尺寸标注链（带 45° 建筑起止斜短线）
+ function axisAndDims(yGround,axes,bayDims,totalDim,pal){
+  const y1=yGround+20,y2=yGround+34,yC=yGround+48
+  const tick=(x,y)=>`<line x1="${x-2.6}" y1="${y+2.6}" x2="${x+2.6}" y2="${y-2.6}" stroke="${pal.ink}" stroke-width="1"/>`
+  let out=''
+  axes.forEach(([x,num])=>{
+   out+=`<line x1="${x}" y1="${yGround+2}" x2="${x}" y2="${yC-8}" stroke="${pal.dimInk}" stroke-width="0.55" stroke-dasharray="7 2.5 1.5 2.5" opacity="0.75"/>`
+   out+=`<circle cx="${x}" cy="${yC}" r="7.4" fill="${pal.frameBg}" stroke="${pal.ink}" stroke-width="0.9"/>`
+   out+=`<text x="${x}" y="${yC+3}" font-size="8.5" fill="${pal.ink}" text-anchor="middle" font-weight="700">${esc(num)}</text>`
+  })
+  if(axes.length>=2){
+   const x0=axes[0][0],xN=axes[axes.length-1][0]
+   out+=`<line x1="${x0}" y1="${y1}" x2="${xN}" y2="${y1}" stroke="${pal.ink}" stroke-width="0.7"/>`
+   axes.forEach(([x],i)=>{
+    out+=tick(x,y1)
+    if(i<axes.length-1&&bayDims[i]){
+     const xm=(x+axes[i+1][0])*.5
+     out+=`<text x="${xm}" y="${y1-2.5}" font-size="7.8" fill="${pal.ink}" text-anchor="middle">${esc(bayDims[i])}</text>`
+    }
+   })
+   out+=`<line x1="${x0}" y1="${y2}" x2="${xN}" y2="${y2}" stroke="${pal.ink}" stroke-width="0.75"/>`
+   out+=tick(x0,y2)+tick(xN,y2)
+   out+=`<text x="${(x0+xN)*.5}" y="${y2-2.6}" font-size="8.2" fill="${pal.ink}" text-anchor="middle" font-weight="700">${esc(totalDim)}</text>`
+  }
+  return `<g class="dims">${out}</g>`
+ }
+
+ // 建筑剖切地坪线（±0.000 加粗实线 + 45° 剖切斜线地基带）
+ function groundCut(y0,x1,x2,pal){
+  return `<g class="ground">
+   <rect x="${x1}" y="${y0}" width="${x2-x1}" height="10" fill="url(#patEarth)" opacity="0.75"/>
+   <line x1="${x1}" y1="${y0}" x2="${x2}" y2="${y0}" stroke="${pal.ink}" stroke-width="2.1"/>
+  </g>`
+ }
+
+ // 真实 1.72m 人视比例小人（按当前图纸米制比例精确缩放 + 动态日照地面投影 + 1720mm 尺度标尺）
+ function humanFigures(x,y0,pxPerM,pal,s,showRuler=true){
+  const h=1.72*pxPerM,k=h/34 // 基准高度 34u = 1.72m
+  const shX=clamp(s.dx*h*.42,-h*1.8,h*1.8)
+  const fig=(ox,sc=1)=>{
+   const fh=h*sc,fk=k*sc
+   return `<g transform="translate(${x+ox},${y0})">
+    <polygon points="${-2*fk},0 ${2*fk},0 ${2*fk+shX},${3.2} ${-2*fk+shX},${3.2}" fill="${pal.shadow}"/>
+    <circle cx="0" cy="${-30.5*fk}" r="${2.7*fk}" fill="${pal.ink}"/>
+    <path d="M${-3.8*fk},${-26.5*fk} C${-4.2*fk},${-23*fk} ${-3.6*fk},${-14*fk} ${-3.2*fk},${-12*fk} L${-2.2*fk},0 L${-.5*fk},0 L0,${-11*fk} L${.8*fk},0 L${2.5*fk},0 L${3.1*fk},${-12*fk} C${3.8*fk},${-15*fk} ${4.1*fk},${-23*fk} ${3.6*fk},${-26.5*fk} Z" fill="${pal.ink}"/>
+   </g>`
+  }
+  const ruler=showRuler?`<g opacity="0.78">
+   <line x1="${x-9*k}" y1="${y0}" x2="${x-9*k}" y2="${y0-h}" stroke="${pal.dimInk}" stroke-width="0.6"/>
+   <line x1="${x-11.5*k}" y1="${y0-h}" x2="${x-6.5*k}" y2="${y0-h}" stroke="${pal.dimInk}" stroke-width="0.6"/>
+   <text x="${x-10.5*k}" y="${y0-h-2.5}" font-size="6.8" fill="${pal.dimInk}" text-anchor="middle">1.72m</text>
+  </g>`:''
+  return `<g class="entourage">${fig(0,1)}${fig(11*k,.95)}${ruler}</g>`
+ }
+
+ // 精细分格建筑窗构件（含挑出窗楣、窗洞进深阴影、天蓝/灰白框料、横竖棂条、滴水窗台与夜景分室亮灯）
+ function archWindow(x,y,w,h,cols,rows,pal,s,opts={}){
+  const frameCol=opts.blue?pal.blueDoor:(opts.frame||'#dde3e5')
+  const sx=clamp(s.dx*2.4,-4.5,4.5),sy=clamp(s.dy*2.2,.8,4.2)
+  const roomSeed=Math.abs(Math.sin(x*12.9898+y*78.233))
+  const isLit=pal.glow>.22&&(roomSeed<(pal.glow*.78+.12))
+  const fill=isLit?'url(#winLitGrad)':'url(#winDayGrad)'
+  let out=''
+  // 弧形或平挑窗楣
+  if(opts.archHood){
+   out+=`<path d="M${x-1.6},${y} Q${x+w/2},${y-4.6} ${x+w+1.6},${y} L${x+w+1.6},${y+1.4} L${x-1.6},${y+1.4} Z" fill="${opts.hoodCol||pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+  }else if(!opts.noLintel){
+   out+=`<rect x="${x-1.4}" y="${y-2.2}" width="${w+2.8}" height="2.2" fill="${opts.lintelCol||pal.cream}" stroke="${pal.ink}" stroke-width="0.5"/>`
+  }
+  // 窗洞框与玻璃底面
+  out+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" stroke="${pal.ink}" stroke-width="0.65"/>`
+  // 窗洞上沿与侧向太阳进深阴影（告别平涂）
+  out+=`<polygon points="${x},${y} ${x+w},${y} ${x+w},${y+sy} ${x+Math.max(0,sx)},${y+sy} ${x+Math.max(0,sx)},${y+h} ${x},${y+h}" fill="${pal.shadow}"/>`
+  // 内层窗框边与分格棂条
+  out+=`<rect x="${x+.9}" y="${y+.9}" width="${Math.max(1,w-1.8)}" height="${Math.max(1,h-1.8)}" fill="none" stroke="${frameCol}" stroke-width="1.05"/>`
+  for(let c=1;c<cols;c++){
+   const cx=x+w*c/cols
+   out+=`<line x1="${cx}" y1="${y+.9}" x2="${cx}" y2="${y+h-.9}" stroke="${frameCol}" stroke-width="0.8"/>`
+  }
+  for(let r=1;r<rows;r++){
+   const ry=y+h*r/rows
+   out+=`<line x1="${x+.9}" y1="${ry}" x2="${x+w-.9}" y2="${ry}" stroke="${frameCol}" stroke-width="0.8"/>`
+  }
+  // 建筑立面图经典双斜线玻璃反光笔触
+  if(!isLit&&w>=9){
+   out+=`<line x1="${x+2.2}" y1="${y+h*.62}" x2="${x+w*.48}" y2="${y+2.2}" stroke="#ffffff" stroke-width="0.6" opacity="0.45"/>`
+   out+=`<line x1="${x+4.2}" y1="${y+h*.72}" x2="${x+w*.62}" y2="${y+3.2}" stroke="#ffffff" stroke-width="0.45" opacity="0.35"/>`
+  }
+  // 挑出滴水窗台及台下投影
+  if(!opts.noSill){
+   out+=`<rect x="${x-1.6}" y="${y+h}" width="${w+3.2}" height="2.0" fill="${opts.sillCol||pal.ashlar}" stroke="${pal.ink}" stroke-width="0.5"/>`
+   out+=`<rect x="${x-1}" y="${y+h+2}" width="${w+2}" height="${Math.min(2.6,sy*.8)}" fill="${pal.shadow}"/>`
+  }
+  return out
+ }
+
+ // 右上角实时日照高度角、阴影向量与色温指示仪
+ function sunDiagram(pal,s){
+  const cx=684,cy=52,r=26
+  const ang=clamp(s.altDeg,-12,75)*PI/180
+  const dir=s.dx>=0?1:-1 // 光线来向与阴影投向相反
+  const sx=cx-dir*cos(Math.max(.08,ang))*r,sy=cy-sin(Math.max(-.18,ang))*r
+  const sunFill=s.night>.5?'#9ec0ff':s.activePreset===2?'#ff9138':s.activePreset===0?'#ffb86b':'#ffd34e'
+  return `<g class="sunCompass">
+   <rect x="576" y="12" width="150" height="58" rx="7" fill="${pal.frameBg}" fill-opacity="0.86" stroke="${pal.ink}" stroke-width="0.65"/>
+   <path d="M${cx-r},${cy} A${r},${r} 0 0 1 ${cx+r},${cy}" fill="none" stroke="${pal.dimInk}" stroke-width="0.65" stroke-dasharray="2 2"/>
+   <line x1="${cx-r-4}" y1="${cy}" x2="${cx+r+4}" y2="${cy}" stroke="${pal.ink}" stroke-width="0.75"/>
+   <line x1="${sx}" y1="${sy}" x2="${cx}" y2="${cy}" stroke="${sunFill}" stroke-width="1.2"/>
+   <circle cx="${sx}" cy="${sy}" r="4.2" fill="${sunFill}" stroke="${pal.ink}" stroke-width="0.55"/>
+   <text x="584" y="26" font-size="8.2" fill="${pal.ink}" font-weight="700">${esc(s.phaseName)} · 太阳轨迹</text>
+   <text x="584" y="39" font-size="7.6" fill="${pal.dimInk}">${s.altDeg>=0?`高度角 α=${Math.round(s.altDeg)}° (${s.azCard})`:`暮光角 α=${Math.round(s.altDeg)}°`}</text>
+   <text x="584" y="51" font-size="7.6" fill="${pal.dimInk}">色温 ${s.roomGlow>.6?'2700K/9000K':s.kelvin+'K'} · 亮灯 ${Math.round(s.roomGlow*100)}%</text>
+   <text x="584" y="63" font-size="7.1" fill="${pal.dimInk}">青岛四方 36°09′N · 120°23′E</text>
+  </g>`
+ }
+
+ // ==================== 8 幅实景比例施工图级建筑立面线稿 ====================
+
+ // 1. 【一号行政楼】南立面及五连石拱门廊测绘图（依据 sf-1040 / sf-1041：1956 红砖主楼、五连灰白石拱廊、三扇天蓝木拱门+两拱窗、蘑菇石基座、5级石阶、齿饰双挑檐、28°机制红瓦四坡顶）
+ function drawBuilding1(pal,s){
+  const y0=286,S=10.6 // 1m = 10.6px
+  const cx=390,wingW=11.4*S,pavW=19.0*S,xL=cx-pavW/2-wingW,xP0=cx-pavW/2,xP1=cx+pavW/2,xR=xP1+wingW
+  const hPlinth=1.25*S,h1=4.95*S,hTop=15.0*S,hRidge=17.55*S,hWingRidge=16.85*S
+  const shX=clamp(s.dx*5.5,-14,14),shY=clamp(s.dy*3.6,1.5,9)
+  let g=''
+  // 两翼四坡红瓦屋顶与正脊
+  for(const [wx0,wx1] of [[xL,xP0+4],[xP1-4,xR]]){
+   g+=`<polygon points="${wx0-5},${y0-hTop} ${wx0+16},${y0-hWingRidge} ${wx1-16},${y0-hWingRidge} ${wx1+5},${y0-hTop}" fill="url(#patTile)" stroke="${pal.ink}" stroke-width="0.9"/>`
+   g+=`<rect x="${wx0+15}" y="${y0-hWingRidge-2.2}" width="${wx1-wx0-30}" height="2.4" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="0.65"/>`
+  }
+  // 两翼四层清水红砖墙身 + 崂山花岗岩蘑菇石勒脚 + 雨水落水管
+  for(const [wx0,wx1,side] of [[xL,xP0,-1],[xP1,xR,1]]){
+   g+=`<rect x="${wx0}" y="${y0-hTop}" width="${wingW}" height="${hTop-hPlinth}" fill="url(#patBrick)" stroke="${pal.ink}" stroke-width="0.9"/>`
+   g+=`<rect x="${wx0-.8}" y="${y0-hPlinth}" width="${wingW+1.6}" height="${hPlinth}" fill="url(#patStone)" stroke="${pal.ink}" stroke-width="0.85"/>`
+   // 勒脚压顶石与一层顶连续腰线
+   g+=`<rect x="${wx0-1.4}" y="${y0-hPlinth-2}" width="${wingW+2.8}" height="2.2" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+   g+=`<rect x="${wx0-1.2}" y="${y0-h1-2.4}" width="${wingW+2.4}" height="2.8" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.55"/>`
+   // 翼楼双层齿饰挑檐 + 檐下动态投影
+   g+=`<rect x="${wx0-4.5}" y="${y0-hTop-3.5}" width="${wingW+9}" height="3.6" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.7"/>`
+   g+=`<rect x="${wx0}" y="${y0-hTop}" width="${wingW}" height="${shY}" fill="${pal.shadow}"/>`
+   // 每翼 3 开间 × 4 层 3×3 天蓝木格窗 + 红砖壁柱条
+   const bw=wingW/3
+   for(let b=0;b<3;b++){
+    const bx=wx0+b*bw
+    if(b>0)g+=`<rect x="${bx-1.5}" y="${y0-hTop}" width="3" height="${hTop-hPlinth}" fill="${pal.brickDark}" opacity="0.55"/>`
+    for(let f=0;f<4;f++){
+     const wy=f===0?y0-hPlinth-2.5*S:y0-h1-(f-1)*3.32*S-2.58*S
+     g+=archWindow(bx+bw*.2,wy,bw*.6,2.05*S,3,3,pal,s,{blue:true})
+    }
+   }
+   // 铸铁雨水落水管与雨水斗、抱箍
+   const px=side<0?wx0+4.5:wx1-6.5
+   g+=`<rect x="${px-1.6}" y="${y0-hTop+1}" width="4.4" height="3.5" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.5"/>`
+   g+=`<rect x="${px}" y="${y0-hTop+4.5}" width="1.4" height="${hTop-4.5}" fill="#5b666d" stroke="${pal.ink}" stroke-width="0.45"/>`
+   for(let k=1;k<=4;k++)g+=`<line x1="${px-1.5}" y1="${y0-k*3.4*S}" x2="${px+2.9}" y2="${y0-k*3.4*S}" stroke="${pal.ink}" stroke-width="0.7"/>`
+  }
+
+  // 中央突体主楼侧向投射在右/左翼上的立体阴影
+  if(Math.abs(shX)>1){
+   const sx=shX>0?xP1:xP0+shX
+   g+=`<rect x="${sx}" y="${y0-hTop}" width="${Math.abs(shX)}" height="${hTop}" fill="${pal.shadow}"/>`
+  }
+
+  // 中央主楼四坡机制红瓦高屋顶（+17.550）+ 正脊宝顶吻兽线脚
+  g+=`<polygon points="${xP0-7},${y0-hTop-3} ${xP0+22},${y0-hRidge} ${xP1-22},${y0-hRidge} ${xP1+7},${y0-hTop-3}" fill="url(#patTile)" stroke="${pal.ink}" stroke-width="1.05"/>`
+  g+=`<rect x="${xP0+21}" y="${y0-hRidge-3}" width="${pavW-42}" height="3.2" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  for(const fx of [xP0+22,xP1-22])g+=`<polygon points="${fx-2},${y0-hRidge-3} ${fx},${y0-hRidge-7.5} ${fx+2},${y0-hRidge-3}" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="0.6"/>`
+
+  // 中央主楼二至三层红砖主体与 6 根古典竖槽浅米黄壁柱
+  g+=`<rect x="${xP0}" y="${y0-hTop}" width="${pavW}" height="${hTop-h1}" fill="url(#patBrick)" stroke="${pal.ink}" stroke-width="1"/>`
+  // 三层齿饰挑檐（Dentil Cornice）
+  g+=`<rect x="${xP0-6}" y="${y0-hTop-4.6}" width="${pavW+12}" height="4.6" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.8"/>`
+  for(let dx=xP0-3;dx<=xP1+1;dx+=5.5)g+=`<rect x="${dx}" y="${y0-hTop-1.8}" width="2.8" height="1.8" fill="${pal.brickDark}" opacity="0.55"/>`
+  g+=`<rect x="${xP0}" y="${y0-hTop}" width="${pavW}" height="${shY*1.15}" fill="${pal.shadow}"/>`
+
+  const bayW=pavW/5
+  for(let i=0;i<=5;i++){
+   const px=xP0+i*bayW-(i===0?0:i===5?5.4:2.7)
+   const pw=5.4
+   g+=`<rect x="${px}" y="${y0-hTop+2}" width="${pw}" height="${hTop-h1-2}" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.65"/>`
+   g+=`<line x1="${px+pw*.36}" y1="${y0-hTop+5}" x2="${px+pw*.36}" y2="${y0-h1-4}" stroke="${pal.dimInk}" stroke-width="0.45"/>`
+   g+=`<line x1="${px+pw*.64}" y1="${y0-hTop+5}" x2="${px+pw*.64}" y2="${y0-h1-4}" stroke="${pal.dimInk}" stroke-width="0.45"/>`
+   g+=`<rect x="${px-1}" y="${y0-hTop+2}" width="${pw+2}" height="2.6" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+   g+=`<rect x="${px-1}" y="${y0-h1-3.2}" width="${pw+2}" height="3.2" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+  }
+  // 中央主楼二、三层 4 列大开窗（居中对称布置于壁柱间）
+  for(let i=0;i<5;i++){
+   const bx=xP0+i*bayW
+   for(let f=0;f<2;f++){
+    const wy=y0-h1-(f===0?3.65*S:7.65*S)
+    g+=archWindow(bx+bayW*.19,wy,bayW*.62,2.45*S,3,3,pal,s,{blue:true})
+   }
+  }
+
+  // 一层前出五连半圆灰白石拱门廊（严格对应 sf-1041.jpg：双层退晕楔形拱石 + 拱顶石 + 拱脚线脚 + 3扇天蓝木拱门 + 2扇护栏拱窗）
+  const yDeck=y0-.9*S
+  g+=`<rect x="${xP0-1.5}" y="${y0-h1}" width="${pavW+3}" height="${h1-.9*S}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="1"/>`
+  // 石拱廊横向块石灰缝
+  for(let sy=y0-h1+6;sy<yDeck-4;sy+=6.5)g+=`<line x1="${xP0-1.5}" y1="${sy}" x2="${xP1+1.5}" y2="${sy}" stroke="${pal.dimInk}" stroke-width="0.4" opacity="0.45"/>`
+  // 拱廊顶部挑檐石带（+4.950）
+  g+=`<rect x="${xP0-3.5}" y="${y0-h1-3.4}" width="${pavW+7}" height="3.6" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${xP0-1.5}" y="${y0-h1+.2}" width="${pavW+3}" height="${shY*.9}" fill="${pal.shadow}"/>`
+
+  for(let i=0;i<5;i++){
+   const acx=xP0+(i+.5)*bayW,r=bayW*.365,ySpring=y0-2.68*S,isDoor=i>=1&&i<=3
+   const archBot=isDoor?yDeck:yDeck-.95*S
+   // 双层退晕石拱券外环 + 楔形拱石放射分缝 + 拱顶石（Keystone）
+   const rOut=r+3.2
+   g+=`<path d="M${acx-rOut},${ySpring} A${rOut},${rOut} 0 0 1 ${acx+rOut},${ySpring}" fill="none" stroke="${pal.ink}" stroke-width="0.75"/>`
+   for(let a=1;a<7;a++){
+    const th=PI*a/7,ca=Math.cos(th),sa=Math.sin(th)
+    g+=`<line x1="${acx-ca*r}" y1="${ySpring-sa*r}" x2="${acx-ca*rOut}" y2="${ySpring-sa*rOut}" stroke="${pal.ink}" stroke-width="0.5"/>`
+   }
+   g+=`<polygon points="${acx-2.4},${ySpring-rOut-1.2} ${acx+2.4},${ySpring-rOut-1.2} ${acx+1.7},${ySpring-r+.4} ${acx-1.7},${ySpring-r+.4}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.65"/>`
+   // 拱脚挑出线脚（Impost Molding）
+   g+=`<rect x="${acx-rOut-1.8}" y="${ySpring-1.2}" width="5.2" height="2.2" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+   g+=`<rect x="${acx+r-1.4}" y="${ySpring-1.2}" width="5.2" height="2.2" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+
+   // 天蓝色半圆拱门 / 拱窗内芯（#1e92d4）
+   const doorFill=pal.glow>.45?'url(#winLitGrad)':'url(#winDayGrad)'
+   g+=`<path d="M${acx-r},${archBot} L${acx-r},${ySpring} A${r},${r} 0 0 1 ${acx+r},${ySpring} L${acx+r},${archBot} Z" fill="${pal.blueDoor}" stroke="${pal.ink}" stroke-width="0.8"/>`
+   // 半圆三扇放射玻璃亮子（Fanlight Transom）
+   const rIn=r-2.2
+   g+=`<path d="M${acx-rIn},${ySpring-.8} A${rIn},${rIn} 0 0 1 ${acx+rIn},${ySpring-.8} Z" fill="${doorFill}" stroke="${pal.ink}" stroke-width="0.55"/>`
+   g+=`<line x1="${acx}" y1="${ySpring-.8}" x2="${acx}" y2="${ySpring-rIn}" stroke="${pal.blueDoor}" stroke-width="1.1"/>`
+   g+=`<line x1="${acx}" y1="${ySpring-.8}" x2="${acx-rIn*.68}" y2="${ySpring-rIn*.72}" stroke="${pal.blueDoor}" stroke-width="0.9"/>`
+   g+=`<line x1="${acx}" y1="${ySpring-.8}" x2="${acx+rIn*.68}" y2="${ySpring-rIn*.72}" stroke="${pal.blueDoor}" stroke-width="0.9"/>`
+
+   if(isDoor){
+    // 双开实木天蓝门扇：上部 2×2 玻璃窗芯 + 下部凹凸门芯肚板 + 铜拉手
+    const dh=archBot-ySpring-1.4,dw=r-.8
+    g+=`<line x1="${acx}" y1="${ySpring}" x2="${acx}" y2="${archBot}" stroke="${pal.ink}" stroke-width="0.85"/>`
+    for(const sgn of [-1,1]){
+     const lx=sgn<0?acx-dw+.8:acx+1.2,lw=dw-2
+     g+=`<rect x="${lx}" y="${ySpring+1.8}" width="${lw}" height="${dh*.48}" fill="${doorFill}" stroke="${pal.ink}" stroke-width="0.5"/>`
+     g+=`<line x1="${lx+lw/2}" y1="${ySpring+1.8}" x2="${lx+lw/2}" y2="${ySpring+1.8+dh*.48}" stroke="${pal.blueDoor}" stroke-width="0.8"/>`
+     g+=`<line x1="${lx}" y1="${ySpring+1.8+dh*.24}" x2="${lx+lw}" y2="${ySpring+1.8+dh*.24}" stroke="${pal.blueDoor}" stroke-width="0.8"/>`
+     g+=`<rect x="${lx+.6}" y="${ySpring+dh*.56}" width="${lw-1.2}" height="${dh*.35}" fill="none" stroke="${pal.ink}" stroke-width="0.55"/>`
+    }
+    g+=`<circle cx="${acx-1.3}" cy="${ySpring+dh*.54}" r="0.7" fill="#e5c467"/><circle cx="${acx+1.3}" cy="${ySpring+dh*.54}" r="0.7" fill="#e5c467"/>`
+   }else{
+    // 两侧拱窗：下部灰白石窗台裙墙 + 上部竖向防盗铁艺蓝框窗
+    g+=`<rect x="${acx-r-1}" y="${archBot}" width="${r*2+2}" height="${yDeck-archBot}" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.6"/>`
+    g+=`<rect x="${acx-rIn}" y="${ySpring+1.4}" width="${rIn*2}" height="${archBot-ySpring-2.6}" fill="${doorFill}" stroke="${pal.ink}" stroke-width="0.5"/>`
+    for(let k=-2;k<=2;k++)g+=`<line x1="${acx+k*rIn*.38}" y1="${ySpring+1.4}" x2="${acx+k*rIn*.38}" y2="${archBot-1.2}" stroke="${pal.blueDoor}" stroke-width="0.75"/>`
+   }
+   // 拱券门廊深邃进深投影
+   g+=`<path d="M${acx-r},${ySpring} A${r},${r} 0 0 1 ${acx+r},${ySpring} A${r*1.05},${r*.82} 0 0 0 ${acx-r},${ySpring+.8*shY} Z" fill="${pal.shadow}"/>`
+  }
+
+  // 左柱竖挂白底黑字院牌 + 拱廊檐口攀援爬山虎轮廓（sf-1041.jpg 灵魂细节）
+  g+=`<rect x="${xP0+1.2}" y="${y0-3.1*S}" width="3.8" height="${1.85*S}" fill="#f8f6f0" stroke="${pal.ink}" stroke-width="0.55"/>`
+  const ivyCol=pal.night>.6?'#1d4534':'#2f752b'
+  let ivyD=`M${xP0-3},${y0-h1-2}`
+  for(let ix=xP0;ix<=xP1;ix+=7.5){
+   const drop=3.5+Math.abs(Math.sin(ix*.23))*6.8
+   ivyD+=` Q${ix-3.6},${y0-h1+drop} ${ix},${y0-h1+1.5}`
+  }
+  ivyD+=` L${xP1+3},${y0-h1-2} L${xP1+3},${y0-h1-4.2} L${xP0-3},${y0-h1-4.2} Z`
+  g+=`<path d="${ivyD}" fill="${ivyCol}" fill-opacity="0.88" stroke="${pal.ink}" stroke-width="0.5"/>`
+
+  // 五级花岗岩宽踏步台阶（±0.000 -> +0.900）+ 弧形石挡墙耳台 + 台阶前排水沟铸铁篦子
+  for(let st=0;st<5;st++){
+   const sy=yDeck+st*(.9*S/5),sw=pavW+6+st*4.5
+   g+=`<rect x="${cx-sw/2}" y="${sy}" width="${sw}" height="${.9*S/5+.3}" fill="${st%2?pal.stone:pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+  }
+  for(const sgn of [-1,1]){
+   const ex=cx+sgn*(pavW/2+7.5)
+   g+=`<rect x="${ex-4.5}" y="${y0-1.02*S}" width="9" height="${1.02*S}" rx="1.2" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.65"/>`
+  }
+
+  // 地坪剖切线、左侧标高符号列、底部轴线尺寸链与人视比例小人
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(58,y0,'±0.000','室外广场',xL,pal,10)
+  g+=levelMark(58,y0-hPlinth,'+1.250','蘑菇石勒脚',xL,pal,-4)
+  g+=levelMark(58,y0-h1,'+4.950','五连拱檐口',xP0,pal)
+  g+=levelMark(58,y0-hTop,'+15.000','齿饰挑檐',xL,pal,4)
+  g+=levelMark(58,y0-hRidge,'+17.550','主脊瓦顶',xP0+22,pal,-3)
+  const axes=[0,1,2,3,4,5].map(i=>[xP0+i*bayW,['①','②','③','④','⑤','⑥'][i]])
+  g+=axisAndDims(y0,axes,['3800','3800','3800','3800','3800'],'五连石拱门廊 5 × 3800 = 19000 (总面宽 86400)',pal)
+  g+=humanFigures(cx-pavW/2-36,y0,S,pal,s,true)
+  return g
+ }
+
+ // 2. 【郑州路南一门】三孔红砖拱券门楼正立面测绘图（依据 sf-1037：中央 5200 车行拱 + 两侧 3100 人行拱、深红蘑菇石墩座、白灰退晕拱框、敞开铁艺门扇、竖排校牌、两侧门房与环校铁艺围墙）
+ function drawMainGate(pal,s){
+  const y0=284,S=14.8,cx=392
+  const gateW=17.4*S,wingW=8.6*S,xG0=cx-gateW/2,xG1=cx+gateW/2,xW0=xG0-wingW,xW1=xG1+wingW
+  const hGate=6.6*S,hTop=7.75*S,hPlinth=1.15*S,hWing=3.95*S
+  const shY=clamp(s.dy*3.8,1.5,9)
+  let g=''
+
+  // 两侧延伸的环校红砖柱墩 + 铁艺栏杆围墙
+  for(const [fx0,dir] of [[xW0-52,-1],[xW1,1]]){
+   g+=`<rect x="${fx0}" y="${y0-1.14*S}" width="52" height="${.46*S}" fill="url(#patBrick)" stroke="${pal.ink}" stroke-width="0.65"/>`
+   g+=`<rect x="${fx0}" y="${y0-.68*S}" width="52" height="${.68*S}" fill="${pal.redStone}" stroke="${pal.ink}" stroke-width="0.65"/>`
+   g+=`<rect x="${fx0}" y="${y0-1.24*S}" width="52" height="1.8" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.5"/>`
+   g+=`<line x1="${fx0}" y1="${y0-2.12*S}" x2="${fx0+52}" y2="${y0-2.12*S}" stroke="${pal.ink}" stroke-width="1"/>`
+   g+=`<line x1="${fx0}" y1="${y0-1.92*S}" x2="${fx0+52}" y2="${y0-1.92*S}" stroke="${pal.ink}" stroke-width="0.7"/>`
+   for(let px=fx0+4;px<fx0+50;px+=4.2)g+=`<line x1="${px}" y1="${y0-2.18*S}" x2="${px}" y2="${y0-1.24*S}" stroke="${pal.ink}" stroke-width="0.7"/>`
+   const pierX=dir<0?fx0:fx0+44
+   g+=`<rect x="${pierX}" y="${y0-2.38*S}" width="8" height="${2.38*S}" fill="${pal.brick}" stroke="${pal.ink}" stroke-width="0.7"/>`
+   g+=`<rect x="${pierX-.8}" y="${y0-.74*S}" width="9.6" height="${.74*S}" fill="${pal.redStone}" stroke="${pal.ink}" stroke-width="0.65"/>`
+   g+=`<rect x="${pierX-1.2}" y="${y0-2.5*S}" width="10.4" height="2.2" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.6"/>`
+  }
+
+  // 左右红砖门房侧翼（+3.950）
+  for(const wx of [xW0,xG1]){
+   g+=`<rect x="${wx}" y="${y0-hWing}" width="${wingW}" height="${hWing-.95*S}" fill="url(#patBrick)" stroke="${pal.ink}" stroke-width="0.85"/>`
+   g+=`<rect x="${wx-.6}" y="${y0-.95*S}" width="${wingW+1.2}" height="${.95*S}" fill="${pal.redStone}" stroke="${pal.ink}" stroke-width="0.8"/>`
+   g+=`<rect x="${wx-2.2}" y="${y0-hWing-3.4}" width="${wingW+4.4}" height="3.6" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.7"/>`
+   g+=`<rect x="${wx}" y="${y0-hWing+.2}" width="${wingW}" height="${shY*.8}" fill="${pal.shadow}"/>`
+   for(let k=0;k<3;k++){
+    const kx=wx+(k+.22)*(wingW/3)
+    g+=archWindow(kx,y0-3.15*S,1.38*S,1.65*S,2,2,pal,s,{frame:'#efeae0'})
+   }
+  }
+
+  // 中央三孔红砖门楼主体（17400 mm）与上部洁白女儿墙线脚（+6.600 ~ +7.750）
+  g+=`<rect x="${xG0}" y="${y0-hGate}" width="${gateW}" height="${hGate}" fill="url(#patBrick)" stroke="${pal.ink}" stroke-width="1.05"/>`
+  g+=`<rect x="${xG0-3}" y="${y0-hTop}" width="${gateW+6}" height="${(7.75-6.6)*S}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.85"/>`
+  g+=`<rect x="${xG0-5.5}" y="${y0-hTop-3.2}" width="${gateW+11}" height="3.2" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${xG0-2.5}" y="${y0-hGate-2.4}" width="${gateW+5}" height="2.6" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.65"/>`
+  g+=`<rect x="${xG0}" y="${y0-hGate+.2}" width="${gateW}" height="${shY}" fill="${pal.shadow}"/>`
+
+  // 四个砖墩底部深红褐崂山花岗岩蘑菇石基座（+1.150，带粗凿块石分缝）
+  for(const [u,pw] of [[-8.0,1.46],[-3.35,1.46],[3.35,1.46],[8.0,1.46]]){
+   const px=cx+(u-pw/2)*S,w=pw*S
+   g+=`<rect x="${px-1.2}" y="${y0-hPlinth}" width="${w+2.4}" height="${hPlinth}" fill="${pal.redStone}" stroke="${pal.ink}" stroke-width="0.8"/>`
+   for(let r=1;r<=2;r++)g+=`<line x1="${px-1.2}" y1="${y0-hPlinth*r/3}" x2="${px+w+1.2}" y2="${y0-hPlinth*r/3}" stroke="${pal.mortar}" stroke-width="0.7"/>`
+   g+=`<rect x="${px-1.6}" y="${y0-hPlinth-1.8}" width="${w+3.2}" height="1.8" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.55"/>`
+  }
+
+  // 三孔半圆拱洞 + 双层凸起白灰券脸线脚 + 内壁墨绿墙裙 + 中央铁艺双开门扇
+  const arches=[[-5.7,1.55,2.75],[0,2.6,3.05],[5.7,1.55,2.75]]
+  for(const [cu,radM,syM] of arches){
+   const ax=cx+cu*S,r=radM*S,rOut=(radM+.38)*S,ySp=y0-syM*S
+   // 白灰双层拱券外框
+   g+=`<path d="M${ax-rOut},${y0} L${ax-rOut},${ySp} A${rOut},${rOut} 0 0 1 ${ax+rOut},${ySp} L${ax+rOut},${y0} L${ax+r},${y0} L${ax+r},${ySp} A${r},${r} 0 0 0 ${ax-r},${ySp} L${ax-r},${y0} Z" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.8"/>`
+   g+=`<path d="M${ax-(r+rOut)/2},${ySp} A${(r+rOut)/2},${(r+rOut)/2} 0 0 1 ${ax+(r+rOut)/2},${ySp}" fill="none" stroke="${pal.dimInk}" stroke-width="0.5"/>`
+   // 镂空拱洞透视背景（透过门洞隐约可见门内绿树与一号楼轮廓）
+   g+=`<path d="M${ax-r},${y0} L${ax-r},${ySp} A${r},${r} 0 0 1 ${ax+r},${ySp} L${ax+r},${y0} Z" fill="url(#svgSkyGrad)" stroke="${pal.ink}" stroke-width="0.8"/>`
+   // 门洞侧壁进深立体阴影与墨绿墙裙（sf-1037 实景细节）
+   const revealW=Math.max(4.5,Math.abs(s.dx)*4.2)
+   g+=`<path d="M${ax-r},${y0} L${ax-r},${ySp} A${r},${r} 0 0 1 ${ax+r},${ySp} L${ax+r-revealW},${ySp+2.5} A${Math.max(4,r-revealW)},${Math.max(4,r-3)} 0 0 0 ${ax-r+revealW},${ySp+2.5} L${ax-r+revealW},${y0} Z" fill="${pal.shadow}"/>`
+   g+=`<rect x="${ax-r+.4}" y="${y0-hPlinth}" width="${revealW}" height="${hPlinth}" fill="#2b4f3e" opacity="0.72"/>`
+
+   // 中央主拱两侧向内敞开的黑色铁艺双开校门扇
+   if(cu===0){
+    for(const dir of [-1,1]){
+     const gx0=dir<0?ax-r+1.5:ax+r-14.5,gw=13,gh=2.85*S
+     g+=`<rect x="${gx0}" y="${y0-gh}" width="${gw}" height="${gh-2}" fill="none" stroke="#283036" stroke-width="1.15"/>`
+     g+=`<line x1="${gx0}" y1="${y0-gh*.55}" x2="${gx0+gw}" y2="${y0-gh*.55}" stroke="#283036" stroke-width="0.85"/>`
+     for(let pk=gx0+2.4;pk<gx0+gw-1;pk+=2.6)g+=`<line x1="${pk}" y1="${y0-gh-1.8}" x2="${pk}" y2="${y0-2}" stroke="#283036" stroke-width="0.7"/>`
+    }
+   }
+  }
+
+  // 左砖墩白底黑字竖挂「青岛科技大学」校牌（sf-1037 标志）
+  const plX=cx-7.95*S-4.6,plY=y0-4.95*S,plH=2.88*S
+  g+=`<rect x="${plX+1.2}" y="${plY+1.4}" width="9.4" height="${plH}" fill="${pal.shadow}"/>`
+  g+=`<rect x="${plX}" y="${plY}" width="9.4" height="${plH}" rx="0.8" fill="#faf8f2" stroke="${pal.ink}" stroke-width="0.7"/>`
+  ;'青岛科技大学'.split('').forEach((ch,i)=>{
+   g+=`<text x="${plX+4.7}" y="${plY+7.4+i*6.4}" font-size="5.9" fill="#182026" text-anchor="middle" font-weight="700">${ch}</text>`
+  })
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(58,y0,'±0.000','郑州路人行道',xW0-52,pal,10)
+  g+=levelMark(58,y0-hPlinth,'+1.150','红石蘑菇勒脚',xG0,pal,-3)
+  g+=levelMark(58,y0-hWing,'+3.950','两侧门房檐口',xW0,pal)
+  g+=levelMark(58,y0-5.65*S,'+5.650','中拱券内顶',cx,pal)
+  g+=levelMark(58,y0-hTop,'+7.750','门楼女儿墙顶',xG0,pal)
+  const axes=[[xW0,'①'],[xG0,'②'],[cx-3.35*S,'③'],[cx+3.35*S,'④'],[xG1,'⑤'],[xW1,'⑥']]
+  g+=axisAndDims(y0,axes,['8600','5350 (副拱3100)','6700 (主拱5200)','5350 (副拱3100)','8600'],'南一门门楼及门房总宽 34600 mm',pal)
+  g+=humanFigures(cx-12,y0,S,pal,s,true)
+  return g
+ }
+
+ // 3. 【第一教学楼 · 化工学院】西南转角立面测绘图（依据 sf-1043：左侧整面粗凿深灰蘑菇石端墙 + 4层白灰/暖橙悬挑转角飘板 + 7级扇形台阶 + 6层深棕劈离砖 + 空调机位 + 东翼爬山虎）
+ function drawAcademic1(pal,s){
+  const y0=286,S=8.6,x0=126
+  const stoneW=6.4*S,cantW=14.2*S,mainW=36.0*S
+  const fh=3.9*S,hAll=6*fh,hStone=hAll+1.1*S
+  const shY=clamp(s.dy*3.2,1.5,8),shX=clamp(s.dx*4.5,-10,10)
+  let g=''
+
+  // 主体 6 层深棕褐劈离砖立面（右侧 8 跨）
+  const xM0=x0+stoneW,xEnd=xM0+cantW+mainW
+  g+=`<rect x="${xM0}" y="${y0-hAll}" width="${cantW+mainW}" height="${hAll}" fill="${pal.brownTile}" stroke="${pal.ink}" stroke-width="0.95"/>`
+  // 劈离砖横向细密灰缝线与一层深灰蘑菇石勒脚
+  for(let y=y0-hAll+5;y<y0-1.15*S;y+=5.2)g+=`<line x1="${xM0}" y1="${y}" x2="${xEnd}" y2="${y}" stroke="${pal.mortar}" stroke-width="0.3" opacity="0.28"/>`
+  g+=`<rect x="${xM0}" y="${y0-1.15*S}" width="${cantW+mainW}" height="${1.15*S}" fill="url(#patDarkStone)" stroke="${pal.ink}" stroke-width="0.75"/>`
+  // 顶部浅灰白女儿墙压顶与屋顶空调冷却机组
+  g+=`<rect x="${xM0-1}" y="${y0-hAll-3.4}" width="${cantW+mainW+2}" height="3.6" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  g+=`<rect x="${xEnd-95}" y="${y0-hAll-12}" width="38" height="8.6" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.65"/>`
+
+  // 右侧 8 跨规律开窗 + 壁柱 + 外挂空调主机 + 东侧爬山虎绿墙
+  const bays=8,bw=mainW/bays
+  for(let b=0;b<bays;b++){
+   const bx=xM0+cantW+b*bw
+   g+=`<rect x="${bx}" y="${y0-hAll}" width="2.2" height="${hAll-1.15*S}" fill="#4d372e" opacity="0.55"/>`
+   for(let f=0;f<6;f++){
+    const wy=y0-(f+1)*fh+.58*S
+    g+=archWindow(bx+3.4,wy,bw-6.4,2.15*S,3,2,pal,s,{frame:'#dfe3e5'})
+    // 真实微细节：窗侧壁挂空调室外机与支架
+    if((b+f)%2===0&&f>0){
+     g+=`<rect x="${bx+1.4}" y="${wy+9}" width="4.8" height="3.6" fill="#e5e8e6" stroke="${pal.ink}" stroke-width="0.45"/>`
+     g+=`<circle cx="${bx+3.2}" cy="${wy+10.8}" r="1.2" fill="none" stroke="${pal.dimInk}" stroke-width="0.4"/>`
+    }
+   }
+  }
+  // 东半段攀援爬山虎绿墙（sf-1043.jpg 右半侧）
+  const ivyCol=pal.night>.6?'#1a4232':'#2c7428'
+  g+=`<path d="M${xEnd-mainW*.52},${y0-1.15*S} Q${xEnd-mainW*.46},${y0-hAll*.65} ${xEnd-mainW*.34},${y0-hAll*.78} Q${xEnd-mainW*.18},${y0-hAll*.92} ${xEnd-3},${y0-hAll*.85} L${xEnd-3},${y0-1.15*S} Z" fill="${ivyCol}" fill-opacity="0.72" stroke="${pal.ink}" stroke-width="0.45"/>`
+
+  // 左侧整面粗凿深灰崂山花岗岩蘑菇石端墙（sf-1043.jpg 最震撼的现代×地域构造对比）
+  g+=`<rect x="${x0}" y="${y0-hStone}" width="${stoneW}" height="${hStone}" fill="url(#patDarkStone)" stroke="${pal.ink}" stroke-width="1.05"/>`
+  if(shX>0)g+=`<rect x="${xM0}" y="${y0-hAll}" width="${shX}" height="${hAll}" fill="${pal.shadow}"/>`
+
+  // 一层深灰花岗岩凹入式门厅（+3.900）+ 左右竖排院系白牌 + 7级宽扇形花岗岩台阶
+  const pH=3.9*S
+  g+=`<rect x="${xM0+2}" y="${y0-pH}" width="${cantW-2}" height="${pH-.95*S}" fill="#2b333a" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${xM0+14}" y="${y0-pH+4}" width="${cantW-28}" height="${pH-.95*S-4}" fill="url(#winDayGrad)" stroke="#aeb8be" stroke-width="0.65"/>`
+  for(const px of [xM0+6.5,xM0+cantW-9.5])g+=`<rect x="${px}" y="${y0-pH+5}" width="3.2" height="16" fill="#f7f6f0" stroke="${pal.ink}" stroke-width="0.45"/>`
+  for(let st=0;st<7;st++){
+   const sy=y0-.98*S+st*(.98*S/7),sw=cantW+6+st*4.4
+   g+=`<rect x="${xM0-2-st*1.2}" y="${sy}" width="${sw}" height="1.9" fill="${st%2?pal.stone:pal.ashlar}" stroke="${pal.ink}" stroke-width="0.45"/>`
+  }
+
+  // 2~5 层标志性 2.4m 悬挑白灰 + 暖橙色转角水平飘板/阳台（sf-1043.jpg 核心造型）
+  for(let f=1;f<=4;f++){
+   const by=y0-(f+1)*fh+2.2*S,bh=1.18*S
+   // 阳台内退窗带
+   g+=archWindow(xM0+5,by-1.95*S,cantW-10,1.95*S,4,2,pal,s,{noSill:true})
+   // 板底深投影
+   g+=`<rect x="${xM0-3}" y="${by+bh}" width="${cantW+8}" height="${shY*1.15}" fill="${pal.shadow}"/>`
+   // 正面洁白混凝土悬挑栏板 + 右侧转角高饱和暖橙氟碳饰面块
+   const whiteW=(cantW+5)*.78,orangeW=(cantW+5)*.22
+   g+=`<rect x="${xM0-3}" y="${by}" width="${whiteW}" height="${bh}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.8"/>`
+   g+=`<rect x="${xM0-3+whiteW}" y="${by-.4}" width="${orangeW+2}" height="${bh+.8}" fill="${pal.orange}" stroke="${pal.ink}" stroke-width="0.8"/>`
+   g+=`<line x1="${xM0-3}" y1="${by-2.2}" x2="${xM0-3+whiteW+orangeW+2}" y2="${by-2.2}" stroke="${pal.dimInk}" stroke-width="0.65"/>`
+  }
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(62,y0,'±0.000','广场铺装',x0,pal)
+  g+=levelMark(62,y0-pH,'+3.900','门厅及二层底',xM0,pal)
+  g+=levelMark(62,y0-3*fh,'+11.700','四层飘板',xM0-3,pal)
+  g+=levelMark(62,y0-hAll,'+23.400','主体女儿墙',x0,pal)
+  const axes=[[x0,'①'],[xM0,'②'],[xM0+cantW,'③'],[xM0+cantW+bw*2,'④'],[xM0+cantW+bw*4,'⑤'],[xM0+cantW+bw*6,'⑥'],[xEnd,'⑦']]
+  g+=axisAndDims(y0,axes,['6400','14200 (悬挑端跨)','8600','8600','8600','8600'],'第一教学楼西南主立面分段测绘 55000 mm',pal)
+  g+=humanFigures(xM0+cantW+24,y0,S,pal,s,true)
+  return g
+ }
+
+ // 4. 【高分子科学与工程学院】南立面测绘图（依据 sf-1042：5层浅粉白瓷砖 + 中央 Ø11.2m 圆柱形深蓝反光幕墙塔楼配砖红圆顶冠 + 左右对称砖红弧形凸窗段 + 微拱窗楣）
+ function drawPolymer(pal,s){
+  const y0=286,S=8.9,cx=398
+  const totalW=54.0*S,x0=cx-totalW/2,x1=cx+totalW/2
+  const fh=3.72*S,hMain=5*fh,hTower=hMain+3.8*S,rT=5.6*S
+  const shX=clamp(s.dx*5,-12,12),shY=clamp(s.dy*3.2,1.5,8)
+  let g=''
+
+  // 5 层浅粉白瓷砖主体 + 崂山灰花岗岩蘑菇石基座（+1.100）
+  g+=`<rect x="${x0}" y="${y0-hMain}" width="${totalW}" height="${hMain-1.1*S}" fill="${pal.pinkTile}" stroke="${pal.ink}" stroke-width="0.95"/>`
+  g+=`<rect x="${x0-.8}" y="${y0-1.1*S}" width="${totalW+1.6}" height="${1.1*S}" fill="url(#patStone)" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${x0-2.5}" y="${y0-hMain-3.2}" width="${totalW+5}" height="3.4" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  g+=`<rect x="${x0}" y="${y0-hMain+.2}" width="${totalW}" height="${shY}" fill="${pal.shadow}"/>`
+
+  // 左右两侧各 5 跨：其中距中轴第 3 跨为标志性砖红色（#9d4539）通高弧形凸窗段，其余跨设微拱窗楣（sf-1042 实景特征）
+  for(const side of [-1,1]){
+   for(let b=0;b<5;b++){
+    const dist=rT+3+b*(4.05*S)
+    const bx=side<0?cx-dist-4.05*S:cx+dist
+    const bw=4.05*S
+    if(b===1){
+     // 对称砖红色通高弧形凸窗段
+     g+=`<rect x="${bx}" y="${y0-hMain-1.5}" width="${bw}" height="${hMain+1.5}" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="0.85"/>`
+     for(let f=1;f<5;f++){
+      const wy=y0-(f+1)*fh+.62*S
+      g+=archWindow(bx+2.2,wy,bw-4.4,2.1*S,4,2,pal,s,{frame:'#eef2f4',noLintel:true})
+     }
+    }else{
+     for(let f=0;f<5;f++){
+      const wy=y0-(f+1)*fh+.72*S
+      g+=archWindow(bx+bw*.18,wy,bw*.64,2.0*S,2,2,pal,s,{archHood:f>=1,hoodCol:pal.ashlar})
+     }
+    }
+   }
+  }
+
+  // 中央突体圆柱玻璃塔楼投在主体墙上的侧影
+  if(Math.abs(shX)>1){
+   const sx=shX>0?cx+rT:cx-rT+shX
+   g+=`<rect x="${sx}" y="${y0-hMain}" width="${Math.abs(shX)}" height="${hMain}" fill="${pal.shadow}"/>`
+  }
+
+  // 中央 Ø11.2m 圆柱形深蓝镀膜玻璃幕墙塔楼（余弦透视立柱间距表现真实圆柱曲率！）
+  const cylFill=pal.glow>.4?'url(#winLitGrad)':'url(#cylGlassGrad)'
+  g+=`<rect x="${cx-rT}" y="${y0-hTower}" width="${rT*2}" height="${hTower}" fill="${cylFill}" stroke="${pal.ink}" stroke-width="1.05"/>`
+  // 余弦递减竖向明框铝合金立柱（10 分格曲面感）
+  for(let k=1;k<10;k++){
+   const th=PI*k/10,mx=cx-Math.cos(th)*rT
+   g+=`<line x1="${mx}" y1="${y0-hTower}" x2="${mx}" y2="${y0}" stroke="#d6e1e8" stroke-width="${k===5?1.15:.8}"/>`
+  }
+  // 层间水平银白铝单板环带与幕墙横梁
+  for(let f=1;f<=5;f++){
+   const fy=y0-f*fh
+   g+=`<rect x="${cx-rT-.5}" y="${fy-2.4}" width="${rT*2+1}" height="2.6" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.55"/>`
+   g+=`<line x1="${cx-rT}" y1="${fy+fh*.5}" x2="${cx+rT}" y2="${fy+fh*.5}" stroke="#c2d2dc" stroke-width="0.65"/>`
+  }
+  // 塔楼顶部标志性砖红色圆形挑檐顶冠（+22.400）与入口砖红出挑雨棚（+3.650）
+  g+=`<rect x="${cx-rT-4.5}" y="${y0-hTower-7.2}" width="${rT*2+9}" height="7.2" rx="1.5" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="0.9"/>`
+  g+=`<rect x="${cx-rT-5.5}" y="${y0-hTower-9.4}" width="${rT*2+11}" height="2.4" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.65"/>`
+  g+=`<rect x="${cx-rT-4}" y="${y0-3.65*S}" width="${rT*2+8}" height="3.6" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  g+=`<rect x="${cx-rT}" y="${y0-3.65*S+3.6}" width="${rT*2}" height="${shY*1.2}" fill="${pal.shadow}"/>`
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(62,y0,'±0.000','南侧绿地地坪',x0,pal)
+  g+=levelMark(62,y0-3.65*S,'+3.650','入口雨棚顶',cx-rT-4,pal)
+  g+=levelMark(62,y0-hMain,'+18.600','五层主体女儿墙',x0,pal)
+  g+=levelMark(62,y0-hTower-7.2,'+22.400','圆柱幕墙红冠顶',cx-rT-4.5,pal)
+  const axes=[[x0,'①'],[cx-rT-12.2*S,'②'],[cx-rT,'③'],[cx+rT,'④'],[cx+rT+12.2*S,'⑤'],[x1,'⑥']]
+  g+=axisAndDims(y0,axes,['8800','12200 (凸窗段)','11200 (Ø圆柱幕墙)','12200 (凸窗段)','8800'],'高分子科学与工程学院南立面总宽 53200 mm',pal)
+  g+=humanFigures(cx-rT-28,y0,S,pal,s,true)
+  return g
+ }
+
+ // 5. 【爱心亭】六角反宇起翘红瓦攒尖立面及台基剖面图（依据 sf-1050：冰裂纹石径、圆润修剪灌木球、二级圆石台基、6根朱红立柱与美人靠、洁白六角檐梁、凹曲反宇红瓦攒尖顶+宝顶）
+ function drawPavilion(pal,s){
+  const y0=284,S=28.5,cx=392
+  const rPlat1=4.7*S,rPlat2=4.0*S,rCol=3.05*S,rEave=4.85*S
+  const yPlat=y0-.62*S,yEave=y0-3.55*S,yApex=y0-6.85*S
+  const shY=clamp(s.dy*4,2,10)
+  let g=''
+
+  // 两侧夹道修剪球形常绿灌木球（sf-1050 前景构图）
+  const shCol=pal.night>.6?'#1b452c':'#2b6d28'
+  for(const sgn of [-1,1])for(const [off,rad] of [[rPlat1+28,22],[rPlat1+64,27]]){
+   const bx=cx+sgn*off
+   g+=`<ellipse cx="${bx+s.dx*5}" cy="${y0+1}" rx="${rad*1.05}" ry="4" fill="${pal.shadow}"/>`
+   g+=`<ellipse cx="${bx}" cy="${y0-rad*.76}" rx="${rad}" ry="${rad*.84}" fill="${shCol}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  }
+
+  // 二级圆形花岗岩台基剖面与冰裂纹石阶（+0.620）
+  g+=`<rect x="${cx-rPlat1}" y="${y0-.32*S}" width="${rPlat1*2}" height="${.32*S}" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.85"/>`
+  g+=`<rect x="${cx-rPlat2}" y="${yPlat}" width="${rPlat2*2}" height="${.3*S}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.85"/>`
+  g+=`<rect x="${cx-24}" y="${y0-.32*S}" width="48" height="${.32*S}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.6"/>`
+  g+=`<line x1="${cx-24}" y1="${y0-.16*S}" x2="${cx+24}" y2="${y0-.16*S}" stroke="${pal.ink}" stroke-width="0.55"/>`
+
+  // 后排透视双朱红柱 + 石坐槛（美人靠栏杆）+ 前排主立面四根朱红圆柱与石鼓柱础
+  const colPositions=[-rCol,-.52*rCol,.52*rCol,rCol]
+  // 左右两侧石坐槛（美人靠）
+  for(const [xA,xB] of [[cx-rCol+4,cx-.52*rCol-3],[cx+.52*rCol+3,cx+rCol-4]]){
+   g+=`<rect x="${xA}" y="${yPlat-.52*S}" width="${xB-xA}" height="${.18*S}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.6"/>`
+   g+=`<path d="M${xA},${yPlat-.52*S} L${xA-2},${yPlat-.88*S} L${xB+2},${yPlat-.88*S} L${xB},${yPlat-.52*S}" fill="none" stroke="${pal.stone}" stroke-width="1.3"/>`
+  }
+  colPositions.forEach((off,i)=>{
+   const xC=cx+off,isFront=i===1||i===2,cw=isFront?8.4:6.8
+   // 鼓形花岗岩柱础
+   g+=`<rect x="${xC-cw*.72}" y="${yPlat-4.5}" width="${cw*1.44}" height="4.5" rx="1.2" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.65"/>`
+   // 朱红立柱（#8e2c23）及受光高光条
+   g+=`<rect x="${xC-cw/2}" y="${yEave+8}" width="${cw}" height="${yPlat-4.5-(yEave+8)}" fill="#922d24" stroke="${pal.ink}" stroke-width="0.8"/>`
+   g+=`<line x1="${xC-cw*.18}" y1="${yEave+9}" x2="${xC-cw*.18}" y2="${yPlat-5}" stroke="#d46b5e" stroke-width="1.1" opacity="0.55"/>`
+  })
+
+  // 标志性纯白六角飞檐内环梁与雀替额枋（sf-1050 最醒目的洁白内檐）
+  g+=`<polygon points="${cx-rCol-8},${yEave+11} ${cx+rCol+8},${yEave+11} ${cx+rCol+16},${yEave} ${cx-rCol-16},${yEave}" fill="#f7f4ec" stroke="${pal.ink}" stroke-width="0.9"/>`
+  g+=`<rect x="${cx-rCol-6}" y="${yEave+11}" width="${(rCol+6)*2}" height="${shY*.75}" fill="${pal.shadow}"/>`
+  // 檐下椽头细部排布
+  for(let rx=cx-rEave+12;rx<=cx+rEave-12;rx+=7.5)g+=`<rect x="${rx-1.4}" y="${yEave-1.2}" width="2.8" height="2.4" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.4"/>`
+
+  // 反宇凹曲六角起翘红瓦攒尖亭顶（精确三次贝塞尔反宇曲线 + 翼角起翘 + 瓦垄放射线 + 莲花宝顶）
+  const yTip=yEave-7 // 翼角反宇起翘高于檐口线
+  const roofPath=`M${cx-rEave},${yTip} Q${cx-rEave*.48},${yEave+4} ${cx},${yApex} Q${cx+rEave*.48},${yEave+4} ${cx+rEave},${yTip} Q${cx+rEave*.55},${yEave+2.5} ${cx+.52*rEave},${yEave+1} L${cx-.52*rEave},${yEave+1} Q${cx-rEave*.55},${yEave+2.5} ${cx-rEave},${yTip} Z`
+  g+=`<path d="${roofPath}" fill="${pal.roof}" stroke="${pal.ink}" stroke-width="1.05"/>`
+  // 放射状机制红瓦瓦垄线与四条垂脊
+  for(let k=-7;k<=7;k++){
+   const targetX=cx+k*(rEave*.125)
+   g+=`<path d="M${cx},${yApex+2} Q${(cx+targetX)*.5},${yEave-18} ${targetX},${yEave}" fill="none" stroke="${pal.roofRib}" stroke-width="${Math.abs(k)===4?1.3:.65}"/>`
+  }
+  // 攒尖琉璃宝顶（+7.050）
+  g+=`<ellipse cx="${cx}" cy="${yApex-1.5}" rx="6.5" ry="2.6" fill="${pal.cream}" stroke="${pal.ink}" stroke-width="0.65"/>`
+  g+=`<ellipse cx="${cx}" cy="${yApex-6.5}" rx="4.4" ry="5.5" fill="#cf9038" stroke="${pal.ink}" stroke-width="0.7"/>`
+  g+=`<line x1="${cx}" y1="${yApex-12}" x2="${cx}" y2="${yApex-17}" stroke="${pal.ink}" stroke-width="1.1"/>`
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(58,y0,'±0.000','冰裂纹石板路',cx-rPlat1,pal,10)
+  g+=levelMark(58,yPlat,'+0.620','二级石台基面',cx-rPlat2,pal,-3)
+  g+=levelMark(58,yEave,'+3.550','纯白六角檐梁',cx-rCol-16,pal)
+  g+=levelMark(58,yApex-12,'+7.050','攒尖宝顶',cx,pal)
+  const axes=[[cx-rPlat1,'①'],[cx-rCol,'②'],[cx,'③'],[cx+rCol,'④'],[cx+rPlat1,'⑤']]
+  g+=axisAndDims(y0,axes,['1650 (台基出沿)','3050 (六角柱半径)','3050 (六角柱半径)','1650 (台基出沿)'],'爱心亭台基总径 9400 mm（飞檐翼角跨度 9700 mm）',pal)
+  g+=humanFigures(cx-rPlat1-28,y0,S,pal,s,true)
+  return g
+ }
+
+ // 6. 【司南雕塑】阶梯花岗岩方坛、四象瑞兽与抛光黑石司南勺正立面测绘图（依据 sf-1045，1:40 大比例精细构件图）
+ function drawSinan(pal,s){
+  const y0=284,S=38,cx=396
+  const y1=y0-.38*S,y2=y0-.76*S,y3=y0-1.62*S,yBowl=y0-1.88*S
+  let g=''
+  // 两侧修剪绿篱断面
+  const hCol=pal.night>.6?'#1c442d':'#2f7029'
+  for(const sgn of [-1,1])g+=`<rect x="${cx+sgn*185-22}" y="${y0-.82*S}" width="44" height="${.82*S}" rx="3" fill="${hCol}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  // 二级深灰花岗岩方台与斜坡覆斗主台座（#535a61）
+  g+=`<rect x="${cx-3.1*S}" y="${y1}" width="${6.2*S}" height="${.38*S}" fill="${pal.darkStone}" stroke="${pal.ink}" stroke-width="0.9"/>`
+  g+=`<rect x="${cx-2.5*S}" y="${y2}" width="${5.0*S}" height="${.38*S}" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.85"/>`
+  g+=`<polygon points="${cx-2.05*S},${y2} ${cx-1.52*S},${y3} ${cx+1.52*S},${y3} ${cx+2.05*S},${y2}" fill="url(#patDarkStone)" stroke="${pal.ink}" stroke-width="0.95"/>`
+  // 四角浅灰白石雕瑞兽角柱
+  for(const sgn of [-1,1]){
+   const bx=cx+sgn*2.25*S
+   g+=`<rect x="${bx-12}" y="${y2-18}" width="24" height="18" fill="${pal.darkStone}" stroke="${pal.ink}" stroke-width="0.75"/>`
+   g+=`<ellipse cx="${bx}" cy="${y2-25}" rx="9.5" ry="7.5" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.75"/>`
+   g+=`<circle cx="${bx-sgn*3}" cy="${y2-32}" r="5.2" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.7"/>`
+  }
+  // 中心黑石汉代栻盘（地盘二十四山方盘）+ 抛光玄黑花岗岩司南勺斗与翘柄（sf-1045 核心）
+  g+=`<rect x="${cx-1.15*S}" y="${yBowl}" width="${2.3*S}" height="${.26*S}" fill="#23282e" stroke="${pal.ink}" stroke-width="0.85"/>`
+  const rB=1.02*S
+  g+=`<path d="M${cx-rB},${yBowl-rB*.82} C${cx-rB},${yBowl+4} ${cx+rB},${yBowl+4} ${cx+rB},${yBowl-rB*.82} Z" fill="#1a1f25" stroke="${pal.ink}" stroke-width="1"/>`
+  g+=`<ellipse cx="${cx}" cy="${yBowl-rB*.82}" rx="${rB}" ry="6.5" fill="#2e353d" stroke="${pal.ink}" stroke-width="0.8"/>`
+  // 弧形上翘司南勺柄（指向正南）与表面抛光高光弧
+  g+=`<path d="M${cx+rB*.62},${yBowl-rB*.65} Q${cx+rB*1.38},${yBowl-rB*1.12} ${cx+rB*1.78},${yBowl-rB*1.58} Q${cx+rB*1.88},${yBowl-rB*1.42} ${cx+rB*1.58},${yBowl-rB*1.12} Q${cx+rB*1.15},${yBowl-rB*.68} ${cx+rB*.45},${yBowl-rB*.36} Z" fill="#1a1f25" stroke="${pal.ink}" stroke-width="0.9"/>`
+  g+=`<path d="M${cx-rB*.68},${yBowl-rB*.52} Q${cx-rB*.15},${yBowl-rB*.12} ${cx+rB*.55},${yBowl-rB*.42}" fill="none" stroke="#9ab0c4" stroke-width="1.3" opacity="0.55"/>`
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(62,y0,'±0.000','司南广场铺装',cx-3.1*S,pal)
+  g+=levelMark(62,y3,'+1.620','覆斗石坛顶面',cx-1.52*S,pal)
+  g+=levelMark(62,yBowl-rB*1.58,'+3.520','司南勺柄最高点',cx+rB*1.78,pal)
+  const axes=[[cx-3.1*S,'①'],[cx-1.52*S,'②'],[cx,'③'],[cx+1.52*S,'④'],[cx+3.1*S,'⑤']]
+  g+=axisAndDims(y0,axes,['1580','1520','1520','1580'],'司南雕塑花岗岩基坛总宽 6200 mm',pal)
+  g+=humanFigures(cx-3.1*S-36,y0,S,pal,s,true)
+  return g
+ }
+
+ // 7. 【室内体育馆】外露楔形钢混壁柱、浅天蓝立面、双层带窗与室外天蓝单臂篮球架南立面图（依据 sf-1046）
+ function drawGym(pal,s){
+  const y0=286,S=9.6,cx=382
+  const bays=7,bw=5.6*S,totalW=bays*bw,x0=cx-totalW/2,x1=cx+totalW/2
+  const hWall=13.8*S,hBelt=6.6*S,hMonitor=15.6*S
+  const shY=clamp(s.dy*3.2,1.5,8)
+  let g=''
+
+  // 屋顶大跨度钢桁架采光天窗阶梯顶盖（+15.600）
+  g+=`<rect x="${x0+32}" y="${y0-hMonitor}" width="${totalW-64}" height="${hMonitor-hWall}" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.8"/>`
+  // 浅天蓝（#6fb5e0）主立面 + 崂山灰花岗岩勒脚 + 白色水平腰线（+6.600）与檐口
+  g+=`<rect x="${x0}" y="${y0-hWall}" width="${totalW}" height="${hWall-1.1*S}" fill="${pal.skyBlue}" stroke="${pal.ink}" stroke-width="0.95"/>`
+  g+=`<rect x="${x0-.8}" y="${y0-1.1*S}" width="${totalW+1.6}" height="${1.1*S}" fill="url(#patStone)" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${x0}" y="${y0-hBelt-3.6}" width="${totalW}" height="3.8" fill="#f2f6f8" stroke="${pal.ink}" stroke-width="0.65"/>`
+  g+=`<rect x="${x0-3}" y="${y0-hWall-3.8}" width="${totalW+6}" height="4" fill="#eef3f6" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${x0}" y="${y0-hWall+.2}" width="${totalW}" height="${shY}" fill="${pal.shadow}"/>`
+
+  // 7 跨双层带白框高窗 + 8 根外露上宽下窄楔形灰白钢混壁柱（sf-1046 标志性结构外露构件）
+  for(let b=0;b<bays;b++){
+   const bx=x0+b*bw
+   g+=archWindow(bx+5,y0-hBelt+4,bw-10,3.65*S,4,2,pal,s,{frame:'#f2f6f8'})
+   g+=archWindow(bx+5,y0-hWall+6.5,bw-10,2.55*S,4,1,pal,s,{frame:'#f2f6f8'})
+  }
+  for(let i=0;i<=bays;i++){
+   const px=x0+i*bw
+   g+=`<polygon points="${px-3.4},${y0-hWall-2} ${px+3.4},${y0-hWall-2} ${px+2.1},${y0} ${px-2.1},${y0}" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.7"/>`
+  }
+
+  // 前景右侧：北区球场标志性浅天蓝单臂鹅颈篮球架（篮圈标高 +3.050m，sf-1046 实景对照）
+  const hx=x1+28
+  g+=`<rect x="${hx-5}" y="${y0-4}" width="12" height="4" fill="#58b4e6" stroke="${pal.ink}" stroke-width="0.6"/>`
+  g+=`<path d="M${hx+2},${y0-4} L${hx+2},${y0-3.15*S} L${hx-9},${y0-3.35*S}" fill="none" stroke="#58b4e6" stroke-width="2.1"/>`
+  g+=`<line x1="${hx+5}" y1="${y0-4}" x2="${hx+2}" y2="${y0-2.1*S}" stroke="#58b4e6" stroke-width="1"/>`
+  g+=`<rect x="${hx-10.2}" y="${y0-3.95*S}" width="1.8" height="${1.08*S}" fill="#f5f8fa" stroke="${pal.ink}" stroke-width="0.6"/>`
+  g+=`<line x1="${hx-14.5}" y1="${y0-3.05*S}" x2="${hx-10.2}" y2="${y0-3.05*S}" stroke="#d6583b" stroke-width="1.2"/>`
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(62,y0,'±0.000','水泥篮球场面',x0,pal)
+  g+=levelMark(62,y0-hBelt,'+6.600','白色结构腰梁',x0,pal)
+  g+=levelMark(62,y0-hWall,'+13.800','主屋面挑檐',x0,pal)
+  g+=levelMark(62,y0-hMonitor,'+15.600','钢屋架采光顶',x0+32,pal)
+  const axes=[0,1,2,3,4,5,6,7].map(i=>[x0+i*bw,['①','②','③','④','⑤','⑥','⑦','⑧'][i]])
+  g+=axisAndDims(y0,axes,['5600','5600','5600','5600','5600','5600','5600'],'室内体育馆南立面 7 × 5600 = 39200 mm',pal)
+  g+=humanFigures(x0-24,y0,S,pal,s,true)
+  return g
+ }
+
+ // 8. 【橡塑重点实验室 & 其余各栋自适应模数立面测绘图】（保证全部 18 个站点均呈现精确层数、柱网与屋顶校牌/坡顶，绝无火柴盒）
+ function drawModularBuilding(mode,pal,s){
+  const cfg={
+   rubber:{floors:4,bays:9,bayM:4.2,fhM:3.75,wall:pal.orange,pil:'#f3eee5',banner:'橡塑材料与工程教育部重点实验室',pitched:false,label:'橡塑材料与工程教育部重点实验室南立面 9 × 4200 = 37800 mm'},
+   library:{floors:5,bays:8,bayM:4.8,fhM:3.9,wall:pal.cream,pil:pal.ashlar,pitched:false,penthouse:true,label:'四方校区图书馆南立面 8 × 4800 = 38400 mm'},
+   ecolab:{floors:6,bays:9,bayM:4.4,fhM:3.8,wall:pal.ashlar,pil:'#cfd6d8',pitched:false,penthouse:true,label:'生态化工国家重点实验室主立面 9 × 4400 = 39600 mm'},
+   academic2:{floors:5,bays:8,bayM:4.2,fhM:3.75,wall:pal.cream,pil:'#dfd3ad',pitched:true,blue:true,label:'第二教学楼南立面 8 × 4200 = 33600 mm'},
+   dining:{floors:3,bays:7,bayM:4.5,fhM:3.8,wall:pal.cream,pil:pal.brick,pitched:true,label:'西区餐厅（雅苑/耕读苑）立面 7 × 4500 = 31500 mm'},
+   dorm:{floors:7,bays:8,bayM:3.9,fhM:3.25,wall:'#e5bcab',pil:pal.ashlar,pitched:false,ac:true,label:'慧园学生公寓标准立面 8 × 3900 = 31200 mm'},
+   workshop:{floors:2,bays:7,bayM:6.0,fhM:5.4,wall:pal.ashlar,pil:'#7d94a8',pitched:false,blueRoof:true,label:'机械工程训练中心大跨度厂房立面 7 × 6000 = 42000 mm'},
+   tower:{floors:13,bays:7,bayM:4.5,fhM:3.4,wall:pal.ashlar,pil:'#c5cdd0',pitched:false,penthouse:true,label:'北区化学化工实验楼（13层高层科研塔楼）7 × 4500 = 31500 mm'}
+  }[mode]||{floors:4,bays:8,bayM:4.2,fhM:3.75,wall:pal.cream,pil:pal.ashlar,pitched:true,label:'教学实验楼标准立面'}
+
+  const y0=286,maxHm=cfg.floors*cfg.fhM+(cfg.pitched||cfg.banner||cfg.penthouse?3.2:1.2)
+  const S=Math.min(11.2,196/maxHm),cx=392
+  const bw=cfg.bayM*S,totalW=cfg.bays*bw,x0=cx-totalW/2,x1=cx+totalW/2
+  const fh=cfg.fhM*S,hWall=cfg.floors*fh,shY=clamp(s.dy*3,1.2,7)
+  let g=''
+
+  if(cfg.pitched){
+   g+=`<polygon points="${x0-5},${y0-hWall-2} ${x0+18},${y0-hWall-2.5*S} ${x1-18},${y0-hWall-2.5*S} ${x1+5},${y0-hWall-2}" fill="url(#patTile)" stroke="${pal.ink}" stroke-width="0.9"/>`
+  }else if(cfg.blueRoof){
+   g+=`<polygon points="${x0-3},${y0-hWall} ${cx},${y0-hWall-2.1*S} ${x1+3},${y0-hWall}" fill="#3b6ca8" stroke="${pal.ink}" stroke-width="0.9"/>`
+  }else if(cfg.penthouse){
+   g+=`<rect x="${cx-bw*1.4}" y="${y0-hWall-2.5*S}" width="${bw*2.8}" height="${2.5*S}" fill="${pal.stone}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  }
+  if(cfg.banner){
+   const bH=2.35*S,bW=totalW*.78
+   g+=`<rect x="${cx-bW/2}" y="${y0-hWall-bH-2.5}" width="${bW}" height="${bH}" fill="#196db5" stroke="${pal.ink}" stroke-width="0.8"/>`
+   g+=`<text x="${cx}" y="${y0-hWall-bH*.32-2.5}" font-size="${Math.max(8,bH*.52)}" fill="#ffffff" text-anchor="middle" font-weight="700" letter-spacing="1.5">${esc(cfg.banner)}</text>`
+  }
+
+  g+=`<rect x="${x0}" y="${y0-hWall}" width="${totalW}" height="${hWall-1.05*S}" fill="${cfg.wall}" stroke="${pal.ink}" stroke-width="0.95"/>`
+  g+=`<rect x="${x0-.8}" y="${y0-1.05*S}" width="${totalW+1.6}" height="${1.05*S}" fill="url(#patStone)" stroke="${pal.ink}" stroke-width="0.8"/>`
+  g+=`<rect x="${x0-2.5}" y="${y0-hWall-3}" width="${totalW+5}" height="3.2" fill="${pal.ashlar}" stroke="${pal.ink}" stroke-width="0.75"/>`
+  g+=`<rect x="${x0}" y="${y0-hWall+.2}" width="${totalW}" height="${shY}" fill="${pal.shadow}"/>`
+
+  for(let b=0;b<cfg.bays;b++){
+   const bx=x0+b*bw
+   g+=`<rect x="${bx-1.2}" y="${y0-hWall}" width="2.4" height="${hWall-1.05*S}" fill="${cfg.pil}" stroke="${pal.ink}" stroke-width="0.4"/>`
+   for(let f=0;f<cfg.floors;f++){
+    const wy=y0-(f+1)*fh+fh*.22
+    g+=archWindow(bx+bw*.16,wy,bw*.68,fh*.56,cfg.bayM>=5?4:3,cfg.floors>9?1:2,pal,s,{blue:cfg.blue})
+   }
+  }
+  g+=`<rect x="${x1-1.2}" y="${y0-hWall}" width="2.4" height="${hWall-1.05*S}" fill="${cfg.pil}" stroke="${pal.ink}" stroke-width="0.4"/>`
+
+  g+=groundCut(y0,78,714,pal)
+  g+=levelMark(58,y0,'±0.000','室外散水地坪',x0,pal,10)
+  g+=levelMark(58,y0-1.05*S,'+1.050','花岗岩勒脚',x0,pal,-4)
+  g+=levelMark(58,y0-hWall,'+'+(cfg.floors*cfg.fhM).toFixed(3),'屋面挑檐口',x0,pal)
+  const axes=Array.from({length:cfg.bays+1},(_,i)=>[x0+i*bw,['①','②','③','④','⑤','⑥','⑦','⑧','⑨','⑩'][i]||String(i+1)])
+  g+=axisAndDims(y0,axes,Array(cfg.bays).fill(String(Math.round(cfg.bayM*1000))),cfg.label,pal)
+  g+=humanFigures(x0-22,y0,S,pal,s,true)
+  return g
+ }
+
+ // 主绘制入口：拼装 SVG 图框、CAD 网格、程序化填充 Pattern、建筑立面本体与实时日照罗盘
+ function drawCurrentBlueprint(){
+  const pal=palette(sunState)
+  const bpMeta=BLUEPRINTS.find(b=>b.key===currentBpKey)
+  if($('archSheetMeta')){
+   const stopName=stops[index]?.[0]||''
+   $('archSheetMeta').textContent=(bpMeta?`${bpMeta.title} · 比例 ${bpMeta.scale} · ${bpMeta.orient}`:`${stopName} · 实景比例测绘立面图 · 南偏西 25.3°`)
+  }
+  ;[...tabsEl.children].forEach(btn=>btn.classList.toggle('active',btn.dataset.bp===currentBpKey))
+
+  let bodySvg=''
+  if(currentBpKey==='gate')bodySvg=drawMainGate(pal,sunState)
+  else if(currentBpKey==='building1')bodySvg=drawBuilding1(pal,sunState)
+  else if(currentBpKey==='academic1')bodySvg=drawAcademic1(pal,sunState)
+  else if(currentBpKey==='polymer')bodySvg=drawPolymer(pal,sunState)
+  else if(currentBpKey==='pavilion')bodySvg=drawPavilion(pal,sunState)
+  else if(currentBpKey==='sinan')bodySvg=drawSinan(pal,sunState)
+  else if(currentBpKey==='gym')bodySvg=drawGym(pal,sunState)
+  else bodySvg=drawModularBuilding(currentBpKey,pal,sunState)
+
+  svgEl.innerHTML=`<defs>
+   <linearGradient id="svgSkyGrad" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="var(--svg-sky-top)" stop-opacity="${pal.night>.5?.52:.22}"/>
+    <stop offset="100%" stop-color="var(--svg-sky-bot)" stop-opacity="${pal.night>.5?.24:.06}"/>
+   </linearGradient>
+   <linearGradient id="winDayGrad" x1="0" y1="0" x2="0.4" y2="1">
+    <stop offset="0%" stop-color="${pal.winTop}"/>
+    <stop offset="100%" stop-color="${pal.winBot}"/>
+   </linearGradient>
+   <linearGradient id="winLitGrad" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="${pal.winLitTop}"/>
+    <stop offset="100%" stop-color="${pal.winLitBot}"/>
+   </linearGradient>
+   <linearGradient id="cylGlassGrad" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0%" stop-color="#143d60"/><stop offset="28%" stop-color="${pal.winTop}"/>
+    <stop offset="56%" stop-color="#1d5888"/><stop offset="84%" stop-color="#8ec4e8"/><stop offset="100%" stop-color="#103352"/>
+   </linearGradient>
+   <pattern id="patGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="${pal.gridCol}" stroke-width="0.6"/>
+   </pattern>
+   <pattern id="patBrick" width="12" height="6" patternUnits="userSpaceOnUse">
+    <rect width="12" height="6" fill="${pal.brick}"/>
+    <path d="M0,0 H12 M0,3 H12 M4,0 V3 M10,3 V6" stroke="${pal.mortar}" stroke-width="0.55" opacity="0.72"/>
+   </pattern>
+   <pattern id="patStone" width="16" height="8" patternUnits="userSpaceOnUse">
+    <rect width="16" height="8" fill="${pal.stone}"/>
+    <rect x="1.2" y="1.1" width="13.6" height="5.8" fill="none" stroke="#ffffff" stroke-width="0.45" opacity="0.42"/>
+    <path d="M0,0 H16 M0,8 H16 M0,0 V8" stroke="${pal.mortar}" stroke-width="0.8"/>
+   </pattern>
+   <pattern id="patDarkStone" width="15" height="7.5" patternUnits="userSpaceOnUse">
+    <rect width="15" height="7.5" fill="${pal.darkStone}"/>
+    <rect x="1.3" y="1.1" width="12.4" height="5.3" fill="none" stroke="#cfd8de" stroke-width="0.45" opacity="0.32"/>
+    <path d="M0,0 H15 M7.5,0 V7.5" stroke="${pal.mortar}" stroke-width="0.65" opacity="0.6"/>
+   </pattern>
+   <pattern id="patTile" width="5.5" height="6.5" patternUnits="userSpaceOnUse">
+    <rect width="5.5" height="6.5" fill="${pal.roof}"/>
+    <line x1="2.2" y1="0" x2="2.2" y2="6.5" stroke="${pal.roofRib}" stroke-width="0.85"/>
+    <line x1="0" y1="6.1" x2="5.5" y2="6.1" stroke="${pal.roofRib}" stroke-width="0.65"/>
+   </pattern>
+   <pattern id="patEarth" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+    <line x1="0" y1="0" x2="0" y2="7" stroke="${pal.ink}" stroke-width="0.75" opacity="0.55"/>
+   </pattern>
+  </defs>
+  <rect width="740" height="356" fill="${pal.frameBg}"/>
+  <rect x="6" y="6" width="728" height="344" fill="url(#svgSkyGrad)"/>
+  <rect x="6" y="6" width="728" height="344" fill="url(#patGrid)"/>
+  <rect x="6" y="6" width="728" height="344" fill="none" stroke="${pal.ink}" stroke-width="1.1"/>
+  <rect x="10" y="10" width="720" height="336" fill="none" stroke="${pal.ink}" stroke-width="0.45" opacity="0.65"/>
+  <text x="20" y="25" font-size="8.4" fill="${pal.dimInk}" font-weight="700">QUST · SIFANG ARCHITECTURAL MEASURED DRAWING ｜ 青岛科技大学四方校区实景建筑构造测绘图</text>
+  ${bodySvg}
+  ${sunDiagram(pal,sunState)}`
+ }
+
+ // 导览点切换时同步更新立面图纸与“当前建筑主材”高亮角标
+ updateArchStudy=function(stopIdx){
+  if(!manualOverride)currentBpKey=blueprintForStop(stopIdx)
+  manualOverride=false
+  currentBpKey=blueprintForStop(stopIdx)
+  matCards.forEach(({el,tag,data})=>{
+   const hit=data.stops.includes(stopIdx)
+   el.classList.toggle('current',hit)
+   tag.hidden=!hit
+  })
+  drawCurrentBlueprint()
+ }
+
+ // 订阅时段光影模拟器：拖动时间滑块或点清晨/正午/黄昏/蓝调按钮时，SVG 线稿阴影与窗户亮灯同步物理重绘
+ sunListeners.push(()=>drawCurrentBlueprint())
+ updateArchStudy(index)
+})()

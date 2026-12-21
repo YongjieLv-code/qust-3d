@@ -1,13 +1,12 @@
-// Extruded campus buildings with red-tiled pitched roofs in the historic West Zone and modern lab/dorm towers in the East & North Zones.
-const facadeModern=['#eae8df','#e2e3de','#e7e3d8','#dadbd4']
-const facadeHistoric=['#dfd0bc','#e4d7c5','#d7c3ab','#e2cfc0']
-const glassColors=['#3b555b','#46636c','#536f79','#6d8992','#83969b','#465b64']
+// 建筑考据与精细化构件建模：按 baseGroup（勒脚基座）/ facadeGroup（立面窗框与微细节）/ roofGroup（坡顶与屋面）分组
+const glassColors=['#2c4b59','#385a68','#456776','#557885','#2e4d5e','#40606e']
 const buildingSolids=[],solidDetails=[]
 
-function bodyShape(p,base,top,color){
+function bodyShape(p,base,top,mat,host=activeGroup){
  const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
- return mesh(g,new T.MeshLambertMaterial({color}))
+ const m=typeof mat==='string'?new T.MeshLambertMaterial({color:mat}):mat
+ return mesh(g,m,true,true,host)
 }
 function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
  const old=ornament;ornament=true;box(x,y,z,w,h,d,color,a,m,false);ornament=old
@@ -23,155 +22,397 @@ function orientedRectInfo(p,a=ANG){
  const uc=(uMin+uMax)/2,vc=(vMin+vMax)/2
  return {cx:uc*ca+vc*sa,cz:-uc*sa+vc*ca,w:uMax-uMin,d:vMax-vMin,a}
 }
-function pitchedRoof(x,z,w,d,y,h,a=ANG,tileColor='#a94b3b',trimColor='#ebe4d7'){
- const longAlongU=w>=d,W=longAlongU?w:d,D=longAlongU?d:w,ang=longAlongU?a:a+PI/2
- const q=W*.5+.35,v=D*.5+.35,q1=Math.max(.6,q-.38*D)
- const pts=[-q,0,-v,q,0,-v,q,0,v,-q,0,v,-q1,h,0,q1,h,0]
- const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pts,3))
- g.setIndex([0,1,5,0,5,4,1,2,5,2,3,4,2,4,5,3,0,4])
- g.computeVertexNormals()
- const o=mesh(g,new T.MeshLambertMaterial({color:tileColor,side:T.DoubleSide}),true,true)
- o.position.set(x,y,z);o.rotation.y=ang
- box(x,y-.06,z,W+.64,.34,D+.64,trimColor,ang)
- box(x,y+h+.06,z,2*q1+.16,.22,.32,'#89392c',ang)
+
+// 青岛机制红瓦四坡屋顶（带出挑檐口、屋脊瓦与山花节点）
+function pitchedRoof(x,z,w,d,y,h,a=ANG,tileMat=MAT.redRoof,trimColor='#eee7d7'){
+ withGroup(roofGroup,()=>{
+  const longAlongU=w>=d,W=longAlongU?w:d,D=longAlongU?d:w,ang=longAlongU?a:a+PI/2
+  const q=W*.5+.48,v=D*.5+.48,q1=Math.max(.6,q-.38*D)
+  const pts=[-q,0,-v,q,0,-v,q,0,v,-q,0,v,-q1,h,0,q1,h,0]
+  const uvs=[0,0, W*.14,0, W*.14,D*.14, 0,D*.14, (q-q1)*.14,D*.07, (q+q1)*.14,D*.07]
+  const g=new T.BufferGeometry()
+   .setAttribute('position',new T.Float32BufferAttribute(pts,3))
+   .setAttribute('uv',new T.Float32BufferAttribute(uvs,2))
+  g.setIndex([0,1,5,0,5,4,1,2,5,2,3,4,2,4,5,3,0,4])
+  g.computeVertexNormals()
+  const o=mesh(g,tileMat,true,true,roofGroup)
+  o.position.set(x,y,z);o.rotation.y=ang
+  // 双层挑檐与米黄檐口线脚
+  box(x,y-.08,z,W+.88,.28,D+.88,trimColor,ang)
+  box(x,y-.28,z,W+.46,.22,D+.46,'#dcd2be',ang)
+  box(x,y+h+.08,z,2*q1+.2,.26,.36,'#7e2f24',ang)
+ })
 }
-function uPitchedRoofs(p,y,h,tileColor='#a84939'){
- // Cover each wing of a U-shaped or courtyard historic building with pitched tile roofs.
+function uPitchedRoofs(p,y,h,tileMat=MAT.warmRoof){
  for(let j=1;j<p.length;j++){
   const [x1,z1]=p[j-1],[x2,z2]=p[j],len=Math.hypot(x2-x1,z2-z1)
   if(len<22)continue
   const ang=Math.atan2(z1-z2,x2-x1)
   let signed=0
   for(let k=1;k<p.length;k++)signed+=p[k-1][0]*p[k][1]-p[k][0]*p[k-1][1]
-  const s=signed>0?-1:1,depth=14.6
+  const s=signed>0?-1:1,depth=15.0
   const cx=(x1+x2)/2+sin(ang)*s*(depth*.5),cz=(z1+z2)/2+cos(ang)*s*(depth*.5)
-  if(interior(cx,cz,p))pitchedRoof(cx,cz,len-.4,depth,y,h,ang,tileColor)
+  if(interior(cx,cz,p))pitchedRoof(cx,cz,len-.3,depth,y,h,ang,tileMat)
  }
 }
-function windowBand(x,y,z,width,h,a,historic=false,wide=false){
- const mat=rand()>.89?lightWin:dimWin
+
+// 精细窗洞构件：凹入窗框、多层窗格、窗台滴水板、空调外机与微拱窗楣
+function windowBand(x,y,z,width,h,a,opt={}){
+ const mat=rand()>.89?lightWin:(rand()>.48?windowDay:dimWin)
  const F=(u,v,out,w,d,t,c)=>detailBox(x+cos(a)*u+sin(a)*out,y+v,z-sin(a)*u+cos(a)*out,w,d,t,c,a)
- box(x,y,z,width,h,.115,pick(glassColors),a,mat,false)
- const n=Math.max(2,Math.round(width/(historic?1.05:1.3)))
- for(let j=1;j<n;j++)F((j/n-.5)*width,0,.078,.075,h,.06,historic?'#dfd7ca':wide?'#77929b':'#b5bab6')
- F(0,h*.2,.08,width,.048,.064,historic?'#e4ddd0':'#bac1bf')
- F(0,-h/2-.06,.1,width+.18,.13,.24,historic?'#d8cbb9':'#c1c6c4')
- if(historic)F(0,h/2+.08,.09,width+.24,.15,.22,'#b8634e')
+ // 窗洞进深阴影框
+ box(x,y,z,width+.12,h+.08,.18,'#2a3a42',a,lit,false)
+ box(x+sin(a)*.06,y,z+cos(a)*.06,width,h,.08,opt.blueFrame?'#2b607c':pick(glassColors),a,mat,false)
+ const n=Math.max(2,Math.round(width/(opt.historic?.95:1.25)))
+ const frameCol=opt.blueFrame?'#2591cf':opt.historic?'#e5ddd0':opt.glass?'#7b959e':'#bfc5c2'
+ for(let j=1;j<n;j++)F((j/n-.5)*width,0,.12,.075,h,.07,frameCol)
+ F(0,h*.22,.12,width,.055,.07,frameCol)
+ F(0,-h/2-.06,.14,width+.24,.14,.28,opt.historic?'#dfd5c4':'#c8ccc9')
+ if(opt.historic){
+  // 老红砖楼浅米黄过梁或拱顶窗楣
+  F(0,h/2+.1,.12,width+.28,.18,.22,opt.archLint?'#8f4237':'#e5dab8')
+ }
+ // 写实空调外机（教学楼与宿舍）
+ if(opt.ac&&rand()<.34){
+  const sx=width*.5+.42
+  F(sx,-h*.22,.26,.78,.54,.36,'#d8dad6')
+  F(sx,-h*.22,.45,.38,.36,.04,'#4d575b')
+ }
 }
+
 function wallPanels(x,z,X,Z,base,floors,dh,opt={}){
  const w=Math.hypot(X-x,Z-z)
  if(w<2.1)return
- const a=Math.atan2(z-Z,X-x)+(opt.flip?PI:0),n=Math.max(1,Math.round(w/(opt.bay||4.6))),q=w/n
+ const a=Math.atan2(z-Z,X-x)+(opt.flip?PI:0),n=Math.max(1,Math.round(w/(opt.bay||4.5))),q=w/n
+ const plinthH=opt.plinth||.95
+ // 落水管（立面两端垂直雨水立管）
+ if(w>14&&!opt.glass){
+  for(const end of [.03,.97]){
+   const px=mix(x,X,end)+sin(a)*.14,pz=mix(z,Z,end)+cos(a)*.14,H=floors*dh
+   detailBox(px,base+H*.5,pz,.12,H,.12,'#828a8c',a)
+  }
+ }
  for(let j=0;j<n;j++){
-  const t=(j+.5)/n,u=mix(x,X,t)+sin(a)*.08,v=mix(z,Z,t)+cos(a)*.08
+  const t=(j+.5)/n,u=mix(x,X,t)+sin(a)*.06,v=mix(z,Z,t)+cos(a)*.06
   for(let k=0;k<floors;k++){
-   const width=Math.max(1.05,q*(opt.glass?.94:opt.historic?.58:opt.dorm?.62:.73))
-   const wh=dh*(opt.glass?.86:opt.historic?.54:opt.dorm?.5:.53)
-   windowBand(u,base+dh*(k+.54),v,width,wh,a,opt.historic,opt.glass||opt.strip)
-   if(opt.slabs){box(u,base+dh*k+.18,v,q-.06,.28,.26,'#dfdcd2',a,lit,false)}
-   if(k===0&&opt.dorm&&j%4===1)box(u+sin(a)*.7,base+3.0,v+cos(a)*.7,3.4,.22,1.6,'#ecebe6',a)
+   if(opt.skip?.(u,v,k))continue
+   const width=Math.max(1.05,q*(opt.glass?.92:opt.historic?.56:opt.dorm?.62:.72))
+   const wh=dh*(opt.glass?.82:opt.historic?.56:opt.dorm?.51:.53)
+   windowBand(u,base+plinthH*.25+dh*(k+.52),v,width,wh,a,opt)
+   if(opt.slabs)box(u,base+dh*k+.18,v,q-.04,.28,.32,opt.slabCol||'#e1ded4',a,lit,false)
+   if(k===0&&opt.dorm&&j%4===1)box(u+sin(a)*.74,base+3.0,v+cos(a)*.74,3.6,.24,1.7,'#ecebe6',a)
   }
   if(!opt.dorm&&n>2){
    const h=dh*floors
-   box(u+q*.48*cos(a)+sin(a)*.12,base+h/2,v-q*.48*sin(a)+cos(a)*.12,.22,h+.22,.42,opt.historic?'#cbb8a2':'#e3dfd5',a,lit,false)
+   box(u+q*.48*cos(a)+sin(a)*.12,base+h/2,v-q*.48*sin(a)+cos(a)*.12,.22,h+.22,.38,opt.pilaster||(opt.historic?'#b8544e':'#e2ded5'),a,lit,false)
   }
  }
- if(w>4)beam(x,z,X,Z,base+floors*dh+.22,.82,.48,opt.historic?'#efe8dc':'#f0eee8')
+ // 水平腰线与女儿墙压顶
+ if(opt.beltY&&w>6)beam(x,z,X,Z,base+opt.beltY,.48,.34,opt.beltCol||'#ece2c2')
+ if(w>4)withGroup(roofGroup,()=>beam(x,z,X,Z,base+floors*dh+.24,.84,.5,opt.capCol||'#f0ede6'))
 }
-function shell(p,base,floors,dh,color,opt={}){
+
+function shell(p,base,floors,dh,mat,opt={}){
  const roof=base+floors*dh
- const floor=Math.min(base-.4,...p.map(([x,z])=>level(x,z)-.8))
- bodyShape(p,floor,roof,color)
- bodyShape(p,roof+.01,roof+.18,opt.roof||'#949e9f')
- let signed=0
- for(let j=1;j<p.length;j++)signed+=p[j-1][0]*p[j][1]-p[j][0]*p[j-1][1]
- for(let j=1;j<p.length;j++){
-  const [x,z]=p[j-1],[X,Z]=p[j]
-  wallPanels(x,z,X,Z,base,floors,dh,{...opt,flip:signed>0})
-  beam(x,z,X,Z,base+.25,.46,.46,opt.historic?'#9e8f7e':'#8f9389')
- }
+ const floor=Math.min(base-.45,...p.map(([x,z])=>level(x,z)-.85))
+ const plinthH=opt.plinth||1.05
+ // 1. 勒脚基座写入 baseGroup（青岛花岗岩蘑菇石基座）
+ withGroup(baseGroup,()=>{
+  bodyShape(p,floor,base+plinthH,opt.plinthMat||MAT.grayStone,baseGroup)
+  for(let j=1;j<p.length;j++)beam(p[j-1][0],p[j-1][1],p[j][0],p[j][1],base+plinthH+.06,.48,.22,'#e2ded4')
+ })
+ // 2. 主体墙身与窗洞构件写入 facadeGroup
+ withGroup(facadeGroup,()=>{
+  bodyShape(p,base+plinthH-.05,roof,mat,facadeGroup)
+  let signed=0
+  for(let j=1;j<p.length;j++)signed+=p[j-1][0]*p[j][1]-p[j][0]*p[j-1][1]
+  for(let j=1;j<p.length;j++){
+   const [x,z]=p[j-1],[X,Z]=p[j]
+   wallPanels(x,z,X,Z,base,floors,dh,{...opt,flip:signed>0})
+  }
+ })
+ // 3. 屋面写入 roofGroup
+ withGroup(roofGroup,()=>{
+  bodyShape(p,roof+.01,roof+.2,opt.roof||'#8c9698',roofGroup)
+ })
  const b=limits(p)
  buildingSolids.push({p,...b,roof,kind:opt.kind||'study',name:opt.name||''})
- shade(b.x,b.z,b.w*.72,b.d*.74,.4)
+ shade(b.x,b.z,b.w*.72,b.d*.74,.42)
  return roof
 }
 function hvac(x,y,z,a=ANG){
- box(x,y+.65,z,5.2,1.3,2.6,'#cfd2cf',a)
- for(let i of [-1,1])disc(x+1.25*i*cos(a),y+1.34,z-1.25*i*sin(a),.86,.09,'#586362')
+ withGroup(roofGroup,()=>{
+  box(x,y+.65,z,5.2,1.3,2.6,'#cfd2cf',a)
+  for(let i of [-1,1])disc(x+1.25*i*cos(a),y+1.34,z-1.25*i*sin(a),.86,.09,'#586362')
+ })
 }
 
+// 爬山虎生态绿墙（还原 sf-1040.jpg / sf-1041.jpg / sf-1043.jpg 中红砖与棕砖墙面的细腻攀援藤蔓）
+function ivyPatch(cx,cz,w,h,y0,a=ANG){
+ withGroup(facadeGroup,()=>{
+  const ca=cos(a),sa=sin(a)
+  const count=Math.min(180,Math.round(w*h*1.15))
+  for(let i=0;i<count;i++){
+   const u=range(-w/2,w/2),v=range(0,h)
+   const px=cx+ca*u+sa*.14,pz=cz-sa*u+ca*.14
+   inst(leaf,lit,pick(['#2d6f29','#388231','#235920','#438f35','#4f9c3d']),px,y0+v,pz,range(.28,.62),range(.26,.58),range(.12,.22),a,0,0,false)
+  }
+ })
+}
+
+// 逐栋生成四方校区 39 栋精细建筑
 for(const b of buildings){
  const {x,z}=limits(b.p),base=grade(x,z),info=orientedRectInfo(b.p)
- if(b.kind==='historic'||b.kind==='dorm_old'){
-  const isDorm=b.kind==='dorm_old',dh=isDorm?3.35:3.75
-  const col=b.id===1147371260?'#dfd0bc':pick(facadeHistoric)
-  const top=shell(b.p,base,b.h,dh,col,{historic:true,bay:3.9,roof:'#b55644',kind:isDorm?'dorm':'historic',name:b.name})
-  if(b.p.length<=6)pitchedRoof(info.cx,info.cz,info.w,info.d,top+.18,Math.min(3.1,Math.min(info.w,info.d)*.16),info.a,isDorm?'#ad5240':'#a44636')
-  else uPitchedRoofs(b.p,top+.18,2.35,b.id===1147371260?'#9e3f30':'#ad4f3e')
-  if(b.id===1147371260){
-   // Building No.1 main south portico, grand entrance doors & emblem facing South Gate 1
-   const px=-290.5,pz=128.2,py=base,ca=cos(ANG),sa=sin(ANG)
-   box(px,py+8.2,pz,18,16.4,3.6,'#e8decb',ANG)
-   for(let i=-1.5;i<=1.5;i++)box(px+ca*i*4.4+sa*1.9,py+7.2,pz-sa*i*4.4+ca*1.9,.78,14.2,.78,'#f4efe4',ANG)
-   for(const i of [-1,0,1]){
-    box(px+ca*i*4.4+sa*1.84,py+2.1,pz-sa*i*4.4+ca*1.84,2.5,3.8,.16,'#4b5b61',ANG,dimWin,false)
-    for(let f=1;f<=2;f++)windowBand(px+ca*i*4.4+sa*1.84,py+3.75*(f+.55),pz-sa*i*4.4+ca*1.84,2.6,2.1,ANG,true)
+ if(b.id===1147371260){
+  // 【一号行政楼】依据 sf-1040.jpg & sf-1041.jpg：深红砖白缝 + 青岛花岗岩蘑菇石基座 + 五连灰白石拱券门廊与天蓝双开拱门 + 爬山虎 + 红瓦坡顶
+  const dh=3.75
+  const top=shell(b.p,base,b.h,dh,MAT.redBrick,{
+   historic:true,blueFrame:true,bay:3.8,plinth:1.25,plinthMat:MAT.grayStone,
+   beltY:4.85,beltCol:'#ebe0be',capCol:'#ede4c8',pilaster:'#8b3837',
+   roof:'#9a3c2e',kind:'historic',name:b.name,
+   skip:(u,v,k)=>k===0&&Math.hypot(u+290.5,v-128.2)<12.5
+  })
+  uPitchedRoofs(b.p,top+.18,2.55,MAT.warmRoof)
+  // 五连灰白石材半圆拱券门廊 + 天蓝双开拱门 + 5 级花岗岩台阶 + 爬山虎（严格依据 sf-1040.jpg / sf-1041.jpg）
+  const px=-290.5,pz=128.2,ca=cos(ANG),sa=sin(ANG)
+  const at=(u,v)=>[px+ca*u+sa*v,pz-sa*u+ca*v]
+  withGroup(baseGroup,()=>{
+   for(let st=0;st<5;st++){
+    const [sx,sz]=at(0,3.65+st*.44)
+    box(sx,base+.12+(4-st)*.18,sz,21.4+st*.9,.22,1.65,'#d4d8d8',ANG)
    }
-   box(px+sa*2.4,py+4.15,pz+ca*2.4,13.6,.38,1.8,'#dfd4c2',ANG)
-   pitchedRoof(px,pz,19.4,5.4,py+16.5,2.2,ANG,'#9c3d2e')
-   sign('一号楼',px+sa*2.05,py+14.1,pz+ca*2.05,4.8,1.15,ANG,'#9c2f23')
-  }
-  if(b.id===8006)sign('高分子科学与工程学院',info.cx+sin(ANG)*(info.d/2+.3),top-1.4,info.cz+cos(ANG)*(info.d/2+.3),11.5,1.05,ANG,'#8f2d22')
- }else if(b.kind==='library'){
-  const top=shell(b.p,base,b.h,4.05,'#e8e2d5',{library:true,slabs:true,bay:4.5,roof:'#7d8c8d',kind:'library',name:b.name})
-  box(info.cx,top+1.1,info.cz,info.w*.46,2.2,info.d*.48,'#dcd5c7',info.a)
-  sign('图书馆',info.cx-sin(ANG)*(info.d/2+.35),base+17.6,info.cz-cos(ANG)*(info.d/2+.35),5.8,1.3,ANG+PI,'#1d5f63')
-  sign('图书馆',info.cx+sin(ANG)*(info.d/2+.35),base+17.6,info.cz+cos(ANG)*(info.d/2+.35),5.8,1.3,ANG,'#1d5f63')
- }else if(b.kind==='main_study'){
-  const top=shell(b.p,base,b.h,3.95,'#eae6dc',{strip:true,slabs:true,bay:4.6,roof:'#7b8b90',kind:'study',name:b.name})
-  const fx=info.cx+sin(ANG)*(info.d/2-.5),fz=info.cz+cos(ANG)*(info.d/2-.5)
-  box(fx,base+11.8,fz,22,23.6,3.2,'#ded8cb',ANG)
-  box(fx+sin(ANG)*1.65,base+10.5,fz+cos(ANG)*1.65,16,16.5,.28,'#4f7684',ANG,dimWin,false)
-  sign('第一教学楼',fx+sin(ANG)*1.85,base+21.4,fz+cos(ANG)*1.85,8.6,1.35,ANG,'#9e2d22')
-  hvac(info.cx-cos(ANG)*22,top+.2,info.cz+sin(ANG)*22)
+  })
+  withGroup(facadeGroup,()=>{
+   // 中央主楼突体红砖墙（按世界米数缩放 UV，近景砖缝与两翼一致锐利，正面位于 v=+1.70）
+   const cwGeo=new T.BoxGeometry(20.4,15.6,3.4)
+   {const uv=cwGeo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*3.6,uv.getY(i)*3.4)}
+   const centerWall=mesh(cwGeo,MAT.redBrick,true,true,facadeGroup)
+   centerWall.position.set(px,base+8.4,pz);centerWall.rotation.y=ANG
+   // 真正镂空的五连半圆石拱券前廊（v=+1.70 至 v=+3.20，宽 20.0m，高 4.95m）
+   const arcShape=new T.Shape(),arcW=20.0,arcH=4.95,arcDepth=1.5
+   arcShape.moveTo(-arcW/2,0)
+   for(let i=0;i<5;i++){
+    const cu=-7.6+i*3.8,rad=1.42,sy=2.68
+    arcShape.lineTo(cu-rad,0);arcShape.lineTo(cu-rad,sy)
+    arcShape.absarc(cu,sy,rad,PI,0,true)
+    arcShape.lineTo(cu+rad,0)
+   }
+   arcShape.lineTo(arcW/2,0);arcShape.lineTo(arcW/2,arcH);arcShape.lineTo(-arcW/2,arcH);arcShape.closePath()
+   const arcGeo=new T.ExtrudeGeometry(arcShape,{depth:arcDepth,bevelEnabled:false,curveSegments:18})
+   arcGeo.translate(0,0,-arcDepth/2)
+   const [apx,apz]=at(0,2.45)
+   const arcMesh=mesh(arcGeo,new T.MeshLambertMaterial({color:'#dce2e4'}),true,true,facadeGroup)
+   arcMesh.position.set(apx,base,apz);arcMesh.rotation.y=ANG
+   // 石拱券顶部挑檐线脚与 6 根石墩柱础
+   const [topx,topz]=at(0,2.52)
+   box(topx,base+5.05,topz,20.6,.34,1.76,'#eae5d7',ANG)
+   for(let i=0;i<=5;i++){
+    const u=-9.5+i*3.8,[cx,cz]=at(u,2.5)
+    box(cx,base+.45,cz,1.02,.9,1.72,'#b8bfc2',ANG)
+   }
+   // 内退在拱廊内部（v=+1.92，清晰露出于红砖墙前）的 5 扇天蓝色半圆拱门/拱窗（sf-1041.jpg 标志元素）
+   const blueDoorMat=new T.MeshLambertMaterial({color:'#1e92d4'})
+   const blueTrimMat=new T.MeshLambertMaterial({color:'#12699e'})
+   for(let i=0;i<5;i++){
+    const u=-7.6+i*3.8,[dx,dz]=at(u,1.92),isDoor=i>=1&&i<=3
+    // 半圆拱门/拱窗蓝框板（严格置于 v=+1.92，不被 v=+1.70 红砖墙遮挡）
+    const ds=new T.Shape(),rad=1.34,sy=2.65,bot=isDoor?.08:1.05
+    ds.moveTo(-rad,bot);ds.lineTo(-rad,sy);ds.absarc(0,sy,rad,PI,0,true);ds.lineTo(rad,bot);ds.closePath()
+    const dg=new T.ExtrudeGeometry(ds,{depth:.16,bevelEnabled:false,curveSegments:16})
+    const dm=mesh(dg,blueDoorMat,false,true,facadeGroup)
+    dm.position.set(dx,base,dz);dm.rotation.y=ANG
+    // 拱门玻璃窗芯、横楣与对开中缝
+    box(dx+sa*.2,base+2.65,dz+ca*.2,2.52,.1,.08,'#12699e',ANG,lit,false)
+    box(dx+sa*.2,base+(isDoor?1.35:1.85),dz+ca*.2,.09,isDoor?2.55:1.6,.08,'#12699e',ANG,lit,false)
+    box(dx+sa*.19,base+3.18,dz+ca*.19,1.7,.76,.06,'#8bc7e8',ANG,windowDay,false)
+    if(isDoor){
+     for(const s of [-.56,.56])box(dx+ca*s+sa*.19,base+1.75,dz-sa*s+ca*.19,.84,1.25,.06,'#7dbce0',ANG,windowDay,false)
+    }else{
+     box(dx+sa*.24,base+.54,dz+ca*.24,2.85,1.08,.56,'#cfd6d9',ANG)
+    }
+   }
+   // 拱廊上方二、三层浅米黄古典壁柱与窗
+   for(let i=-2;i<=2;i++){
+    const [ux,uz]=at(i*4.0,1.76)
+    box(ux,base+10.35,uz,.68,9.8,.52,'#e8dba9',ANG)
+   }
+   for(let f=1;f<=2;f++)for(let i=-1.5;i<=1.5;i++){
+    const [wx,wz]=at(i*4.0,1.76)
+    windowBand(wx,base+5.9+(f-1)*3.9+1.85,wz,2.5,2.25,ANG,{historic:true,blueFrame:true})
+   }
+   // 拱券檐口细腻爬山虎绿墙（sf-1041.jpg）
+   const [ivx,ivz]=at(0,3.26)
+   ivyPatch(ivx,ivz,19.4,1.15,base+4.35,ANG)
+   ivyPatch(px-ca*24+sa*8.2,pz+sa*24+ca*8.2,13,9.5,base+1.4,ANG)
+   // 左侧石柱白底黑字竖排院牌 + 顶部红字「一号楼」
+   const [plx,plz]=at(-9.55,3.34)
+   sign('一号行政楼',plx,base+2.45,plz,.56,2.1,ANG,'#1f2529','#f5f4ef',true)
+   sign('一号楼',px+sa*1.92,base+14.35,pz+ca*1.92,4.8,1.15,ANG,'#f6efe6')
+  })
+  pitchedRoof(px,pz,21.2,5.6,top+.22,2.3,ANG,MAT.warmRoof,'#efe5c8')
+ }else if(b.id===8006){
+  // 【高分子科学与工程学院】依据 sf-1042.jpg：5层浅粉白瓷砖 + 中央圆柱形蓝玻璃幕墙塔楼(红褐顶冠) + 对称红褐弧形凸窗
+  const dh=3.72
+  const top=shell(b.p,base,b.h,dh,MAT.pinkTile,{
+   bay:3.9,plinth:1.1,plinthMat:MAT.grayStone,archLint:true,historic:true,ac:true,
+   roof:'#c9c4c0',kind:'historic',name:b.name
+  })
+  const ca=cos(ANG),sa=sin(ANG)
+  const at=(u,v)=>[info.cx+ca*u+sa*v,info.cz-sa*u+ca*v]
+  // 中央标志性圆柱形蓝色反光玻璃幕墙塔楼（高出主体 1 层）
+  const [tx,tz]=at(0,info.d/2-.4),towerH=b.h*dh+3.8
+  withGroup(facadeGroup,()=>{
+   const cylGeo=new T.CylinderGeometry(5.6,5.6,towerH,28,1,true,-PI*.55,PI*1.1)
+   const tower=mesh(cylGeo,MAT.towerGlass,true,false,facadeGroup)
+   tower.position.set(tx,base+towerH*.5,tz);tower.rotation.y=ANG
+   disc(tx,base+towerH*.5,tz,5.35,towerH-.3,'#1a3e5a')
+   for(let f=1;f<=b.h;f++)disc(tx,base+f*dh,tz,5.68,.24,'#dfd9d7')
+   // 入口雨棚与红褐门廊柱
+   const [ex,ez]=at(0,info.d/2+4.2)
+   box(ex,base+3.65,ez,10.5,.38,3.6,'#9d4539',ANG)
+   for(const s of [-1,1]){
+    const [bx,bz]=at(s*16,info.d/2+.85)
+    // 左右对称砖红色弧形凸窗段（sf-1042.jpg 特征）
+    box(bx,base+b.h*dh*.5,bz,7.6,b.h*dh+.4,1.9,'#9c463a',ANG)
+    for(let f=1;f<b.h;f++)windowBand(bx+sa*1.02,base+dh*(f+.52),bz+ca*1.02,6.4,dh*.54,ANG,{glass:true})
+   }
+   sign('高分子科学与工程学院',ex+sa*1.9,base+4.25,ez+ca*1.9,9.8,.95,ANG,'#f6efe8')
+  })
+  withGroup(roofGroup,()=>{
+   disc(tx,base+towerH+.45,tz,6.1,.9,'#9d4539')
+   disc(tx,base+towerH+.95,tz,6.25,.22,'#ebe3e0')
+  })
+ }else if(b.id===8020){
+  // 【第一教学楼 · 化工学院】依据 sf-1043.jpg：深棕褐面砖 + 西南端整面深灰蘑菇石端墙 + 3层白灰/暖橙悬挑转角飘板 + 东侧爬山虎 + 宽扇形台阶
+  const dh=3.9
+  const top=shell(b.p,base,b.h,dh,MAT.brownTile,{
+   strip:true,bay:4.3,plinth:1.15,plinthMat:MAT.darkStone,ac:true,
+   pilaster:'#5c4237',capCol:'#d8d8d4',roof:'#7c8486',kind:'study',name:b.name
+  })
+  const ca=cos(ANG),sa=sin(ANG)
+  const at=(u,v)=>[info.cx+ca*u+sa*v,info.cz-sa*u+ca*v]
+  // 西南角标志性深灰花岗岩蘑菇石端墙（sf-1043.jpg 左侧）
+  withGroup(facadeGroup,()=>{
+   const [mx,mz]=at(-info.w/2-.55,info.d/2-9.5)
+   const mwGeo=new T.BoxGeometry(1.6,b.h*dh+1.4,19.5)
+   {const uv=mwGeo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*4.2,uv.getY(i)*4.2)}
+   const mWall=mesh(mwGeo,MAT.darkStone,true,true,facadeGroup)
+   mWall.position.set(mx,base+(b.h*dh+1.4)*.5,mz);mWall.rotation.y=ANG
+   // 3 层悬挑白灰 + 暖橙色转角水平飘板/阳台（sf-1043.jpg 标志构件）
+   for(let f=1;f<=4;f++){
+    const [bx,bz]=at(-info.w/2+7.5,info.d/2+1.25),by=base+f*dh+.45
+    box(bx,by,bz,15.6,1.15,2.4,'#d9dbd9',ANG) // 正面浅灰白飘板
+    const [ox,oz]=at(-info.w/2+14.6,info.d/2+1.25)
+    box(ox,by,oz,2.6,1.18,2.52,'#d48034',ANG) // 转角暖橙色饰面
+   }
+   // 入口深灰石门厅 + 8 级大台阶
+   const [gx,gz]=at(-info.w/2+8,info.d/2+2.6)
+   box(gx,base+2.1,gz,12.5,3.8,2.8,'#3a4146',ANG)
+   withGroup(baseGroup,()=>{
+    for(let st=0;st<7;st++){
+     const [sx,sz]=at(-info.w/2+8,info.d/2+3.9+st*.42)
+     box(sx,base+.1+(6-st)*.16,sz,17.5+st*1.2,.2,1.2,'#c7cbcc',ANG)
+    }
+   })
+   // 东半段攀援爬山虎绿墙（sf-1043.jpg 右侧）
+   const [ix,iz]=at(14,info.d/2+.35)
+   ivyPatch(ix,iz,28,b.h*dh*.78,base+1.4,ANG)
+   sign('第一教学楼',info.cx+sa*(info.d/2+1.3),top-.9,info.cz+ca*(info.d/2+1.3),8.8,1.35,ANG,'#e8e2d5')
+  })
+  hvac(info.cx-ca*18,top+.2,info.cz+sa*18)
+ }else if(b.id===8040){
+  // 【橡塑材料与工程教育部重点实验室】依据 sf-1048.jpg：暖橙黄立面 + 白色竖向线条与宽窗 + 顶部醒目蓝底白字巨幅校牌
+  const dh=3.75,fl=4
+  const top=shell(b.p,base,fl,dh,MAT.orangeLab,{
+   strip:true,bay:4.2,plinth:1.0,plinthMat:MAT.grayStone,ac:true,
+   pilaster:'#f1ece3',capCol:'#f1ece3',roof:'#9c9a94',kind:'study',name:b.name
+  })
+  const ca=cos(ANG),sa=sin(ANG)
+  const sx=info.cx+sa*(info.d/2+.42),sz=info.cz+ca*(info.d/2+.42)
+  withGroup(roofGroup,()=>{
+   box(sx,top+1.35,sz,info.w*.78,2.4,.35,'#196db5',ANG)
+   sign('橡塑材料与工程教育部重点实验室',sx+sa*.25,top+1.35,sz+ca*.25,info.w*.72,1.55,ANG,'#ffffff')
+  })
  }else if(b.kind==='gym'){
-  const top=shell(b.p,base,b.h,4.9,'#dce4e8',{glass:true,bay:6.2,roof:'#4d5960',kind:'hall',name:b.name})
-  // Long-span arched/stepped silver arena roof
-  for(let k=0;k<5;k++){
-   const f=1-k*.14
-   box(info.cx,top+.55+k*.52,info.cz,info.w*f,0.56,info.d*(.88-k*.12),k%2?'#86949c':'#9aa7ae',info.a)
-  }
-  sign('体育馆',info.cx+sin(ANG)*(info.d/2+.4),base+12.2,info.cz+cos(ANG)*(info.d/2+.4),6.6,1.45,ANG,'#225268')
+  // 【四方校区室内体育馆】依据 sf-1046.jpg：浅天蓝色立面（#6fb5e0）+ 外露灰白钢柱壁柱 + 白色水平腰带与双层带白框高窗
+  const top=shell(b.p,base,b.h,4.85,MAT.skyBlueGym,{
+   bay:5.6,plinth:1.1,plinthMat:MAT.grayStone,
+   pilaster:'#dde5ea',beltY:6.6,beltCol:'#f2f6f8',capCol:'#e4edf2',roof:'#627684',kind:'hall',name:b.name
+  })
+  withGroup(roofGroup,()=>{
+   for(let k=0;k<5;k++){
+    const f=1-k*.14
+    box(info.cx,top+.55+k*.5,info.cz,info.w*f,.54,info.d*(.88-k*.12),k%2?'#8897a0':'#9caab2',info.a)
+   }
+  })
+  withGroup(facadeGroup,()=>{
+   sign('体育馆',info.cx+sin(ANG)*(info.d/2+.42),base+12.2,info.cz+cos(ANG)*(info.d/2+.42),6.6,1.45,ANG,'#ffffff','#2a6a96')
+  })
+ }else if(b.kind==='historic'||b.kind==='dorm_old'){
+  // 西区历史红砖/红瓦建筑群（二号楼、3/4/5号宿舍、七/十/十一号楼、香澜宾馆）
+  const isDorm=b.kind==='dorm_old',dh=isDorm?3.38:3.72
+  const wallMat=b.id===1147371281||b.id===8003||b.id===8010?MAT.redBrick:MAT.creamPlaster
+  const top=shell(b.p,base,b.h,dh,wallMat,{
+   historic:true,bay:3.9,plinth:1.1,plinthMat:MAT.grayStone,ac:true,
+   beltY:3.9,beltCol:'#ebe2c4',roof:'#a64334',kind:isDorm?'dorm':'historic',name:b.name
+  })
+  if(b.p.length<=6)pitchedRoof(info.cx,info.cz,info.w,info.d,top+.18,Math.min(3.1,Math.min(info.w,info.d)*.16),info.a,MAT.redRoof)
+  else uPitchedRoofs(b.p,top+.18,2.35,MAT.redRoof)
+ }else if(b.kind==='library'){
+  // 四方校区图书馆（8940㎡ 典雅古朴石材与砖混质感）
+  const top=shell(b.p,base,b.h,4.05,MAT.creamPlaster,{
+   slabs:true,bay:4.4,plinth:1.15,plinthMat:MAT.grayStone,ac:true,
+   roof:'#7d8c8d',kind:'library',name:b.name
+  })
+  withGroup(roofGroup,()=>box(info.cx,top+1.15,info.cz,info.w*.48,2.3,info.d*.48,'#dcd5c7',info.a))
+  withGroup(facadeGroup,()=>{
+   sign('图书馆',info.cx-sin(ANG)*(info.d/2+.36),base+17.6,info.cz-cos(ANG)*(info.d/2+.36),5.8,1.3,ANG+PI,'#1d5f63')
+   sign('图书馆',info.cx+sin(ANG)*(info.d/2+.36),base+17.6,info.cz+cos(ANG)*(info.d/2+.36),5.8,1.3,ANG,'#1d5f63')
+  })
  }else if(b.kind==='workshop'){
-  // Distinctive bright cobalt-blue engineering training center roof seen in aerial imagery
-  const top=shell(b.p,base,b.h,4.6,'#e3e5e2',{strip:true,bay:5.5,roof:'#3b6ca8',kind:'study',name:b.name})
-  box(info.cx,top+.35,info.cz,info.w+.5,.42,info.d+.5,'#386aa6',info.a)
-  for(let i=-3;i<=3;i++)box(info.cx+cos(ANG)*i*8.5,top+.88,info.cz-sin(ANG)*i*8.5,3.2,.75,info.d*.74,'#6d96c4',info.a,dimWin)
-  sign('机械工程训练中心',info.cx-sin(ANG)*(info.d/2+.35),top-1.2,info.cz-cos(ANG)*(info.d/2+.35),11.2,1.15,ANG+PI,'#244d78')
+  // 机械工程训练中心（卫星实景标志性钴蓝锯齿天窗屋面）
+  const top=shell(b.p,base,b.h,4.6,MAT.modernLight,{strip:true,bay:5.5,plinth:1.0,roof:'#3b6ca8',kind:'study',name:b.name})
+  withGroup(roofGroup,()=>{
+   box(info.cx,top+.35,info.cz,info.w+.5,.42,info.d+.5,'#386aa6',info.a)
+   for(let i=-3;i<=3;i++)box(info.cx+cos(ANG)*i*8.5,top+.88,info.cz-sin(ANG)*i*8.5,3.2,.75,info.d*.74,'#6d96c4',info.a,dimWin)
+  })
+  withGroup(facadeGroup,()=>sign('机械工程训练中心',info.cx-sin(ANG)*(info.d/2+.35),top-1.2,info.cz-cos(ANG)*(info.d/2+.35),11.2,1.15,ANG+PI,'#244d78'))
  }else if(b.kind==='tower'||b.kind==='tower_dorm'){
-  const isDorm=b.kind==='tower_dorm',col=isDorm?'#ebd5c5':'#dfe3e2'
-  const top=shell(b.p,base,b.h,3.55,col,{strip:!isDorm,dorm:isDorm,slabs:!isDorm,bay:isDorm?3.8:4.5,roof:'#7e898c',kind:isDorm?'dorm':'study',name:b.name})
-  box(info.cx,top+1.8,info.cz,info.w*.38,3.6,info.d*.44,col,info.a)
-  box(info.cx,top+3.75,info.cz,info.w*.42,.35,info.d*.48,'#8c989b',info.a)
-  if(b.id===1518359970)sign('化学化工实验楼',info.cx+sin(ANG)*(info.d/2+.35),top-2.1,info.cz+cos(ANG)*(info.d/2+.35),10.5,1.25,ANG,'#1d5564')
+  // 北区化学化工实验楼、北区2号实验楼、慧园甲北楼（依据 sf-1048.jpg 灰白规整立体网格高层）
+  const isDorm=b.kind==='tower_dorm'
+  const top=shell(b.p,base,b.h,3.55,isDorm?MAT.dormWarm:MAT.modernLight,{
+   strip:!isDorm,dorm:isDorm,slabs:true,bay:isDorm?3.8:4.4,ac:true,
+   plinth:1.15,roof:'#7e898c',kind:isDorm?'dorm':'study',name:b.name
+  })
+  withGroup(roofGroup,()=>{
+   box(info.cx,top+1.8,info.cz,info.w*.38,3.6,info.d*.44,isDorm?'#e8cec0':'#d9dede',info.a)
+   box(info.cx,top+3.75,info.cz,info.w*.42,.35,info.d*.48,'#8c989b',info.a)
+  })
+  if(b.id===1518359970)withGroup(facadeGroup,()=>sign('化学化工实验楼',info.cx+sin(ANG)*(info.d/2+.38),top-2.1,info.cz+cos(ANG)*(info.d/2+.38),10.5,1.25,ANG,'#1d5564'))
  }else if(b.kind==='dorm'){
-  const col=pick(['#eac2ae','#e5b7a1','#efd0bf','#e2ccb8'])
-  const top=shell(b.p,base,b.h,3.28,col,{dorm:true,bay:3.7,roof:'#9e948d',kind:'dorm',name:b.name})
-  if(b.p.length<=6)box(info.cx,top+1.2,info.cz,6.2,2.4,5.6,'#e4c8b6',info.a)
+  const top=shell(b.p,base,b.h,3.28,MAT.dormWarm,{dorm:true,bay:3.7,ac:true,plinth:1.0,roof:'#9e948d',kind:'dorm',name:b.name})
+  if(b.p.length<=6)withGroup(roofGroup,()=>box(info.cx,top+1.2,info.cz,6.2,2.4,5.6,'#e4c8b6',info.a))
  }else if(b.kind==='food'){
-  const top=shell(b.p,base,b.h,4.35,'#e3d3be',{strip:true,bay:4.8,roof:'#9d604b',kind:'food',name:b.name})
-  for(let j=1;j<b.p.length;j++){
-   const [u,v]=b.p[j-1],[X,Z]=b.p[j]
-   if(Math.hypot(u-X,v-Z)>6)beam(u,v,X,Z,top-.45,.92,.52,'#934937')
-  }
+  const top=shell(b.p,base,b.h,4.35,MAT.creamPlaster,{strip:true,bay:4.8,plinth:.95,roof:'#9d604b',kind:'food',name:b.name})
+  withGroup(facadeGroup,()=>{
+   for(let j=1;j<b.p.length;j++){
+    const [u,v]=b.p[j-1],[X,Z]=b.p[j]
+    if(Math.hypot(u-X,v-Z)>6)beam(u,v,X,Z,top-.45,.92,.52,'#934937')
+   }
+  })
  }else if(b.kind==='hall'){
-  const top=shell(b.p,base,b.h,4.5,'#e6dfd3',{glass:true,bay:5.0,roof:'#69787d',kind:'hall',name:b.name})
-  if(b.id===1583188667)sign('尚舜报告厅',info.cx-cos(ANG)*(info.w/2+.35),base+10.5,info.cz+sin(ANG)*(info.w/2+.35),6.8,1.15,ANG-PI/2,'#8f3226')
-  if(b.id===8002)sign('大学生活动中心',info.cx+sin(ANG)*(info.d/2+.35),base+10.8,info.cz+cos(ANG)*(info.d/2+.35),9.2,1.15,ANG,'#8f3226')
+  const top=shell(b.p,base,b.h,4.5,MAT.creamPlaster,{glass:true,bay:5.0,plinth:1.05,roof:'#69787d',kind:'hall',name:b.name})
+  withGroup(facadeGroup,()=>{
+   if(b.id===1583188667)sign('尚舜报告厅',info.cx-cos(ANG)*(info.w/2+.38),base+10.5,info.cz+sin(ANG)*(info.w/2+.38),6.8,1.15,ANG-PI/2,'#8f3226')
+   if(b.id===8002)sign('大学生活动中心',info.cx+sin(ANG)*(info.d/2+.38),base+10.8,info.cz+cos(ANG)*(info.d/2+.38),9.2,1.15,ANG,'#8f3226')
+  })
  }else{
-  const top=shell(b.p,base,b.h,3.85,pick(facadeModern),{strip:true,bay:4.6,kind:'study',name:b.name})
+  const wallMat=b.id===8001?MAT.creamPlaster:MAT.modernLight
+  const top=shell(b.p,base,b.h,3.85,wallMat,{strip:true,bay:4.5,ac:true,plinth:1.05,kind:'study',name:b.name})
   if(interior(info.cx,info.cz,b.p))hvac(info.cx,top+.2,info.cz,info.a)
-  if(b.id===8001)sign('第二教学楼',info.cx+sin(ANG)*(info.d/2+.35),top-1.5,info.cz+cos(ANG)*(info.d/2+.35),8.2,1.2,ANG,'#8f2f24')
-  if(b.id===8021)sign('生态化工重点实验室',info.cx-cos(ANG)*(info.w/2-14)+sin(ANG)*(info.d/2+.35),top-1.6,info.cz+sin(ANG)*(info.w/2-14)+cos(ANG)*(info.d/2+.35),11.5,1.15,ANG,'#1c5864')
+  withGroup(facadeGroup,()=>{
+   if(b.id===8001)sign('第二教学楼',info.cx+sin(ANG)*(info.d/2+.38),top-1.5,info.cz+cos(ANG)*(info.d/2+.38),8.2,1.2,ANG,'#8f2f24')
+   if(b.id===8021)sign('生态化工重点实验室',info.cx-cos(ANG)*(info.w/2-14)+sin(ANG)*(info.d/2+.38),top-1.6,info.cz+sin(ANG)*(info.w/2-14)+cos(ANG)*(info.d/2+.38),11.5,1.15,ANG,'#1c5864')
+  })
  }
 }

@@ -49,7 +49,8 @@ for(const o of mapSpots){
  const {name,n,x,z,id}=o,label=stops[n][3],dx=Math.max(72,label[0].length*19+18)
  const g=svg('g',{role:'button',tabindex:'0','aria-label':name,'data-key':id,class:'sitePoint'})
  svg('title',{},g).textContent=name
- const xx=x+(n===0?-16:n===1?12:n===5?18:n===13?-14:0),zz=z+(n===0?16:n===1?-14:n===3?12:0)
+ const xx=x+(n===0?-16:n===1?12:n===5?18:n===7?-18:n===8?-26:n===11?12:n===14?-18:0)
+ const zz=z+(n===0?16:n===1?-14:n===3?12:n===7?-12:n===8?10:n===11?6:0)
  svg('rect',{x:xx-dx/2,y:zz-16,width:dx,height:32,rx:8,fill:label[5],stroke:'#fff','stroke-width':1.7},g)
  mapText(label[0],xx,zz+1,18,'#fff',g)
  const go=()=>{atlas.close();if(walk.active)moveToSpot(o);else select(n)}

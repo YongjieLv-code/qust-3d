@@ -1,10 +1,133 @@
+:root{--sun-dx:2px;--sun-dy:5px;--shadow-op:.28;--win-glow:0;--facade-lit:.9;--mat-light-filter:none;--mat-tint-overlay:rgba(255,255,255,0);--svg-sky-top:#4d94d4;--svg-sky-bot:#d9ecfa}
+#texDefs{position:absolute;width:0;height:0;overflow:hidden;pointer-events:none}
 #site{aspect-ratio:1070/730;max-height:calc(100dvh - 196px);width:100%;height:auto;touch-action:none}
 #atlas{width:min(880px,94vw,calc((100dvh - 168px)*1.46 + 46px));max-height:94dvh}
 #list{max-height:calc(100dvh - 236px);overflow:auto;overscroll-behavior:contain}
 #places{max-height:calc(100dvh - 138px)}
-#caption h1{white-space:nowrap}
-@media(max-width:650px){#atlas{width:94vw}#list{max-height:calc(100dvh - 203px)}}
-@media(max-height:510px){#site{max-height:calc(100dvh - 145px)}#atlas{width:min(92vw,560px)}}
-@media(max-width:380px){#list button{font-size:12px;padding-left:7px;gap:5px}#sub{letter-spacing:1.65px}}
-@media(min-width:901px) and (max-width:1140px){#caption{bottom:calc(var(--bottom) + 76px)}}
+#caption h1{font-size:clamp(24px,2.25vw,38px);white-space:nowrap}
 #labels button{touch-action:manipulation}
+#period button{padding:0 12px}
+
+/* 四时段 + 连续物理日照控制器 */
+#sunControl{position:fixed;right:var(--pad);top:calc(max(26px,env(safe-area-inset-top)) + 54px);display:flex;align-items:center;gap:8px;height:34px;padding:0 13px;font-size:12px;font-weight:600;color:#183948;z-index:4;pointer-events:auto}
+#sunControl .sunTag{color:#056e67;background:#087d7917;padding:2px 8px;border-radius:10px;font-size:11.5px;white-space:nowrap}
+#sunSlider{width:104px;height:4px;accent-color:var(--a);cursor:pointer;margin:0}
+#sunLabel{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:#086a66;font-weight:700}
+#sunMeta{font-size:11px;color:#4e6a78;font-weight:600;padding-left:6px;border-left:1px solid #1839481f;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* 建筑图解 · 材料板触发按钮与工作台 */
+#archBtn{pointer-events:auto;margin-left:6px;height:28px;min-width:0;padding:0 12px;font-size:12px;gap:5px;color:#183948;text-shadow:none}
+#archBtn svg{width:14px;height:14px}
+#archBtn[aria-expanded=true]{background:var(--a);color:#fff}
+#archCard{position:fixed;left:var(--pad);bottom:calc(var(--bottom) + 122px);width:min(650px,calc(100vw - var(--pad)*2 - 72px));max-height:calc(100dvh - 232px);overflow:auto;overscroll-behavior:contain;padding:15px 18px 16px;border-radius:20px;color:#183948;z-index:6;pointer-events:auto;user-select:text}
+#archCard .head{font-size:15.5px;margin-bottom:8px;gap:10px;align-items:flex-start}
+#archCard .titleBlock{display:grid;gap:2px}
+#archCard .titleBlock small{font-size:11px;font-weight:600;color:#54717e;letter-spacing:.4px}
+#bpTabs{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:9px}
+#bpTabs button{height:26px;min-width:0;padding:0 10px;font-size:11.5px;border-radius:13px;background:#1839480d;color:#355361}
+#bpTabs button:hover{background:#087d791e;color:#056e67}
+#bpTabs button.active{background:var(--a);color:#fff}
+
+/* 专业建筑施工图级内联 SVG 视口 */
+.bpWrap{border-radius:13px;overflow:hidden;border:1px solid #18394822;background:#f7f5ee;box-shadow:inset 0 1px 4px #0e283612;margin-bottom:9px}
+#archSvg{display:block;width:100%;height:auto;font-family:"Consolas","Microsoft YaHei UI",monospace}
+#archCard p{margin:0 0 11px;font-size:12.4px;line-height:1.68;color:#365261;background:#18394808;padding:8px 11px;border-radius:10px;border-left:3px solid var(--a)}
+
+/* 真实材质肌理板（CSS 多层程序化纹理 + SVG feTurbulence / feDiffuseLighting 浮雕滤镜，拒绝纯色块） */
+.matHead{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.matHead strong{font-size:13.5px;color:#183948}
+.matHead span{font-size:11px;color:#587380}
+#matBoard{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.matItem{display:grid;grid-template-rows:56px auto;text-align:left;height:auto;min-width:0;padding:0;border-radius:12px;overflow:hidden;border:1px solid #1839481f;background:#fffef9;box-shadow:0 2px 7px #0d2a380f;transition:transform .16s,box-shadow .16s,border-color .16s}
+.matItem:hover{transform:translateY(-1.5px);box-shadow:0 6px 16px #0b2b381e;border-color:#087d7980;background:#fff}
+.matItem.current{border-color:var(--a);box-shadow:0 0 0 1.5px #087d7945,0 4px 12px #087d791f}
+.matTex{width:100%;height:100%;position:relative;overflow:hidden;filter:var(--mat-light-filter);transition:filter .25s}
+.matTex::after{content:'';position:absolute;inset:0;background:linear-gradient(0deg,var(--mat-tint-overlay),var(--mat-tint-overlay)),linear-gradient(125deg,rgba(255,255,255,.16),transparent 48%,rgba(10,24,36,var(--shadow-op)));pointer-events:none}
+.matInfo{padding:7px 9px 8px;display:grid;gap:2px;width:100%}
+.matInfo strong{font-size:12px;color:#183948;display:flex;align-items:center;justify-content:space-between;gap:4px}
+.matInfo code{font:600 10.5px Consolas,monospace;color:#086a66;background:#087d7914;padding:1px 5px;border-radius:5px}
+.matInfo small{font-size:10.5px;color:#5a7482;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.matTag{position:absolute;top:5px;right:6px;z-index:2;font-size:10px;font-weight:700;padding:1px 6px;border-radius:8px;background:rgba(8,125,121,.92);color:#fff;box-shadow:0 1px 4px #0004}
+
+/* 6 种核心考据材料的纯 CSS 程序化纹理层 + SVG 滤镜 */
+/* 1. 青岛清水机制红砖（一顺一丁错缝 + 10mm 麻刀白灰砂浆缝 + 黏土烧结噪点） */
+.tex-brick{
+ background-color:#963d3b;
+ background-image:
+  repeating-linear-gradient(0deg,#e4ddd0 0 2.2px,transparent 2.2px 15px),
+  repeating-linear-gradient(90deg,#dfd7c8 0 2px,transparent 2px 30px),
+  repeating-linear-gradient(90deg,transparent 0 15px,#dfd7c8 15px 17px,transparent 17px 30px),
+  linear-gradient(180deg,rgba(255,232,218,.16),rgba(55,16,14,.22));
+ background-size:100% 15px,30px 30px,30px 30px,100% 15px;
+ background-position:0 0,0 0,0 15px,0 0;
+ filter:url(#flt-brick) var(--mat-light-filter);
+}
+/* 2. 崂山花岗岩“蘑菇石”勒脚（四周 20mm 剁斧齐边灰缝 + 中部自然劈裂粗凿凸起棱面 + 花岗岩矿物晶粒滤镜） */
+.tex-stone{
+ background-color:#9aa1a5;
+ background-image:
+  repeating-linear-gradient(0deg,#eceee9 0 2.5px,rgba(35,42,48,.34) 2.5px 4.5px,transparent 4.5px 24px),
+  repeating-linear-gradient(90deg,#eceee9 0 2.5px,rgba(255,255,255,.28) 2.5px 5.5px,transparent 5.5px 40px,rgba(28,34,40,.32) 40px 43px,#eceee9 43px 45px),
+  radial-gradient(ellipse 68% 54% at 50% 46%,rgba(255,255,255,.32),rgba(120,128,134,.1) 62%,rgba(32,38,44,.36) 100%);
+ background-size:100% 24px,45px 48px,45px 24px;
+ filter:url(#flt-stone) var(--mat-light-filter);
+}
+/* 3. 青岛机制牛舌红平瓦（纵向双槽瓦垄凹凸阴影 + 横向密拼搭接阶梯投影） */
+.tex-tile{
+ background-color:#a54132;
+ background-image:
+  repeating-linear-gradient(0deg,rgba(42,11,7,.42) 0 2.4px,rgba(255,222,204,.22) 2.4px 4.4px,transparent 4.4px 18px),
+  repeating-linear-gradient(90deg,rgba(48,14,9,.36) 0 2px,rgba(255,214,194,.24) 2px 6px,#a84334 6px 12px,rgba(62,18,12,.32) 12px 15px);
+ background-size:100% 18px,15px 100%;
+ filter:url(#flt-tile) var(--mat-light-filter);
+}
+/* 4. 天蓝醇酸磁漆红松木拱门框（木纹各向异性滤镜 + 凹凸门芯板线脚压边） */
+.tex-wood{
+ background-color:#1e92d4;
+ background-image:
+  linear-gradient(90deg,rgba(255,255,255,.24) 0 3px,transparent 3px calc(100% - 3px),rgba(9,52,82,.35) calc(100% - 3px)),
+  repeating-linear-gradient(90deg,#146ea3 0 2px,#259be0 2px 5px,#1e92d4 5px 26px,#0f5c8a 26px 28px),
+  linear-gradient(180deg,rgba(255,255,255,.2) 0 4px,transparent 4px calc(100% - 5px),rgba(8,46,74,.34) calc(100% - 5px));
+ filter:url(#flt-wood) var(--mat-light-filter);
+}
+/* 5. 阳光控制深蓝镀膜弯钢化中空玻璃（圆弧铝合金明框分格 + 天空菲涅耳斜向高光 + 蓝调室内暖光响应） */
+.tex-glass{
+ background-color:#194e78;
+ background-image:
+  repeating-linear-gradient(90deg,#cfd9e0 0 2px,rgba(15,38,60,.45) 2px 3.4px,transparent 3.4px 26px),
+  repeating-linear-gradient(0deg,#c5d1d9 0 1.8px,rgba(12,32,52,.4) 1.8px 3px,transparent 3px 22px),
+  linear-gradient(132deg,rgba(175,222,255,.46) 0%,rgba(44,116,172,.18) 38%,rgba(14,44,74,.52) 68%,rgba(255,196,112,calc(.12 + var(--win-glow) * .55)) 100%);
+}
+/* 6. 淄博真空挤压深棕劈离砖与暖橙氟碳悬挑板（细长工字劈离砖纹理 + 右侧暖橙铝单板收口） */
+.tex-split{
+ background-color:#6b4f43;
+ background-image:
+  linear-gradient(90deg,transparent 0 74%,#eceee9 74% 77%,#d48034 77% 100%),
+  repeating-linear-gradient(0deg,#9e8c80 0 1.4px,transparent 1.4px 9px),
+  repeating-linear-gradient(90deg,#9a887c 0 1.4px,transparent 1.4px 28px);
+ background-size:100% 100%,100% 9px,28px 18px;
+ filter:url(#flt-brick) var(--mat-light-filter);
+}
+
+/* 材料产地 · 规格 · 施工工艺详情弹窗 */
+#matModal{width:min(490px,92vw);padding:20px 22px}
+#matMacro{position:relative;height:96px;border-radius:14px;overflow:hidden;border:1px solid #18394826;margin-bottom:12px;box-shadow:inset 0 2px 8px #0002}
+#matMacroBadge{position:absolute;left:10px;bottom:8px;z-index:2;display:flex;gap:6px;flex-wrap:wrap}
+#matMacroBadge span{font:600 11px Consolas,"Microsoft YaHei UI",sans-serif;padding:2px 8px;border-radius:8px;background:rgba(255,255,252,.92);color:#183948;box-shadow:0 2px 6px #0003}
+#matSpecs{grid-template-columns:78px 1fr;gap:10px 8px;padding:12px 0;font-size:12.6px;line-height:1.65}
+#matSpecs dt{color:#076864}
+#matSpecs dd{color:#2c4857}
+.matFoot{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:10px;font-size:12px;color:#4e6a78}
+#matJump{height:32px;padding:0 14px;border-radius:16px;background:var(--a);color:#fff;font-size:12px}
+#matJump:hover{background:#066663;color:#fff}
+
+.onFoot :is(#sunControl,#archCard),.captured #sunControl{display:none}
+@media(max-width:1160px){#sunMeta{display:none}}
+@media(max-width:900px){#archCard{bottom:calc(var(--bottom) + 178px);width:min(580px,calc(100vw - var(--pad)*2));max-height:calc(100dvh - 285px)}#matBoard{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:780px){#sunControl{top:calc(max(26px,env(safe-area-inset-top)) + 102px)}}
+@media(max-width:650px){#atlas{width:94vw}#list{max-height:calc(100dvh - 203px)}}
+@media(max-width:620px){.brand{white-space:nowrap;flex-shrink:0}.brand strong{font-size:14px}.bar{gap:4px}.bar>button{width:35px;height:35px;min-width:35px}#period{padding:2px;gap:1px}#period button{min-width:26px;width:26px;height:27px;padding:0}#period svg{width:14.5px;height:14.5px}#campus{top:calc(max(18px,env(safe-area-inset-top)) + 46px)}#sunControl{top:calc(max(18px,env(safe-area-inset-top)) + 86px);height:30px;padding:0 10px;gap:6px;font-size:11px}#sunSlider{width:80px}#archBtn{height:24px;padding:0 9px;font-size:11px}#archCard{bottom:calc(var(--bottom) + 162px);padding:12px 13px;max-height:calc(100dvh - 260px)}#matBoard{grid-template-columns:1fr 1fr}}
+@media(max-height:530px){#sunControl{top:52px;height:28px}}
+@media(max-height:510px){#site{max-height:calc(100dvh - 145px)}#atlas{width:min(92vw,560px)}}
+@media(max-width:380px){#list button{font-size:12px;padding-left:7px;gap:5px}#sub{letter-spacing:1.65px}#sunControl .sunTag{display:none}}
+@media(min-width:901px) and (max-width:1140px){#caption{bottom:calc(var(--bottom) + 76px)}#archCard{bottom:calc(var(--bottom) + 190px)}}

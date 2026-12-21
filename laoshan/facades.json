@@ -1,0 +1,352 @@
+{
+  "382449323": {
+    "family": "library",
+    "district": "south",
+    "source": "east",
+    "confidence": "individual",
+    "floors": 4,
+    "floorHeight": 4.12,
+    "bay": 4.65,
+    "color": "#e8e7df"
+  },
+  "382382356": {
+    "family": "ring",
+    "district": "south",
+    "source": "mingde",
+    "confidence": "individual",
+    "floors": 6,
+    "floorHeight": 3.8,
+    "bay": 4.72,
+    "color": "#e8e7df"
+  },
+  "382382352": {
+    "family": "hall",
+    "district": "south",
+    "source": "hongyi",
+    "confidence": "individual",
+    "floors": 5,
+    "floorHeight": 4,
+    "bay": 5.7,
+    "color": "#e8e7df"
+  },
+  "409017814": {
+    "family": "dining",
+    "district": "north",
+    "source": "map",
+    "confidence": "approximate",
+    "floors": 3,
+    "floorHeight": 4.5,
+    "bay": 5.6,
+    "color": "#dbc7ad"
+  },
+  "409018546": {
+    "family": "dining",
+    "district": "south",
+    "source": "southFood",
+    "confidence": "individual",
+    "floors": 3,
+    "floorHeight": 4.5,
+    "bay": 5.6,
+    "color": "#dba58d"
+  },
+  "413618103": {
+    "family": "hotel",
+    "district": "south",
+    "source": "map",
+    "confidence": "approximate",
+    "floors": 3,
+    "floorHeight": 3.68,
+    "bay": 4.65,
+    "color": "#dcc4a9"
+  },
+  "683558766": {
+    "family": "arts",
+    "district": "south",
+    "source": "arts",
+    "confidence": "approximate",
+    "floors": 4,
+    "floorHeight": 3.76,
+    "bay": 4.74,
+    "color": "#e8e7df"
+  },
+  "683558773": {
+    "family": "eastLab",
+    "district": "north",
+    "source": "labs",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.85,
+    "bay": 4.25,
+    "color": "#d7b79e"
+  },
+  "683558774": {
+    "family": "eastLab",
+    "district": "north",
+    "source": "labs",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.85,
+    "bay": 4.25,
+    "color": "#d7b79e"
+  },
+  "683558775": {
+    "family": "eastLab",
+    "district": "north",
+    "source": "labs",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.85,
+    "bay": 4.25,
+    "color": "#d7b79e"
+  },
+  "683558767": {
+    "family": "southLab",
+    "district": "south",
+    "source": "album",
+    "confidence": "approximate",
+    "floors": 5,
+    "floorHeight": 3.85,
+    "bay": 4.65,
+    "color": "#e2e0da"
+  },
+  "683558768": {
+    "family": "southLab",
+    "district": "south",
+    "source": "album",
+    "confidence": "approximate",
+    "floors": 5,
+    "floorHeight": 3.85,
+    "bay": 4.65,
+    "color": "#e2e0da"
+  },
+  "683558769": {
+    "family": "southLab",
+    "district": "south",
+    "source": "album",
+    "confidence": "approximate",
+    "floors": 5,
+    "floorHeight": 3.85,
+    "bay": 4.65,
+    "color": "#e2e0da"
+  },
+  "683558770": {
+    "family": "southLab",
+    "district": "south",
+    "source": "album",
+    "confidence": "approximate",
+    "floors": 5,
+    "floorHeight": 3.85,
+    "bay": 4.65,
+    "color": "#e2e0da"
+  },
+  "388618523": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "388618524": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "388618525": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620433": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620434": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620435": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620436": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620437": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620438": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620439": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620440": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620441": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620442": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620443": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620444": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "413620445": {
+    "family": "dorm",
+    "district": "south",
+    "source": "dorm",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.61,
+    "color": "#e4ad95"
+  },
+  "409017563": {
+    "family": "dorm",
+    "district": "north",
+    "source": "north7",
+    "confidence": "individual",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.72,
+    "color": "#d8e1e4"
+  },
+  "682709340": {
+    "family": "dorm",
+    "district": "north",
+    "source": "north7",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.72,
+    "color": "#d8e1e4"
+  },
+  "682711376": {
+    "family": "dorm",
+    "district": "north",
+    "source": "north7",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.72,
+    "color": "#d8e1e4"
+  },
+  "683558771": {
+    "family": "dorm",
+    "district": "north",
+    "source": "north7",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.72,
+    "color": "#d8e1e4"
+  },
+  "683558772": {
+    "family": "dorm",
+    "district": "north",
+    "source": "north7",
+    "confidence": "group",
+    "floors": 6,
+    "floorHeight": 3.24,
+    "bay": 3.72,
+    "color": "#d8e1e4"
+  }
+}

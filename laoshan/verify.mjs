@@ -10,7 +10,7 @@ const failures=[],remote=[]
 async function start(phone=false){
  const page=await b.newPage({viewport:phone?{width:390,height:844}:{width:1350,height:840},hasTouch:phone,isMobile:phone,offline:true})
  page.on('pageerror',e=>{failures.push(e.message);console.log('ERROR',e.stack?.slice(0,800))})
- page.on('console',e=>{if(['error','warning'].includes(e.type()))console.log(e.type(),e.text().slice(0,300))})
+ page.on('console',e=>{if(e.type()==='error')failures.push(e.text());if(['error','warning'].includes(e.type()))console.log(e.type(),e.text().slice(0,300))})
  page.on('request',r=>{if(r.url().startsWith('http'))remote.push(r.url())})
  await page.goto(url)
  await page.waitForSelector('#loader',{state:'detached',timeout:35000})

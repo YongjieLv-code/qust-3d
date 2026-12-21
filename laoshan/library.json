@@ -1,0 +1,52 @@
+{
+  "source": {
+    "construction": "https://xinwen.qust.edu.cn/info/1002/23149.htm",
+    "profile": "https://library.qust.edu.cn/bggk/bgjj.htm",
+    "east": "https://www.qust.edu.cn/__local/7/F2/11/E29C07A1F66FBAB95565675DD6D_DED327B4_18297A.jpg",
+    "terrace": "https://www.qust.edu.cn/info/1018/1023.htm",
+    "corner": "https://www.qust.edu.cn/info/1018/1009.htm",
+    "gate": "https://www.qust.edu.cn/info/2380/32907.htm"
+  },
+  "referenceOnly": {
+    "ensembleEastWestIncludingUndergroundTankM": 215,
+    "ensembleNorthSouthM": 208,
+    "libraryFloorAreaM2": 42517
+  },
+  "photoPattern": {
+    "wings": 2,
+    "frontBays": 9,
+    "visibleWindowBands": 4,
+    "canopyPosts": 7,
+    "terracePosts": 6,
+    "bridgeSupports": 2,
+    "stairFlights": 2,
+    "screenFins": 9,
+    "canopyModules": 12
+  },
+  "estimate": {
+    "axisZ": 119,
+    "baseY": 7.2,
+    "deckY": 14,
+    "innerGapHalf": 16,
+    "wingRun": 88,
+    "wingBow": 24,
+    "wingDepth": 23.8,
+    "storey": 4.12,
+    "topScreen": 2.92,
+    "canopyRun": 62,
+    "canopyDepth": 9.7,
+    "canopyDrop": 1.52,
+    "canopyFrontY": 10.94,
+    "terracePostRadius": 0.48,
+    "bleacherSteps": 38,
+    "landing": 1.65,
+    "stonePanel": [
+      1.08,
+      0.82
+    ],
+    "glassTint": "#568c88",
+    "fins": "#dcded8",
+    "facade": "#e8e7df",
+    "joinery": "#536564"
+  }
+}

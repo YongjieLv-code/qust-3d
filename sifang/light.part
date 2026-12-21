@@ -1,3 +1,4 @@
+// 青岛四方校区（北纬 36°09′N / 东经 120°23′E，主立面法线南偏西 25.3° = 205.3°）四时段 + 连续物理光影模拟器
 const halo=canvas(128)
 let grad=halo.createRadialGradient(64,64,0,64,64,64)
 grad.addColorStop(0,'#fffce0');grad.addColorStop(.1,'#ffd98bcd');grad.addColorStop(.4,'#ffc47057');grad.addColorStop(1,'#ffb65500')
@@ -7,28 +8,123 @@ const glowMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:f
 const glowGeo=new T.PlaneGeometry(1,1)
 const pointGeo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lamps.flat(),3))
 const glowDots=new T.Points(pointGeo,new T.PointsMaterial({size:7.6,map:glowMap,blending:T.AdditiveBlending,depthWrite:false,transparent:true}))
-scene.add(glowDots)
-for(const [x,y,z] of lamps)inst(glowGeo,glowMat,'#ffcd80',x,level(x,z)+.21,z,y>10?22:13,y>10?22:13,1,0,-PI/2,0,false)
+siteGroup.add(glowDots)
+withGroup(siteGroup,()=>{
+ for(const [x,y,z] of lamps)inst(glowGeo,glowMat,'#ffcd80',x,level(x,z)+.21,z,y>10?22:13,y>10?22:13,1,0,-PI/2,0,false)
+})
 collectModel()
 batch()
-const looks=[
- ['#fff2dc','#cbdff2','#dfd0be','#aec2cf','#3f87c7','#fff9ef','#477663',2.5,1.55,[-360,560,420],0],
- ['#ffb664','#ffc0ad','#cea498','#ffcc98','#847acd','#ffecbe','#8b989c',2.06,1.57,[-680,265,165],.12],
- ['#9abcdc','#8baafb','#555d9a','#364e75','#091033','#455279','#0b4256',1.04,.63,[-380,544,258],1]
+
+// 关键大气色温插值节点：[hour, sunCol, hemiSky, hemiGnd, fog, zenith, cloud, sunI, hemiI, night, roomGlow, kelvin, exposure]
+const keyLooks=[
+ [5.5,'#ff9e64','#8db0dc','#8d7b7c','#cfa89e','#3d568f','#f6c7a8',.95,.98,.42,.26,2800,.98],
+ [6.5,'#ffb876','#9fc4ea','#c4a694','#ecc8a8','#5d7fc0','#ffe8cc',1.88,1.34,.12,.08,3250,1.05], // 清晨 06:30：金杏低阳 + 冷青天光
+ [9.5,'#fff0d8','#c7def3','#ddd0be','#b3c7d4','#3c84c6','#fff9ef',2.46,1.54,0,0,4900,1.1],
+ [12.25,'#fff8ec','#d4e7f8','#e5d8c6','#b7cad8','#2f7dc4','#ffffff',2.68,1.62,0,0,5600,1.13],    // 正午 12:15：高仰角正阳 + 挑檐锐利短影
+ [15.5,'#fff1da','#cbe0f2','#dfd1bf','#bacad4','#3e83c4','#fff7ec',2.45,1.54,0,.02,5000,1.09],
+ [17.75,'#ff903d','#8c82c7','#c48c7b','#f0ae83','#5358a6','#ffd5a4',2.06,1.36,.24,.38,2850,1.04],// 黄昏 17:45：琥珀斜阳长影 + 暮紫天穹 + 室内初亮
+ [19.3,'#889be0','#4962ad','#3d4776','#2b3f70','#15275c','#526296',.78,.82,.76,.78,7600,.96],
+ [20.5,'#7da4dc','#36559e','#283668','#1a2d57','#0b1942','#344778',.86,.72,.94,.94,9000,.94],    // 蓝调夜景 20:30：普鲁士蓝调暮光 + 2700K 暖窗透光
+ [22.0,'#7599cc','#2a4282','#1f2952','#122042','#060f2b','#28365e',.82,.60,1,.88,9500,.91]
 ]
-function timeOfDay(i){
- const [a,b,c,d,e,f,g,k,j,vec,n]=looks[i]
- sun.position.copy(sun.target.position).add(new V(...vec));sun.color.set(a);sun.intensity=k
- hemi.color.set(b);hemi.groundColor.set(c);hemi.intensity=j
- skyU.zenith.value.set(e);skyU.cloud.value.set(f);skyU.night.value=n;skyU.sunDir.value.set(...vec).normalize()
- scene.fog.color.set(d)
- glowDots.visible=glowMat.visible=n>0;glowDots.material.opacity=n;glowMat.opacity=n*.53
- dimWin.emissive.set('#ffb464').multiplyScalar(n*.24);lightWin.emissive.set('#ffd493').multiplyScalar(n*.88);bulbs.color.set(n>.1?'#ffdc8c':'#fff9e1')
- renderer.shadowMap.needsUpdate=true;dirty=true
- ;[...$('period').children].forEach((el,j)=>{el.classList.toggle('active',i===j);el.setAttribute('aria-pressed',i===j)})
+const cTmp1=new C(),cTmp2=new C()
+function lerpCol(a,b,t,dst){return dst.set(a).lerp(cTmp2.set(b),t)}
+
+// 青岛四方真实球面太阳位置计算（纬度 φ = 36.15°N，春夏代表赤纬 δ = +14.8°，主立面法线方位 205.3° SSW）
+const LAT=36.15*PI/180, DECL=14.8*PI/180, FACADE_AZ=205.3*PI/180
+let sunState={hour:12.25,altDeg:68,azDeg:184,kelvin:5600,roomGlow:0,night:0,dx:.12,dy:1,shadowLen:.4,facadeLit:.92,phaseName:'正午'}
+const sunListeners=[]
+
+function computeSolar(hour){
+ // 东经 120.38° 地方真太阳时修正（较北京时间快约 1.5 分钟）
+ const omega=((hour+.025)-12)*15*PI/180
+ const sinAlt=clamp(sin(LAT)*sin(DECL)+cos(LAT)*cos(DECL)*cos(omega),-.98,.99)
+ const alt=Math.asin(sinAlt)
+ const cosAz=clamp((sin(DECL)-sinAlt*sin(LAT))/(Math.max(.001,cos(alt)*cos(LAT))),-1,1)
+ let az=Math.acos(cosAz) // 0=正北, PI=正南
+ if(omega>0)az=TAU-az    // 上午在东(0..PI)，下午在西(PI..2PI)
+ return {alt,az,altDeg:alt*180/PI,azDeg:az*180/PI}
 }
+
+function setSunHour(hour){
+ hour=clamp(hour,5.5,22.0)
+ let idx=0
+ while(idx<keyLooks.length-2&&hour>keyLooks[idx+1][0])idx++
+ const A=keyLooks[idx],B=keyLooks[idx+1],t=clamp((hour-A[0])/(B[0]-A[0]||1),0,1)
+ const sol=computeSolar(hour)
+ // 3D 场景平行光源：白昼严格按真实太阳方位/仰角投射阴影；太阳落山后平滑过渡至高仰角冷蓝月光/天顶暮光，避免地平线下穿模黑影
+ const night=mix(A[9],B[9],t),roomGlow=mix(A[10],B[10],t)
+ const kelvin=Math.round(mix(A[11],B[11],t)),exposure=mix(A[12],B[12],t)
+ const effAlt=sol.alt>.09?sol.alt:mix(.11,.62,smooth(0,-.18,sol.alt))
+ const effAz=sol.alt>-.05?sol.az:mix(sol.az,3.85,smooth(-.05,-.22,sol.alt))
+ // 场景坐标系：+X 为东，-Z 为北，+Z 为南 => X = R*cos(alt)*sin(az), Z = -R*cos(alt)*cos(az)
+ const R=840,vx=R*cos(effAlt)*sin(effAz),vy=R*sin(effAlt),vz=-R*cos(effAlt)*cos(effAz)
+ sun.position.copy(sun.target.position).add(new V(vx,vy,vz))
+ lerpCol(A[1],B[1],t,sun.color);sun.intensity=mix(A[7],B[7],t)
+ lerpCol(A[2],B[2],t,hemi.color);lerpCol(A[3],B[3],t,hemi.groundColor);hemi.intensity=mix(A[8],B[8],t)
+ lerpCol(A[4],B[4],t,scene.fog.color)
+ lerpCol(A[5],B[5],t,skyU.zenith.value);lerpCol(A[6],B[6],t,skyU.cloud.value)
+ skyU.sunTint.value.copy(sun.color)
+ skyU.night.value=night;skyU.roomGlow.value=roomGlow
+ skyU.sunDir.value.set(vx,vy,vz).normalize()
+ renderer.toneMappingExposure=exposure
+
+ // 室内灯光物理分级透射：清晨微弱早读灯、正午熄灭、黄昏渐次亮起、蓝调夜景暖黄 2700K 饱满透射
+ glowDots.visible=glowMat.visible=roomGlow>.14
+ glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58)
+ dimWin.emissive.set('#ffae58').multiplyScalar(roomGlow*.32)
+ lightWin.emissive.set('#ffd694').multiplyScalar(roomGlow*.96)
+ bulbs.color.set(roomGlow>.18?'#ffd984':'#fff9e4')
+ renderer.shadowMap.needsUpdate=true;dirty=true
+
+ // 主立面（方位 205.3° SSW）受光余弦与 2D 立面图阴影投射向量
+ const relAz=sol.az-FACADE_AZ // 太阳相对南偏西立面法线的水平夹角（清晨负=偏东右投，下午正=偏西左投）
+ const facadeLit=sol.alt>0?clamp(cos(sol.alt)*cos(relAz)*.75+sin(sol.alt)*.42,.08,1):.06
+ const shadowCot=sol.alt>.08?clamp(1/Math.tan(sol.alt),.22,4.8):1.45
+ const projDx=sol.alt>.03?clamp(-sin(relAz)*shadowCot,-3.4,3.4):.38
+ const projDy=sol.alt>.03?clamp(shadowCot*.68,.24,2.4):.65
+ const activePreset=hour<9.2?0:hour<15.8?1:hour<19.1?2:3
+ const phaseNames=['清晨','正午','黄昏','蓝调夜景']
+ ;[...$('period').children].forEach((el,j)=>{el.classList.toggle('active',activePreset===j);el.setAttribute('aria-pressed',activePreset===j)})
+
+ const sl=$('sunSlider'),lb=$('sunLabel'),ph=$('sunPhase'),meta=$('sunMeta')
+ if(sl&&Math.abs(Number(sl.value)-hour)>.03)sl.value=hour.toFixed(2)
+ if(lb){
+  let hh=Math.floor(hour),mm=Math.round((hour-hh)*60)
+  if(mm===60){hh++;mm=0}
+  lb.textContent=String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')
+ }
+ if(ph)ph.textContent=phaseNames[activePreset]
+ const azCard=sol.azDeg<112?'东偏北':sol.azDeg<162?'东南':sol.azDeg<202?'正南':sol.azDeg<252?'西南':'西偏北'
+ if(meta)meta.textContent=(sol.altDeg>=0?'仰角 '+Math.round(sol.altDeg)+'° · '+azCard:'暮光 '+Math.round(sol.altDeg)+'°')+' · '+(roomGlow>.6?'2700K/9000K':kelvin+'K')
+
+ // 同步 CSS 全局光影色温变量与 SVG 滤镜微浮雕光源角度
+ const root=document.documentElement.style
+ root.setProperty('--sun-dx',(projDx*7.5).toFixed(1)+'px')
+ root.setProperty('--sun-dy',(projDy*7.5).toFixed(1)+'px')
+ root.setProperty('--shadow-op',(sol.alt>.04?clamp(.16+facadeLit*.26,.16,.42):.22).toFixed(2))
+ root.setProperty('--win-glow',roomGlow.toFixed(2))
+ root.setProperty('--facade-lit',facadeLit.toFixed(2))
+ const wallFilter=activePreset===0?'sepia(.14) saturate(1.08) hue-rotate(-5deg) brightness(.98)':
+  activePreset===1?'saturate(1.04) brightness(1.03)':
+  activePreset===2?'sepia(.24) saturate(1.2) hue-rotate(-12deg) brightness(.96)':
+  'saturate(.76) contrast(1.06) brightness(.76)'
+ root.setProperty('--mat-light-filter',wallFilter)
+ root.setProperty('--mat-tint-overlay',activePreset===3?'rgba(20,46,98,0.28)':activePreset===2?'rgba(255,136,48,0.14)':activePreset===0?'rgba(255,182,115,0.10)':'rgba(255,255,255,0)')
+ root.setProperty('--svg-sky-top',activePreset===0?'#7fa7d8':activePreset===1?'#4d94d4':activePreset===2?'#635da8':'#0d1d47')
+ root.setProperty('--svg-sky-bot',activePreset===0?'#f6cfa8':activePreset===1?'#d9ecfa':activePreset===2?'#f7ae78':'#243f78')
+ const svgAz=((180-relAz*180/PI)%360+360)%360,svgEl=clamp(Math.round(Math.max(14,sol.altDeg)),14,75)
+ document.querySelectorAll('.svgSunLight').forEach(el=>{el.setAttribute('azimuth',svgAz.toFixed(0));el.setAttribute('elevation',String(svgEl))})
+
+ sunState={hour,altDeg:sol.altDeg,azDeg:sol.azDeg,azCard,kelvin,roomGlow,night,dx:projDx,dy:projDy,shadowLen:shadowCot,facadeLit,activePreset,phaseName:phaseNames[activePreset]}
+ for(const fn of sunListeners)fn(sunState)
+}
+
+const presetHours=[6.5,12.25,17.75,20.5] // 清晨 06:30 | 正午 12:15 | 黄昏 17:45 | 蓝调夜景 20:30
+function timeOfDay(i){setSunHour(presetHours[clamp(i,0,3)]??12.25)}
 ;[...$('period').children].forEach((el,i)=>el.onclick=()=>timeOfDay(i))
-timeOfDay(0)
+if($('sunSlider'))$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
+timeOfDay(1)
 
 const icons={
  walk:'<circle cx="14" cy="4" r="2"/><path d="m6 13 2-5 5-1 3 5 4 1m-7-6-2 8 5 3 1 4M11 15l-3 6-3 1"/>',
@@ -36,6 +132,7 @@ const icons={
  air:'<path d="m3 11 9-7 9 7-9 6-9-6Zm0 5 9 6 9-6"/>',
  volume:'<path d="M3 9h4l5-4v14l-5-4H3Z"/><path d="m16 10 5 5m0-5-5 5"/><path d="M16 8q4 4 0 8m3-11q6 7 0 14"/>',
  motion:'<path d="M2 12h5l3-8 4 16 3-8h5"/>',
+ dawn:'<path d="M2 18h20M7 18a5 5 0 0 1 10 0M12 4v5m-3-2 3-3 3 3M4 11l2 1.5M20 11l-2 1.5"/>',
  sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/>',
  sunset:'<path d="M2 17h20M5 21h14M7 17a5 5 0 1 1 10 0M12 3v6m-3-3 3 3 3-3M3 10l2 2m16-2-2 2"/>',
  moon:'<path d="M20 15A9 9 0 0 1 9 3a9.2 9.2 0 1 0 11 12Z"/><path d="M17 3v6m-3-3h6"/>',
@@ -52,7 +149,9 @@ const icons={
  home:'<path d="M3 11l9-8 9 8v10h-7v-7h-4v7H3Z"/>',
  court:'<circle cx="12" cy="12" r="9"/><path d="M7 4q7 8 0 16M17 4q-7 8 0 16M3 12h18"/>',
  gate:'<path d="M2 21h20M3 8l9-5 9 5H3Zm2 3v7m5-7v7m4-7v7m5-7v7"/>',
- food:'<path d="M3 3v6q4 5 8 0V3M7 3v18M20 21V3q-6 3-5 11h5"/>'
+ food:'<path d="M3 3v6q4 5 8 0V3M7 3v18M20 21V3q-6 3-5 11h5"/>',
+ book:'<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+ layers:'<path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 12 10 5 10-5"/><path d="m2 17 10 5 10-5"/>'
 }
 function icon(i){return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">'+icons[i]+'</svg>'}
 document.querySelectorAll('button[data-i]').forEach(el=>{el.insertAdjacentHTML('afterbegin',icon(el.dataset.i));el.setAttribute('aria-label',el.title)})

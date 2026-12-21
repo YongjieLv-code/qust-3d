@@ -1,0 +1,214 @@
+// Calibrated from the east elevation and terrace photos listed in library.json.
+// Model coordinates are metres relative to the local terrain datum.
+import libraryData from './library.json'
+const L=libraryData.estimate,F=libraryData.photoPattern
+const libraryTop=L.baseY+F.visibleWindowBands*L.storey
+const tileStone=new T.MeshLambertMaterial({color:L.facade})
+tileStone.onBeforeCompile=shader=>{
+ shader.vertexShader='varying vec3 panelP;\n'+shader.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n panelP=(modelMatrix*vec4(transformed,1.)).xyz;')
+ shader.fragmentShader='varying vec3 panelP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ #include <color_fragment>
+ vec3 face=abs(normalize(cross(dFdx(panelP),dFdy(panelP))));
+ vec2 uvPanel=vec2((face.z>face.x?panelP.x:panelP.z)/${L.stonePanel[0]},(panelP.y-7.2)/${L.stonePanel[1]});
+ vec2 pixel=max(fwidth(uvPanel),vec2(.0001));
+ vec2 seam=1.-smoothstep(vec2(.004),pixel*.54+.006,abs(fract(uvPanel+.5)-.5));
+ float vis=1.-smoothstep(.02,.22,max(pixel.x,pixel.y));
+ float variation=(hash(floor(uvPanel))-.5)*.041;
+ diffuseColor.rgb*=1.+variation-.245*vis*max(seam.x,seam.y);
+ `)
+}
+const lsGlass=new T.MeshLambertMaterial(),lsBrightGlass=new T.MeshLambertMaterial()
+for(const m of [lsGlass,lsBrightGlass]){
+ m.onBeforeCompile=shader=>{
+  shader.uniforms.lsEnv=skyU.env;shader.uniforms.lsNight=skyU.night
+  shader.fragmentShader='uniform sampler2D lsEnv;uniform float lsNight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+   vec3 eye=normalize(vViewPosition);
+   vec3 r=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
+   float fresnel=pow(1.-abs(dot(eye,normal)),3.);
+   vec2 uvR=vec2(.19+atan(r.z,r.x)/6.283185,.5+asin(clamp(r.y,-.999,.999))/3.141593);
+   vec3 skyColor=texture2D(lsEnv,uvR).rgb*vec3(.34,.61,.66);
+   float falloff=smoothstep(-.16,.32,r.y);
+   outgoingLight=mix(outgoingLight,skyColor,(.29+.49*fresnel)*falloff*(1.-.88*lsNight));
+   outgoingLight+=diffuseColor.rgb*vec3(1.,.56,.23)*lsNight*${m===lsBrightGlass?'2.4':'.113'};
+   #include <opaque_fragment>`)
+ }
+ m.customProgramCacheKey=()=>m===lsBrightGlass?'ls-window-lit':'ls-window'
+}
+// Local u runs along the facade. v is positive towards the viewer.
+function frameAt(x,z,a){
+ return (u,y,v,w,h,d,c,mat=lit,detail=false)=>{
+  const X=x+u*cos(a)+v*sin(a),Z=z-u*sin(a)+v*cos(a)
+  if(detail)detailBox(X,y,Z,w,h,d,c,a,mat)
+  else box(X,y,Z,w,h,d,c,a,mat,false)
+ }
+}
+function glazingBay(b,y,width,height,n,idx,bright=false){
+ const step=width/n
+ b(0,y,.062,width,height,.098,L.joinery)
+ for(let k=0;k<n;k++){
+  const x=(k+.5)*step-width*.5,seed=(idx*71+k*13+7)%29
+  const tint=['#385963','#547577','#779a94','#46656a','#628489','#34505b'][seed%6]
+  b(x,y,.137,step-.065,height-.135,.079,tint,bright||seed===6?lsBrightGlass:lsGlass)
+  if(k>0)b(x-step/2,y,.196,.059,height,.075,'#435655',lit,true)
+ }
+ b(0,y+.268*height,.179,width,.054,.09,'#4d5c58',lit,true)
+ b(0,y-height*.5-.04,.17,width+.09,.104,.27,'#c6c6bd',lit,true)
+}
+function frontAt(t,s){
+ const [x,,z]=crownPoint(t,s)
+ return [x+L.wingDepth,z-s*.45]
+}
+function wingCurtain(s){
+ const n=F.frontBays+1,top=libraryTop
+ for(let i=0;i<n;i++){
+  const [x,z]=frontAt(i/n,s),[X,Z]=frontAt((i+1)/n,s)
+  const angle=PI/2-s*Math.atan2(X-x,Math.abs(Z-z))
+  const w=Math.hypot(X-x,Z-z),f=frameAt((x+X)/2,(z+Z)/2,angle)
+  // Recessed ventilating grille in the solid bay adjacent to the bridge.
+  if(!i){
+   f(0,19.45,.15,4.32,6.55,.12,'#3b5156',lsGlass)
+   for(let k=0;k<F.screenFins;k++)f(-2.1+4.2*k/(F.screenFins-1),19.45,.36,.165,6.94,.52,L.fins)
+   for(let k=-1;k<2;k++)f(0,19.45+k*2.46,.485,4.5,.115,.21,L.fins)
+  }else{
+   for(let k=0;k<F.visibleWindowBands;k++){
+    if(k===0&&i<8)continue
+    glazingBay(f,L.baseY+(k+.605)*L.storey,w-.97,2.18,6,17*i+k+s,k===2&&i%4===0)
+   }
+   if(i%3===0)f(0,top+.71,.04,w,.12,.12,'#81867e')
+  }
+  for(const d of [-1,1]){
+   if(i>0&&d===s)continue
+   f(d*w*.5,(top+L.baseY)/2,.159,.58,top-L.baseY+.45,.53,'#e3e0d6')
+  }
+  f(0,top+.25,.029,w+.07,.51,.39,'#deded4')
+  // Continuous roof balustrade with vertical pickets.
+  for(let k=0;k<2;k++)f(0,top+.52+k*.65,-.08,w+.09,.068,.078,'#636d69')
+  for(let k=0;k<28;k++)f(w*(k/28-.5),top+.85,-.08,.032,.668,.034,'#677473',lit,true)
+ }
+}
+function terraceBed(x,z,w,d,angle,variant){
+ const f=frameAt(x,z,angle)
+ f(0,14.086,0,w,.13,d,'#a69c89')
+ f(0,14.236,0,w-.13,.247,d-.13,'#526b30')
+ const yellow='#9eac44',red='#8a443f',green='#598138'
+ const cells=variant%2?[red,green,yellow]:[yellow,green,red]
+ for(let j=0;j<3;j++){
+  const dx=(j-1)*(w-.21)/3
+  f(dx,14.318,0,(w-.21)/3+.02,.29,d-.24,cells[j])
+  for(let k=0;k<6;k++){
+   const u=dx+(k%2-.5)*w*.129,v=(Math.floor(k/2)-1)*d*.306
+   inst(leaf,lit,cells[j],x+u*cos(angle)+v*sin(angle),14.451+.021*cos(x+k),z-u*sin(angle)+v*cos(angle),w*.101,.174,d*.189,angle,0,0,false)
+  }
+ }
+ solidDetails.push([x,z,w,d,angle])
+}
+function buildPortico(s){
+ const ri=[],ro=[],eave=[],steps=F.canopyModules*2
+ function curveAt(t){
+  return [400.3-17*t*t,L.axisZ+s*(22+L.canopyRun*t)]
+ }
+ for(let j=0;j<=steps;j++){
+  const t=j/steps,[x,z]=curveAt(t)
+  ri.push([x-44.3,z]);ro.push([x,z])
+  eave.push([[x-.26,L.canopyFrontY+L.canopyDrop,z],[x+L.canopyDepth,L.canopyFrontY,z]])
+ }
+ const podium=bentStrip(ri,ro)
+ bodyShape(podium,5.32,13.89,'#ddd8ce').material=tileStone
+ const terrace=bodyShape(podium,13.89,14,'#ded8ca')
+ terrace.material=plazaStone
+ libraryCourts.push({p:podium})
+ // Solar-control glass with opaque rim, sloping down toward the entrance road.
+ const glassTop=ribbon(eave,L.glassTint,.087)
+ glassTop.material=new T.MeshPhongMaterial({color:L.glassTint,specular:0x97e1da,shininess:50,side:T.DoubleSide,transparent:true,opacity:.77,depthWrite:false})
+ for(let j=0;j<steps;j++){
+  const [x,z]=ro[j],[X,Z]=ro[j+1],len=Math.hypot(X-x,Z-z)
+  const angle=PI/2-s*Math.atan2(X-x,Math.abs(Z-z))
+  const b=frameAt((x+X)*.5,(z+Z)*.5,angle)
+  const offset=L.canopyDepth
+  glazingBay(b,8.85,len-.026,3.46,2,j+s+3)
+  b(0,12.94,.085,len+.11,.85,.136,'#dddcd1')
+  beam(x+offset,z,X+offset,Z,L.canopyFrontY-.36,.19,.734,'#407566',lsGlass)
+  for(let k=0;k<=3;k++){
+   const d=k/3
+   beam(x+d*offset,z,X+d*offset,Z,L.canopyFrontY+L.canopyDrop*(1-d),.095,.131,'#9eb7b0')
+  }
+  const slope=Math.atan2(L.canopyDrop,offset)
+  inst(cube,lit,j%2?'#8aa49c':'#dae2d9',x+offset*.5,L.canopyFrontY+L.canopyDrop*.5,z,Math.hypot(offset,L.canopyDrop),.142,j%2?.066:.145,0,0,-slope,false)
+  box(x+offset+.06,L.canopyFrontY-.36,z,.16,.744,.087,'#45645d')
+  // A low parapet protects the upper promenade.
+  beam(x-.16,z,X-.16,Z,14.389,.3,.792,'#ddd9cb')
+  beam(x-.16,z,X-.16,Z,14.805,.438,.058,'#aaa69d')
+  solidDetails.push([(x+X)/2-.16,(z+Z)/2,len,.34,angle])
+ }
+ for(const end of [0,1]){
+  const [x,z]=curveAt(end)
+  if(end)solidDetails.push([x-22.15,z,44.3,.23])
+ }
+ for(let j=0;j<F.canopyPosts;j++){
+  const [x,z]=curveAt(j/(F.canopyPosts-1)),X=x+L.canopyDepth-.45
+  const floor=level(X,z),top=L.canopyFrontY-.29
+  disc(X,(top+floor)/2,z,.367,top-floor,'#d8d6c9')
+  disc(X,floor+.202,z,.425,.404,'#aaa69b')
+  solidDetails.push([X,z,.78,.78,0,true])
+ }
+ for(let j=0;j<F.terracePosts;j++){
+  const t=(j+.55)/F.terracePosts,[x,z]=curveAt(t),X=x-4.83
+  disc(X,17.5,z,L.terracePostRadius,7,'#e7e3d9')
+  for(let k=1;k<7;k++)disc(X,14+k,z,L.terracePostRadius+.009,.026,'#acaea7')
+  solidDetails.push([X,z,.98,.98,0,true])
+ }
+ for(let j=0;j<3;j++)for(let k=0;k<4;k++){
+  if(j===2&&(k===0||k===3))continue
+  const x=367.25+5.35*k,z=119+s*(25.4+j*5.64+(k%2)*.24)
+  terraceBed(x,z,4.35,4.29,-.065*s*(k-1),j+k)
+ }
+ for(let i=0;i<4;i++){
+  const [x,z]=curveAt(.48+i*.129)
+  terraceBed(x-8.49,z,3.2,3.74,-s*.29,i)
+ }
+}
+const plazaBoxes=new T.MeshLambertMaterial({color:0xffffff})
+const plazaStone=new T.MeshLambertMaterial({color:'#ddd7cb'})
+plazaStone.onBeforeCompile=shader=>{
+ shader.vertexShader='varying vec3 pavingP;\n'+shader.vertexShader.replace('#include <project_vertex>','pavingP=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>')
+ shader.fragmentShader='varying vec3 pavingP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+ #include <color_fragment>
+ vec2 p=pavingP.xz*vec2(1.24,1.62);
+ vec2 px=max(fwidth(p),vec2(.0001));
+ vec2 joint=1.-smoothstep(vec2(.003),.54*px+.005,abs(fract(p+.5)-.5));
+ float fade=1.-smoothstep(.014,.34,max(px.x,px.y));
+ diffuseColor.rgb*=1.+(hash(floor(p))-.5)*.068-.25*fade*max(joint.x,joint.y);
+ `)
+}
+plazaBoxes.onBeforeCompile=shader=>{
+ plazaStone.onBeforeCompile(shader)
+ shader.vertexShader=shader.vertexShader.replace('modelMatrix*vec4(transformed','modelMatrix*instanceMatrix*vec4(transformed')
+}
+function stairHeight(x){
+ const run=(18-L.landing)*.5,dist=clamp(413-x,0,18)
+ return L.baseY+(L.deckY-L.baseY)*.5*(clamp(dist/run,0,1)+clamp((dist-run-L.landing)/run,0,1))
+}
+function stairPair(s){
+ const n=L.bleacherSteps/F.stairFlights,run=(18-L.landing)/2,d=run/n,rise=(L.deckY-L.baseY)/L.bleacherSteps
+ const Z=L.axisZ+s*15
+ for(let part=0;part<F.stairFlights;part++){
+  const x0=413-part*(run+L.landing)
+  for(let j=0;j<n;j++){
+   const x=x0-(j+.5)*d,y=L.baseY+(part*n+j+1)*rise
+   box(x,y-.164,Z,d+.014,.328,15.94,'#cbbdad')
+   detailBox(x+d*.5-.037,y+.002,Z,.053,.011,15.94,'#887d72')
+  }
+  for(let dz of [7.02,22.95]){
+   const z=L.axisZ+s*dz
+   inst(cube,lit,'#d7ccbc',x0-run/2,stairHeight(x0-run/2)+.26,z,Math.hypot(run,rise*n)+.18,1.26,.47,0,0,-Math.atan2(rise*n,run))
+   solidDetails.push([x0-run/2,z,run,.47])
+  }
+ }
+ box(404,10.46,Z,L.landing+.05,.28,15.92,'#d8cebd')
+ for(let dz of [7.02,22.95]){
+  const z=L.axisZ+s*dz
+  box(404,10.98,z,L.landing+.12,1.45,.47,'#d7ccbc')
+  solidDetails.push([404,z,L.landing,.47])
+ }
+}
+

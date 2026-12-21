@@ -1,4 +1,4 @@
-// Mapzen/Terrarium SRTM elevation centered at 120.38393E, 36.14936N (Zhengzhou Rd No.53).
+// 场地与真实高程地形（Mapzen / SRTM，中心 120.38393E, 36.14936N，郑州路 53 号）
 const smooth=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)}
 function gridSample(data,x,z){
  const {rows,step}=data
@@ -20,12 +20,10 @@ const stadiumLevel=dem(366,-109), northCourtLevel=dem(248,-98), westCourtLevel=d
 
 function grade(x,z){
  let alt=dem(x,z)
- // Level athletic fields and courts cleanly so markings and hoops rest flush.
  alt=mix(alt,stadiumLevel,rotPlateau(x,z,366,-109,115,175,18))
  alt=mix(alt,northCourtLevel,rotPlateau(x,z,248,-98,96,68,14))
  alt=mix(alt,westCourtLevel,rotPlateau(x,z,-189,-2,88,72,14))
  alt=mix(alt,tennisLevel,rotPlateau(x,z,-288,37,68,58,12))
- // Smooth ceremonial terrace for Building No.1 & South Gate 1
  alt=mix(alt,dem(-281,115),rotPlateau(x,z,-285,122,135,98,16))
  for(const b of terrainPads){
   if(x<b.l-16||x>b.r+16||z<b.t-16||z>b.b+16)continue
@@ -69,55 +67,116 @@ function outskirts(){
  }
  const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)).setAttribute('color',new T.Float32BufferAttribute(rgb,3))
  g.setIndex(index);g.computeVertexNormals()
- mesh(g,new T.MeshLambertMaterial({vertexColors:true}),false,true)
+ mesh(g,new T.MeshLambertMaterial({vertexColors:true}),false,true,siteGroup)
 }
 outskirts()
 
 const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
 rect(0,0,side,side,'#848e74')
 for(let i=0;i<22000;i++)circle(range(-640,640),range(-640,640),range(1.5,14),pick(['#4a4f4418','#33522c1f','#d6cca91a','#9aa38820']))
-poly(boundary,'#93a86d')
-for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#648048':'#88a358')
+// 先绘校外对面街区铺装底板（严格置于校界绿地之下，确保零渗入校园围墙内）
+for(const [x,z,w,d,a,col] of [
+ [-385,235,130,68,ANG,'#cbc7bc'],[-210,318,145,68,ANG,'#cbc7bc'],
+ [-55,392,165,78,ANG,'#c9c6bc'],[118,248,185,112,ANG,'#c7c8c2'],
+ [-492,-65,78,240,ANG+PI/2,'#cbc7bc'],[-262,-206,185,78,ANG,'#c8cac3'],
+ [505,-25,95,320,ANG+PI/2,'#cbc7bc']
+]){
+ G.save();G.translate(x,z);G.rotate(-a)
+ rect(0,0,w,d,col)
+ for(let u=-w/2;u<=w/2;u+=4.5)line([[u,-d/2],[u,d/2]],.06,'#6a675f28')
+ for(let v=-d/2;v<=d/2;v+=4.5)line([[-w/2,v],[w/2,v]],.06,'#6a675f28')
+ G.restore()
+}
+poly(boundary,'#90a669')
+for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#617d45':'#84a056')
 for(let i=0;i<14000;i++)circle(range(-520,520),range(-340,340),range(1,7),pick(['#2d421a16','#7d974b1e','#dfd0891c']))
 
-// Surrounding city avenues (Zhengzhou Rd, Wuyang Rd, Siliu South Rd, Keda Branch Rd)
-for(let o of ofKind('outer'))road(o.p,14,true)
+// 周边城市干道（郑州路、舞阳路、四流南路、科大支路）及对面街巷支路
+{
+ const ca=cos(ANG),sa=sin(ANG)
+ const atG=(u,v)=>[-298+ca*u+sa*v,164-sa*u+ca*v]
+ // 郑州路对面、舞阳路对面、东侧路对面的垂直支路（构成真实城市街网）
+ const sideStreets=[
+  [atG(0,18),atG(0,155)], // 南一门正对面商业支路（保留开阔视角且形成真实丁字街口）
+  [atG(-115,18),atG(-115,145)], // 郑州路西南支路
+  [atG(135,18),atG(135,165)], // 小五四广场对面南向支路
+  [[-392,-88],[-565,-185]], // 舞阳路西门正对面西向支路
+  [[-452,14],[-585,-62]], // 舞阳路中段西向支路
+  [[378,52],[555,140]], // 东侧路南段东向支路
+  [[455,-100],[615,-22]] // 东山操场对面东向支路
+ ]
+ for(const pts of sideStreets){
+  line(pts,14.4,'#d9d3c5');line(pts,10.2,'#6b7278')
+  G.setLineDash([3.5,4.5]);line(pts,.22,'#efe7c2');G.setLineDash([])
+ }
+ // 主干道升级：宽人行道 + 路缘石 + 深灰沥青 + 双黄线 + 白色虚线分道（并补齐舞阳路中段连续线）
+ const outerRoads=[...ofKind('outer'),{p:[[-448.6,7.1],[-430.2,-28.3]]}]
+ for(let o of outerRoads){
+  line(o.p,21.5,'#dad4c7');line(o.p,15.6,'#ebe6da');line(o.p,14.6,'#60676e')
+  line(o.p,.52,'#e5be52');line(o.p,.14,'#60676e')
+  G.setLineDash([4.5,5.5]);line(o.p,.18,'#f3f1e880');G.setLineDash([])
+ }
+ // 斑马线（南一门、南二门、舞阳路西门及路口）
+ function zebra(cx,cz,a,w=15,d=4.4){
+  G.save();G.translate(cx,cz);G.rotate(-a)
+  for(let u=-w/2+.7;u<=w/2-.7;u+=1.35)rect(u,0,.62,d,'#f3f0e6')
+  G.restore()
+ }
+ const [z1x,z1z]=atG(0,15.5);zebra(z1x,z1z,ANG+PI/2,13.5,4.8)
+ zebra(-136,262,ANG+PI/2,13.5,4.8)
+ zebra(-402,-88,ANG,13.5,4.6)
+ zebra(-492,84,ANG+PI/2,13.5,4.4)
+}
 
-// Xiao Wusi Square ceremonial granite promenade & flowerbeds
+// 小五四广场花岗岩条石铺装与中轴花坛
 const wusiPoly=geo(1147371259)
-poly(wusiPoly,'#dfd6c7')
+poly(wusiPoly,'#e0d8c9')
 line(wusiPoly,1.6,'#c2b6a3',true)
 G.save();G.beginPath();wusiPoly.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));G.closePath();G.clip()
 G.translate(-90,124);G.rotate(-ANG)
-for(let u=-32;u<=32;u+=3.2)line([[u,-120],[u,120]],.07,'#776c5f38')
-for(let v=-115;v<=115;v+=3.2)line([[-36,v],[36,v]],.07,'#776c5f38')
-for(let v of [-64,-24,26,66]){
- rect(0,v,7.4,18,'#bfae98')
- rect(0,v,6.2,16.8,'#658246')
+for(let u=-32;u<=32;u+=2.8)line([[u,-120],[u,120]],.07,'#776c5f38')
+for(let v=-115;v<=115;v+=2.8)line([[-36,v],[36,v]],.07,'#776c5f38')
+for(let v of [-66,-28,28,68]){
+ rect(0,v,7.4,17,'#bfae98');rect(0,v,6.2,15.8,'#5f7f42')
 }
-circle(0,0,9.5,'#c8b9a5');circle(0,0,8.1,'#eadfce')
+circle(0,0,10.2,'#c7b8a3');circle(0,0,8.8,'#ebe0cf')
 G.restore()
 
-// South Gate 1 forecourt, Building No.1 courtyard, Student Center square (Shengteng Square), and Huiyuan circle
 function rotPave(cx,cz,w,d,col,edge='#c2b7a5'){
  G.save();G.translate(cx,cz);G.rotate(-ANG)
  rect(0,0,w+1.6,d+1.6,edge);rect(0,0,w,d,col)
- for(let u=-w/2;u<=w/2;u+=2.8)line([[u,-d/2],[u,d/2]],.06,'#6a605533')
- for(let v=-d/2;v<=d/2;v+=2.8)line([[-w/2,v],[w/2,v]],.06,'#6a605533')
+ for(let u=-w/2;u<=w/2;u+=2.4)line([[u,-d/2],[u,d/2]],.06,'#6a605538')
+ for(let v=-d/2;v<=d/2;v+=2.4)line([[-w/2,v],[w/2,v]],.06,'#6a605538')
  G.restore()
 }
-rotPave(-294,148,36,34,'#e4dcd0')
+// 南一门广场、一号楼内院、第一教学楼前广场、升腾广场、慧园圆广场、司南雕塑广场
+rotPave(-294,148,40,36,'#e4dcd0')
 rotPave(-276,94,68,38,'#cfc7b8')
 rotPave(-342,-14,32,22,'#dfd7ca')
-rotPave(28,54,48,20,'#e2dad0')
+rotPave(24,58,52,24,'#e3dbd0')
+rotPave(-224,25,22,22,'#d9d2c4') // 司南广场花岗岩铺装
 circle(188,138,17.5,'#dcd3c4');circle(188,138,15.5,'#ebe4d7');circle(188,138,7.8,'#6d8b4d')
 
-// Building aprons
+// 爱心亭冰裂纹青灰/暖褐碎拼石板小径（依据 sf-1050.jpg）
+{
+ const ca=cos(ANG),sa=sin(ANG)
+ G.save();G.translate(-225,56);G.rotate(-ANG)
+ rect(0,0,58,3.6,'#9b9288');rect(0,0,3.6,34,'#9b9288')
+ for(let u=-27;u<=27;u+=1.35)for(let v=-1.3;v<=1.3;v+=1.15){
+  rect(u+range(-.22,.22),v+range(-.18,.18),1.05,.88,pick(['#586168','#b39a85','#7e8589','#c7b29e','#485057']))
+ }
+ for(let v=-16;v<=16;v+=1.35)for(let u=-1.3;u<=1.3;u+=1.15){
+  rect(u+range(-.18,.18),v+range(-.22,.22),.88,1.05,pick(['#586168','#b39a85','#7e8589','#c7b29e','#485057']))
+ }
+ G.restore()
+}
+
+// 建筑散水
 for(let b of buildings){
  line(b.p,6.6,'#c8c0b0',true);poly(b.p,'#b4aca2')
 }
 
-// Campus roads & crosswalks
+// 校内道路与人行步道
 for(let o of [...ofKind('footway'),...ofKind('service')]){
  if(o.kind==='footway'){
   path(o.p,o.w,'#dfd5c1')

@@ -39,7 +39,7 @@ function contourSample(p,z){
 function terraceHeight(x,z){
  const end=(x>=328&&x<=395&&Math.abs(z-119)<=23)||libraryCourts.some(o=>interior(x,z,o.p))
  if(end)return 14
- if(x>395&&x<=413&&Math.abs(z-119)>=7&&Math.abs(z-119)<=23)return 7.2+6.8*clamp((413-x)/18,0,1)
+ if(x>395&&x<=413&&Math.abs(z-119)>=7&&Math.abs(z-119)<=23)return stairHeight(x)
  if(x>395&&x<413&&Math.abs(z-119)<7)return 7.2
  return level(x,z)
 }
@@ -50,22 +50,29 @@ function hallBridge(x,z,length,width,y,h){
  box(x,y+h/2,z,width+.9,.61,length+.65,'#e3e4da')
  box(x,y-h/2,z,width+1.1,.42,length+.5,'#bdbbb0')
  for(let k=-4;k<=4;k++)box(x,y-h/2-.27,z+k*3.75,width,.075,.28,'#8e8e81')
+ for(let j=0;j<=22;j++){
+  const Z=z+length*(j/22-.5)
+  box(x+width*.55,y+.25,Z,.19,h+.43,.12,'#bdc5c1')
+  box(x-width*.5,y+.15,Z,.14,h-.32,.12,'#b7bfbc')
+  if(j<22)box(x-width*.5,y+.11,Z+length/44,.087,h-.5,length/22-.04,'#64827e',0,lsGlass,false)
+ }
 }
 function crownPoint(t,s,xInset=0,yOffset=0){
- const z=119+s*(16+92*t),x=334+24*t*t+xInset
- return [x,24.6+1.28*t+.24*sin(t*PI),z]
+ const z=119+s*(L.innerGapHalf+L.wingRun*t),x=334+L.wingBow*t*t+xInset
+ return [x,libraryTop+L.topScreen+1.28*t+.24*sin(t*PI),z]
 }
 function wing(s){
  const inner=[],outer=[],eaveA=[],eaveB=[]
  for(let j=0;j<=24;j++){
   const t=j/24,[x,y,z]=crownPoint(t,s)
   inner.push([x,z])
-  outer.push([x+23.8,z-s*.45])
+  outer.push([x+L.wingDepth,z-s*.45])
   eaveA.push([[x-3.2,y,z],[x+3.9,y,z]])
   eaveB.push([[x+20.3,y,z],[x+31.4,y,z]])
  }
  const p=bentStrip(inner,outer)
- const h=shell(p,7.2,4,3.72,'#e6e1d8',{strip:true,bay:4.7,roof:'#8f9390',slabs:true,library:true})
+ const h=shell(p,L.baseY,F.visibleWindowBands,L.storey,L.facade,{strip:true,bay:4.7,roof:'#8f9390',library:true,omitFront:outer.length-1})
+ wingCurtain(s)
  ribbon(eaveA,stoneWhite,.26);ribbon(eaveB,stoneWhite,.30)
  for(let j=0;j<=28;j++){
   const t=j/28,[x,y,z]=crownPoint(t,s)
@@ -79,45 +86,13 @@ function wing(s){
  const [endX,endZ]=outer.at(-1), glassDepth=9.8
  for(let j=0;j<10;j++){
   const a=s*(-.08+j*PI/18),X=endX-7.1+glassDepth*cos(a),Z=endZ-s*3.3+glassDepth*sin(a)
-  for(let i=0;i<4;i++)windowBand(X,9.05+3.72*i,Z,1.88,3.53,PI/2-a,true,true)
-  box(X,14.36,Z,.15,15.05,.22,'#8a9a97')
+  for(let i=0;i<4;i++)windowBand(X,L.baseY+L.storey*(i+.5),Z,1.88,L.storey-.08,PI/2-a,true,true)
+  box(X,15.41,Z,.15,16.59,.22,'#8a9a97')
  }
- const ri=[],ro=[],eaves=[]
- for(let j=0;j<=22;j++){
-  const t=j/22,z=119+s*(22+63*t),x=395-17*t*t
-  ri.push([x-39,z]);ro.push([x+5.3,z]);eaves.push([[x-1.45,10.74,z],[x+10.3,11.16,z]])
- }
- const podium=bentStrip(ri,ro)
- bodyShape(podium,6.9,13.81,'#ded7c9')
- bodyShape(podium,13.81,14.03,'#e6ded0')
- ribbon(eaves,'#76a79e',.18)
- libraryCourts.push({p:podium})
- for(let j=0;j<19;j++){
-  const t=j/18,z=119+s*(23+61*t),x=395-17*t*t
-  const tilt=-s*Math.atan2(.54*t,1)
-  windowBand(x+4.66,8.81,z,3.07,2.82,PI/2+tilt,true,true)
-  box(x+4.30,10.49,z,11.4,.105,.12,'#c4d7d0',tilt)
-  if(j%2===0){
-   disc(x+8.22,9.07,z,.31,3.74,'#dcddd1')
-   solidDetails.push([x+8.22,z,.62,.62,0,true])
-  }
- }
- for(let j=0;j<6;j++){
-  const z=119+s*(32+j*8.1),t=j/8,x=394-14*t*t
-  disc(x-5.5,17.47,z,.44,6.93,'#e7e0d2')
-  disc(x-5.5,14.03,z,.64,.1,'#d7ccbd')
-  solidDetails.push([x-5.5,z,.93,.93,0,true])
-  for(let j2 of [-1,0,1]){
-   const bx=x-16.2+j2*4.3,bz=z+(j2===0?2.2:0)
-   if(j>3&&j2===-1)continue
-   box(bx,14.13,bz,3.11,.26,3.2,'#bfb4a4')
-   for(let k=0;k<5;k++)inst(leaf,lit,k%2?'#536f35':'#6f8943',bx+(k%3-1)*.71,14.38,bz+(Math.floor(k/3)-.5)*1.03,.86,.55,1.05)
-  }
- }
+ buildPortico(s)
 }
-wing(-1);wing(1)
-box(363.1,13.76,119,64,.48,44,'#e2d9cc')
-for(let z of [-1,1])for(let i=0;i<17;i++)box(388.2-i*2.57,14.016,119+2.5*z*i,.034,.041,11.4,'#ada79b')
+for(let j=0;j<F.wings;j++)wing(j===0?-1:1)
+box(363.1,13.75,119,64,.5,44,'#e2d9cc',0,plazaBoxes)
 disc(367,14.055,119,6.65,.12,'#b0b2a2')
 disc(367,14.126,119,6.33,.065,'#789f92')
 for(let r of [1.3,2.84,4.33,5.81]){
@@ -128,30 +103,23 @@ cappedBox(399,10.52,119,8,6.64,13.8,'#e0dbcd')
 curtainAlongZ(403.12,9.16,119,10.27,3.78,true)
 box(403.13,12.14,119,.246,.76,11.78,'#ddd1be')
 sign('图书馆',403.32,12.16,119,7.6,1.58,PI/2,'#b18727')
+for(let s of [-1,1])stairPair(s)
+box(400,14.19,119,10.4,.54,17.4,'#f3efe2')
+box(403.4,13.24,119,.38,.5,14.42,'#99866c')
+for(let j=-4;j<=4;j++)box(403.326,9.17,119+j*1.19,.149,3.8,.065,'#526261')
 for(let s of [-1,1]){
- for(let i=0;i<38;i++){
-  let x=413-(i+.5)*18/38,y=7.2+(i+1)*6.8/38
-  box(x,y-.145,119+s*15,18/38+.024,.303,15.9,i%5?'#d2c6b6':stoneWhite,0,lit,false)
-  box(x+.211,y+.009,119+s*15,.036,.027,15.9,'#b7a895',0,lit,false)
- }
- for(let dz of [7.06,22.94]){
-  for(let i=0;i<13;i++){
-   let x=413-i*1.5,y=7.2+6.8*(413-x)/18
-   box(x,y+.4,119+s*dz,.48,.8,.4,'#c4b8a6')
-  }
-  const angle=Math.atan2(6.8,18)
-  inst(cube,lit,'#a4aaa3',404,11.56,119+s*dz,19.35,.065,.08,0,0,-angle, true)
- }
+ box(403.25,9.16,119+s*5.77,.63,4.08,.74,'#cec8b8')
+ box(402.86,13.78,119+s*6.7,2.05,1.34,.46,'#e4ded3')
 }
 hallBridge(349,119,36.7,8.5,19.39,3.9)
-for(let z of [105.2,115.1,124.8,133.9]){
- disc(348.95,15.81,z,.28,3.94,'#dfddd3')
- // Retain the near-lane north of the centre line used by the continuous walk test.
+for(let j=0;j<F.bridgeSupports;j++){
+ const z=119+(j-.5)*12
+ disc(348.95,15.72,z,.294,3.44,'#dfddd3')
  solidDetails.push([348.95,z,.59,.59,0,true])
 }
 // Mingde: six-storey horseshoe with tiled facade and floor-to-roof strip glazing.
 const ring=geo(382382356),mingdeFloor=14.0
-let mingTop=shell(ring,mingdeFloor,6,3.8,'#eee9df',{bay:4.72,roof:'#adaeaa',slabs:true,ring:true})
+let mingTop=shell(ring,mingdeFloor,schedule[382382356].floors,schedule[382382356].floorHeight,schedule[382382356].color,{bay:schedule[382382356].bay,roof:'#adaeaa',slabs:true,ring:true})
 function panelYZ(x,points,col){
  const g=new T.ShapeGeometry(new T.Shape(points.map(([z,y])=>new T.Vector2(-z,y)))).rotateY(PI/2).translate(x,0,0)
  return mesh(g,new T.MeshLambertMaterial({color:col,side:T.DoubleSide}),true,true)
@@ -182,7 +150,7 @@ for(let j=0;j<=58;j++){
  ringRoofB.push([[279+62*cos(a),y,121+66*sin(a)],[279+66*cos(a),y,121+69*sin(a)]])
  if(j%2===0){
   const u=279+64*cos(a),v=121+67*sin(a)
-  box(x,38.72,z,25.06,.34,.48,-a,lit,true)
+  box(x,38.72,z,25.06,.34,.48,'#dedacf',-a,lit,true)
   for(let [X,Z] of [[279+42*cos(a),121+44*sin(a)],[u,v]])disc(X,37.91,Z,.131,1.49,'#ded9cd')
  }
 }
@@ -213,8 +181,8 @@ function clipAxis(p,limit,keep){
  q.push(q[0]);return q
 }
 const hongyi=geo(382382352)
-shell(clipAxis(hongyi,25,-1),15,5,4,'#e5e0d6',{strip:true,bay:5.7,slabs:true})
-shell(clipAxis(hongyi,65,1),15,5,4,'#e7e2d8',{strip:true,bay:5.7,slabs:true})
+shell(clipAxis(hongyi,25,-1),15,schedule[382382352].floors,schedule[382382352].floorHeight,'#e5e0d6',{strip:true,bay:schedule[382382352].bay,slabs:true})
+shell(clipAxis(hongyi,65,1),15,schedule[382382352].floors,schedule[382382352].floorHeight,'#e7e2d8',{strip:true,bay:schedule[382382352].bay,slabs:true})
 box(45,27.36,165.0,40.15,16.85,38.5,'#dddcd2')
 box(45,19.2,165.0,40.5,.96,39.4,'#9d9a8f')
  for(let i=0;i<12;i++)box(26.5+i*3.37,18.67,165, .115,.19,39.4,'#c6bfb0')

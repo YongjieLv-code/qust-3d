@@ -40,18 +40,29 @@ function travel(v,duration){
  fly={from:state.slice(),to:v,duration,at:0,rise:Math.min(205,dist*.55+Math.abs(v[4]-state[4])*20)}
  goal=v.slice()
 }
+let updateArchStudy=null
 function select(i,auto=false,init=false){
  focusSpot=null;focusView=null
  if(!auto)stop()
  index=(i+stops.length)%stops.length;elapsed=0
  if(!init)travel(preset(index),auto?3.3:1.55)
- const [name,en]=stops[index]
+ const [name,en,,,,note]=stops[index]
  document.querySelector('h1').textContent=name;$('sub').textContent=en
  document.querySelector('#count b').textContent=pad(index+1);$('total').textContent=pad(stops.length)
  $('meter').style.setProperty('--progress',(index+1)*100/stops.length+'%')
  buttons.forEach((el,j)=>el.classList.toggle('active',index===j))
+ if($('archTitle'))$('archTitle').textContent=name+' · 建筑测绘与材料考据'
+ if($('archText'))$('archText').textContent=note||''
+ if(typeof updateArchStudy==='function')updateArchStudy(index)
 }
 select(0,false,true)
+function setArchOpen(open){
+ const card=$('archCard'),btn=$('archBtn')
+ if(!card||!btn)return
+ card.hidden=!open;btn.setAttribute('aria-expanded',String(open))
+}
+if($('archBtn'))$('archBtn').onclick=()=>setArchOpen($('archCard').hidden)
+if($('archClose'))$('archClose').onclick=()=>setArchOpen(false)
 $('play').onclick=()=>{
  if(playing){
   paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
@@ -67,7 +78,7 @@ $('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
 $('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=!showPins;lastPose=[]}
 $('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
 $('places').querySelector('button').onclick=()=>{$('places').hidden=true}
-const modalOpen=()=>$('atlas').open||$('about').open||$('project').open
+const modalOpen=()=>$('atlas').open||$('about').open||$('project').open||Boolean($('matModal')?.open)
 function bindModal(id,btn){
  const d=$(id);$(btn).onclick=()=>{if(walk.active)releaseCursor();stop();d.showModal()}
  d.querySelector('button').onclick=()=>d.close()
@@ -110,7 +121,8 @@ window.onkeydown=e=>{
  if(key===' '&&e.target.closest('#places'))return
  let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','-':'zout'})[key]
  if(action){e.preventDefault();$(action).click()}
- if(key==='escape')stop()
+ if(['1','2','3','4'].includes(key)){e.preventDefault();timeOfDay(Number(key)-1)}
+ if(key==='escape'){stop();setArchOpen(false)}
 }
 const blockers=buildingSolids
 function occluded(to){

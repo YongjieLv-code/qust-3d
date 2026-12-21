@@ -28,7 +28,7 @@ for k,(t,p) in ways.items():
  if h in ['unclassified','living_street','service','steps','footway','path']:
   add(k,'service' if h in ['unclassified','living_street','service'] else 'footway',w=10.4 if h=='unclassified' else 6 if h in ['living_street','service'] else 14 if k==372421478 else 3 if h=='steps' else 2.4,steps=h=='steps')
 
-for k,kind,name,h in [(382449323,'library','图书馆',4),(382382356,'ring','明德楼',6),(382382352,'hall','弘毅楼',5),(409017814,'food','北苑餐厅',3),(409018546,'food','南苑餐厅',3),(413618103,'food','颐海苑',3),(683558766,'arts','',4),(683558773,'study','数理与信息教学区',5),(683558774,'study','',5),(683558775,'study','',6)]:
+for k,kind,name,h in [(382449323,'library','图书馆',4),(382382356,'ring','明德楼',6),(382382352,'hall','弘毅楼',5),(409017814,'food','北苑餐厅',3),(409018546,'food','南苑餐厅',3),(413618103,'food','颐海苑',3),(683558766,'arts','',4),(683558773,'study','数理与信息教学区',6),(683558774,'study','',6),(683558775,'study','',6)]:
  add(k,kind,name,h)
 for k in range(683558767,683558771):add(k,'study','',5)
 for k in [388618523,388618524,388618525,*range(413620433,413620446),409017563,682709340,682711376,683558771,683558772]:

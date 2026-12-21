@@ -18,3 +18,4 @@
 ## 重建与测试
 
 在项目根目录运行 `node laoshan/build.mjs`（沿用仓库现有 npm 依赖）。`node laoshan/verify.mjs` 检查 17 个视角、昼夜、自动导览、键鼠和模拟触屏；`node laoshan/route.mjs` 复查实际步行，`node laoshan/inspect.mjs` 检查碰撞及从模型直接导出静帧。生成文件和截图均留在 laoshan 内。
+[逐栋外观考据与参数](考据与参数.md)列出 35 个轮廓的证据范围、模型层数、层高和开间。

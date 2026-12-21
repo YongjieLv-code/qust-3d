@@ -45,7 +45,7 @@ for(let z of [292.34,317.43]){
  sign('综合服务楼',288.35,adminBase+4.73,z+s*.31,7.21,1.01,s===1?0:PI,'#665241')
 }
 const artsP=geo(683558766),artsFloor=dem(32,99)-.33
-const artsH=shell(artsP,artsFloor,4,3.76,'#dad8d1',{strip:true,bay:4.74,slabs:true})
+const artsH=shell(artsP,artsFloor,schedule[683558766].floors,schedule[683558766].floorHeight,'#dad8d1',{strip:true,bay:schedule[683558766].bay,slabs:true})
 for(let k=0;k<13;k++){
  const a=.36+k*.2,x=32+39.1*cos(a),z=120-37.5*sin(a)
  box(x,artsH+.8,z,.61,1.68,.67,'#deddd2')
