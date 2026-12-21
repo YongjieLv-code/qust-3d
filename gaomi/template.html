@@ -1,7 +1,8 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>青岛科技大学 · 高密校区 ｜ 3D 校园漫游 · 实景比例版</title><style>__STYLE__</style></head>
 <body>
-<canvas id="world" aria-label="高密校区三维校园，拖动旋转，滚轮缩放，右键平移"></canvas>
+<canvas id="world" aria-label="高密校区三维校园，左键平移，滚轮定点缩放，右键旋转"></canvas>
 <div id="shade"></div>
+<div id="dragHint">左键平移　右键旋转　滚轮定点缩放</div>
 <div id="labels"></div>
 <header>
 <div class="brand"><div class="crest"><img alt="" src="data:image/png;base64,__LOGO__"></div><div><strong>青岛科技大学<span></span>高密校区</strong><small>QUST &nbsp;·&nbsp; GAOMI CAMPUS</small></div></div>
@@ -11,7 +12,7 @@
 </header>
 <dialog id="atlas" class="glass"><div class="head">高密校区 · 楼栋索引<button id="atlasClose" data-i="close" title="关闭平面图"></button></div>
 <svg id="site" viewBox="-475 -585 810 920" role="group" aria-label="校园平面图"></svg>
-<div id="mapFoot">点楼号定位，放大后可拖动<button id="mapMinus" data-i="minus" title="缩小平面图"></button><button id="mapPlus" data-i="plus" title="放大平面图"></button></div></dialog>
+<div id="mapFoot">拖动平移，滚轮或双指定点缩放<button id="mapMinus" data-i="minus" title="缩小平面图"></button><button id="mapPlus" data-i="plus" title="放大平面图"></button></div></dialog>
 <div id="side"><button id="mapBtn" class="glass" aria-label="校区平面图" title="校区平面图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6-14v17"/></svg></button>
 <button class="glass" id="north" title="朝向正北"><span id="dial">N<svg viewBox="0 0 20 28"><path fill="#ed644c" d="M10 0L18 18L10 14L2 18Z"/><path fill="#7192a2" d="M10 28L18 18L10 14L2 18Z"/></svg></span></button>
 <div class="glass stack"><button id="zin" data-i="plus" title="拉近"></button><button id="zout" data-i="minus" title="拉远"></button><button id="reset" data-i="target" title="恢复当前视角"></button></div>
@@ -26,7 +27,7 @@ __WALK__
 <aside id="places" class="glass" hidden><div class="head">漫游场景<button data-i="close" title="关闭场景"></button></div><div id="list"></div></aside>
 <dialog id="about" class="glass"><div class="head">高密校区 · 操作指南<button data-i="close" title="关闭"></button></div>
 <p>山东省高密市杏坛西街 1 号</p>
-<dl><dt>第一人称</dt><dd>按 P 切换步行和航拍。WASD 行走，按住 Shift 跑步。移动鼠标环视，Esc 释放鼠标。也可按住左键拖动，或用方向键环视。</dd><dt>步行地图</dt><dd>按 M 或点小地图选楼栋，抵达楼外。按 R 回到本次起点。</dd><dt>步行体验</dt><dd>B 切换步行起伏，V 开关脚步声，H 切换模拟行人。数字 1、2、3 切换光照。手机用左侧摇杆移动，滑动画面转向。</dd><dt>航拍旋转</dt><dd>按住左键拖动或单指滑动</dd><dt>缩放与平移</dt><dd>滚轮缩放、右键平移，或双指操作</dd><dt>切换场景</dt><dd>点击地标或场景列表，点右侧地图可选楼号</dd><dt>自动导览</dt><dd>空格键播放或暂停，拖动可接管视角</dd><dt>航拍按键</dt><dd>R 复位，M 标注，F 全屏，Esc 关闭</dd></dl>
+<dl><dt>第一人称</dt><dd>按 P 切换步行和航拍。WASD 行走，按住 Shift 跑步。移动鼠标环视，Esc 释放鼠标。也可按住左键拖动，或用方向键环视。</dd><dt>步行地图</dt><dd>按 M 或点小地图选楼栋，抵达楼外。按 R 回到本次起点。</dd><dt>步行体验</dt><dd>B 切换步行起伏，V 开关脚步声，H 切换模拟行人。数字 1、2、3 切换光照。手机用左侧摇杆移动，滑动画面转向。</dd><dt>航拍旋转</dt><dd>右键或 Shift 加左键拖动</dd><dt>缩放与平移</dt><dd>左键或单指拖动平移，滚轮围绕指针缩放，双指围绕中点缩放</dd><dt>切换场景</dt><dd>点击地标或场景列表，点右侧地图可选楼号</dd><dt>自动导览</dt><dd>空格键播放或暂停，拖动可接管视角</dd><dt>航拍按键</dt><dd>R 复位，M 标注，F 全屏，Esc 关闭</dd></dl>
 <div id="peopleRow"><span>校园行人和跑者</span><button id="peopleBtn" data-i="people" title="显示或隐藏模拟行人"></button></div>
 </dialog>
 <dialog id="project" class="glass"><div class="head">关于 · 青岛科技大学 3D 校园<button data-i="close" title="关闭"></button></div>

@@ -70,3 +70,9 @@ kbd{font:600 11px system-ui;border:1px solid #ffffff65;border-radius:4px;padding
 @media(max-width:345px){#walkMode{padding:0 6px}#play{padding:0 7px}#play svg{display:none}}
 @media(max-height:535px){.useTouch #walkMap{top:58px;width:70px;height:70px}.useTouch #where{top:74px;left:calc(var(--pad) + 78px)}.useTouch #stick{width:90px;height:90px}#walkHint{top:23%}.useTouch #walkHint{top:43%}}
 
+
+#labels button,#site{touch-action:none}
+#site{cursor:grab}#site:active{cursor:grabbing}
+#dragHint{position:fixed;bottom:calc(var(--bottom) + 69px);left:50%;transform:translateX(-50%);color:white;background:#102d3cbf;font-size:12px;white-space:nowrap;border-radius:20px;padding:7px 15px;pointer-events:none}
+.onFoot #dragHint,body:has(#places:not([hidden])) #dragHint{display:none}
+@media(pointer:coarse),(max-width:900px),(max-height:540px){#dragHint{display:none}}

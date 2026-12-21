@@ -10,4 +10,3 @@
 
 @media(max-width:380px){#list button{font-size:12px;padding-left:7px;gap:5px}#sub{letter-spacing:1.65px}}
 @media(min-width:901px) and (max-width:1140px){#caption{bottom:calc(var(--bottom) + 76px)}}
-#labels button{touch-action:manipulation}

@@ -14,7 +14,7 @@ for(const id of new Set([...Object.keys(plan),...Object.keys(facades)])){
   throw new Error('Invalid facade parameters '+id)
  if(cfg.family==='eastLab'&&(cfg.floors!==6||plan[id].h!==6))throw new Error('D block storeys '+id)
 }
-const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','walk']
+const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','../shared/gestures','walk']
  .map(x=>read(x+'.part')).join('\n').replace('__CROWNS__', JSON.stringify(Array.from({length:5},(_,i)=>'data:image/webp;base64,'+b64('../shared/crown'+i+'.webp'))))
 const r=await build({stdin:{contents:source,resolveDir:process.cwd(),sourcefile:'laoshan.js'},bundle:true,format:'iife',target:'es2020',minify:true,write:false,legalComments:'none'})
 const output=read('template.html').replace('__WALK__',()=>read('../shared/walk-ui.html').replaceAll('明镜湖畔','松岭路东门')).replace('__STYLE__',()=>read('../shared/style.css')+'\n'+read('laoshan.css')).replace('__LOGO__',b64('../shared/logo.png')).replace('__JS__',()=>r.outputFiles[0].text.replace(/<\/script/gi,'<\\/script')).replace('__LICENSE__',read('../node_modules/three/LICENSE')).replace('__SKY__',b64('../shared/sky.webp'))
