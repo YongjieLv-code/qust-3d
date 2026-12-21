@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 
 const read=p=>fs.readFileSync(p,'utf8'), b64=p=>fs.readFileSync(p).toString('base64')
-const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','../shared/gestures','walk']
+const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','../shared/gestures','walk','../shared/walk-controls']
  .map(x=>read(x+'.part')).join('\n').replace('__CROWNS__', JSON.stringify(Array.from({length:5},(_,i)=>'data:image/webp;base64,'+b64('../shared/crown'+i+'.webp'))))
 
 const code=source+'\nwindow.modelStudy={camera,scene,renderer,walkwayHeight,freePoint,moveBy,starts,spawn,walk,updateDistanceBands,skyMap,buildingSolids,pondFoot,interior};'

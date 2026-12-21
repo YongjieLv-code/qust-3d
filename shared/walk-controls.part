@@ -1,0 +1,97 @@
+// Pointer ownership is independent for the stick, look surface and sprint button.
+const stickPad=$('stick'),thumbKnob=$('knob'),runButton=$('sprint')
+let stickLayout=null,runPointer=null,stickRun=false
+function resetStick(){
+ walk.stickID=null;walk.stickX=walk.stickY=0
+ stickLayout=null;stickRun=false
+ thumbKnob.style.transform=''
+ stickPad.classList.remove('running','steering')
+}
+function clearControls(){
+ walk.keys.clear();walk.drag=null;runPointer=null
+ walk.vx=walk.vz=walk.weight=walk.forwardSpeed=walk.sideSpeed=0
+ walk.yawTarget=walk.bearing;walk.pitchTarget=walk.pitch
+ resetStick()
+}
+function walkPointerDown(e){
+ if(locked()||walk.drag||e.button!==0)return
+ const touch=e.pointerType==='touch'
+ if(touch){walk.touch=true;body.classList.add('useTouch')}
+ const gain=touch?clamp(2.55/Math.min(innerWidth,innerHeight),.004,.0075):.0036
+ walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,gain,touch}
+ world.setPointerCapture(e.pointerId)
+}
+function walkPointerMove(e){
+ const p=walk.drag
+ if(locked()||!p||p.id!==e.pointerId)return
+ const dx=e.clientX-p.x,dy=e.clientY-p.y
+ // Ignore initial contact jitter. Keep pitch less sensitive than heading.
+ if(p.touch&&!p.travel&&dx*dx+dy*dy<4)return
+ aim(dx,dy*(p.touch?.72:1),p.gain)
+ p.travel+=Math.abs(dx)+Math.abs(dy);p.x=e.clientX;p.y=e.clientY
+}
+function walkPointerEnd(e){
+ if(e.pointerId!==walk.drag?.id)return
+ if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
+ walk.drag=null
+}
+function stickMove(e){
+ if(e.pointerId!==walk.stickID||!stickLayout)return
+ const {cx,cy,r}=stickLayout,x=e.clientX-cx,y=e.clientY-cy
+ const length=Math.hypot(x,y),unit=1/Math.max(.001,length)
+ const amount=clamp((length/r-.12)/.88,0,1)
+ const speed=amount*(.54+.46*amount)
+ walk.stickX=x*unit*speed;walk.stickY=y*unit*speed
+ // Beyond the rim, use separate engage/release thresholds to avoid speed chatter.
+ const run=-y>r*(stickRun?1.22:1.68)&&-y*unit>(stickRun?.61:.8)
+ if(run!==stickRun){stickRun=run;stickPad.classList.toggle('running',run)}
+ const travel=unit*r*amount
+ thumbKnob.style.transform='translate3d('+x*travel+'px,'+y*travel+'px,0)'
+}
+stickPad.onpointerdown=e=>{
+ if(walk.stickID!==null)return
+ const rect=stickPad.getBoundingClientRect()
+ stickLayout={cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,r:rect.width*.31}
+ walk.stickID=e.pointerId;stickPad.setPointerCapture(e.pointerId)
+ stickPad.classList.add('steering');stickMove(e)
+}
+stickPad.onpointermove=stickMove
+stickPad.onpointerup=stickPad.onpointercancel=stickPad.onlostpointercapture=e=>{
+ if(e.pointerId===walk.stickID)resetStick()
+}
+runButton.onpointerdown=e=>{
+ if(runPointer!==null)return
+ runPointer=e.pointerId;runButton.setPointerCapture(e.pointerId)
+}
+runButton.onpointerup=runButton.onpointercancel=runButton.onlostpointercapture=e=>{
+ if(e.pointerId===runPointer)runPointer=null
+}
+window.addEventListener('resize',()=>{if(walk.active&&walk.touch)clearControls()})
+
+// Filter thumb speed in camera-local axes. Turning no longer creates sideways drift.
+function advanceWalker(w,dt,held,smooth){
+ const start=w.bearing
+ w.bearing=smooth(start,w.yawTarget,w.touch?32:43)
+ w.pitch=smooth(w.pitch,w.pitchTarget,w.touch?28:43)
+ const u=held('KeyD')-held('KeyA')+w.stickX,v=held('KeyW')-held('KeyS')-w.stickY
+ const running=stickRun||runPointer!==null||held('ShiftLeft')||held('ShiftRight')
+ const factor=(running?4.65:1.72)/Math.max(1,Math.hypot(u,v))
+ if(w.touch){
+  const rate=u||v?12:24
+  const n=Math.max(1,Math.ceil(dt*50)),step=dt/n
+  for(let j=0;j<n;j++){
+   const heading=mix(start,w.bearing,(j+.5)/n)
+   w.sideSpeed=smooth(w.sideSpeed,u*factor,rate/n)
+   w.forwardSpeed=smooth(w.forwardSpeed,v*factor,rate/n)
+   w.vx=w.sideSpeed*cos(heading)+w.forwardSpeed*sin(heading)
+   w.vz=w.sideSpeed*sin(heading)-w.forwardSpeed*cos(heading)
+   if(w.vx||w.vz)moveBy(w,w.vx*step,w.vz*step)
+  }
+ }else{
+  const a=w.bearing
+  w.vx=smooth(w.vx,(u*cos(a)+v*sin(a))*factor,u||v?8:16)
+  w.vz=smooth(w.vz,(u*sin(a)-v*cos(a))*factor,u||v?8:16)
+  if(w.vx||w.vz)moveBy(w,w.vx*dt,w.vz*dt)
+ }
+ return running
+}

@@ -73,6 +73,18 @@ kbd{font:600 11px system-ui;border:1px solid #ffffff65;border-radius:4px;padding
 
 #labels button,#site{touch-action:none}
 #site{cursor:grab}#site:active{cursor:grabbing}
+#orbitToggle{touch-action:manipulation;display:none;font-size:12px;min-width:46px;height:39px;padding:0 7px;gap:0}
+#orbitToggle[aria-pressed=true]{background:#076e69;color:white}
+@media(any-pointer:coarse){#orbitToggle{display:inline-flex}}
 #dragHint{position:fixed;bottom:calc(var(--bottom) + 69px);left:50%;transform:translateX(-50%);color:white;background:#102d3cbf;font-size:12px;white-space:nowrap;border-radius:20px;padding:7px 15px;pointer-events:none}
 .onFoot #dragHint,body:has(#places:not([hidden])) #dragHint{display:none}
 @media(pointer:coarse),(max-width:900px),(max-height:540px){#dragHint{display:none}}
+.useTouch #stick{width:clamp(108px,29vw,132px);height:auto;aspect-ratio:1;left:max(22px,env(safe-area-inset-left));bottom:calc(var(--bottom) + 10px);background:radial-gradient(circle,#15354770 11%,#fff6 12%,#15354777 14% 58%,#fff3 59%,#14314277 61%);box-shadow:0 3px 15px #102d3c26}
+.useTouch #stick:before{content:'⌃';position:absolute;top:1px;color:white;font-size:17px}
+.useTouch #stick.steering:after{content:'↑ 跑步';position:absolute;bottom:calc(100% + 6px);background:#103342ad;color:#fff;font-size:11px;border-radius:12px;padding:3px 9px;pointer-events:none}
+.useTouch #stick.running:after{content:'跑步中';background:#076e69}
+.useTouch #stick.running{border-color:#70f4da;box-shadow:0 0 0 4px #0e897980}
+.useTouch #knob{width:39%;height:39%;background:#ffffffe5;pointer-events:none;will-change:transform}
+.useTouch #stick:not(.steering) #knob{transition:transform .1s ease-out}
+@media(max-height:535px){.useTouch #stick{width:94px;bottom:calc(var(--bottom) + 5px)}}
+@media(prefers-reduced-motion:reduce){.useTouch #stick:not(.steering) #knob{transition:none}}

@@ -114,13 +114,15 @@ function occluded(to){
  return false
 }
 const tmp=new V()
+let pinWidthsReset=true
 function markers(){
  if(!showPins)return
  let busy=[]
  const W=innerWidth,H=innerHeight,near=W<620
+ if(pinWidthsReset){for(const {el} of pins)pinWidths.set(el,el.offsetWidth||92);pinWidthsReset=false}
  for(const {pt,el,i} of pins){
   tmp.copy(pt).project(camera)
-  const x=(tmp.x+1)*W*.5,y=(1-tmp.y)*H*.5,w=el.offsetWidth||92
+  const x=(tmp.x+1)*W*.5,y=(1-tmp.y)*H*.5,w=pinWidths.get(el)||92
   let ok=tmp.z<1&&tmp.z>0&&x>w/2+12&&x<W-w/2-10&&y>(near?112:132)&&y<H-92&&
    !busy.some(([u,v,r])=>Math.abs(y-v)<58&&Math.abs(u-x)<(r+w)*.5+12)
   const dist=camera.position.distanceTo(pt)
@@ -133,20 +135,25 @@ function markers(){
  }
 }
 let quality=software?.53:1,stableWindows=0
+const viewFloor=(x,z)=>level(x,z)+2
 function resize(){
+ pinWidthsReset=true
  camera.aspect=innerWidth/innerHeight
  camera.fov=walk.active?(camera.aspect<1?77:clamp(2*Math.atan(1.047/camera.aspect)*180/PI,55,74)):(camera.aspect<1?50:44)
  camera.updateProjectionMatrix()
- renderer.setPixelRatio(Math.min(devicePixelRatio,software?1:1.85,Math.sqrt(3400000/(innerWidth*innerHeight)))*quality)
- renderer.setSize(innerWidth,innerHeight,false);lastPose=[]
+ const ratio=Math.min(lowRes?1.25:Infinity,Math.min(devicePixelRatio,software?1:1.85,Math.sqrt(3400000/(innerWidth*innerHeight)))*quality)
+ if(renderer.getPixelRatio()!==ratio||world.width!==Math.floor(innerWidth*ratio)||world.height!==Math.floor(innerHeight*ratio))
+  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+ lastPose=[]
 }
-window.addEventListener('resize',()=>{resize();if(!walk.active&&!pointers.size&&!playing&&!paused)travel(preset(index),.62)})
+window.addEventListener('resize',()=>{cancelView();resize()})
 
 let last=0,measure=0,frames=0,lastDraw=0
 function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
  if(document.hidden||modalOpen())return
+ gestureFrame()
  let moved
  if(walk.active)moved=updateWalk(dt,now)
  else{
@@ -171,8 +178,7 @@ function frame(now){
    const [x,y,z,r,a,e]=state
    const near=clamp((r-175)*.05,.45,115)
    if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
-   camera.position.set(x+r*cos(e)*sin(a),Math.max(level(x+r*cos(e)*sin(a),z+r*cos(e)*cos(a))+2,y+r*sin(e)),z+r*cos(e)*cos(a))
-   camera.lookAt(x,y,z);camera.updateMatrixWorld();dirty=true;lastPose=state.slice()
+   viewPose(camera,state);dirty=true;lastPose=state.slice()
    scene.fog.density=clamp(.00052-r*.00000013,.00023,.00054)
    $('dial').style.transform='rotate('+a+'rad)'
    markers()

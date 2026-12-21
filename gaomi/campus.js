@@ -1886,13 +1886,15 @@ function occluded(to){
  return false
 }
 const tmp=new V()
+let pinWidthsReset=true
 function markers(){
  if(!showPins)return
  let busy=[]
  const W=innerWidth,H=innerHeight,near=W<620
+ if(pinWidthsReset){for(const {el} of pins)pinWidths.set(el,el.offsetWidth||92);pinWidthsReset=false}
  for(const {pt,el,i} of pins){
   tmp.copy(pt).project(camera)
-  const x=(tmp.x+1)*W*.5,y=(1-tmp.y)*H*.5, w=el.offsetWidth||92
+  const x=(tmp.x+1)*W*.5,y=(1-tmp.y)*H*.5, w=pinWidths.get(el)||92
   let ok=tmp.z<1&&tmp.z>0&&x>w/2+12&&x<W-w/2-10&&y>(near?112:132)&&y<H-92&&
    !busy.some(([u,v,r])=>Math.abs(y-v)<58&&Math.abs(u-x)<(r+w)*.5+12)
   const dist=camera.position.distanceTo(pt)
@@ -1905,15 +1907,19 @@ function markers(){
  }
 }
 let quality=1,stableWindows=0
+const viewFloor=(x,z)=>1.7
 function resize(){
+ pinWidthsReset=true
  camera.aspect=innerWidth/innerHeight
  camera.fov=walk.active?(camera.aspect<1?77:clamp(2*Math.atan(1.047/camera.aspect)*180/PI,55,74)):(camera.aspect<1?50:44)
  camera.updateProjectionMatrix()
  reflectionInvalid=true
- renderer.setPixelRatio(Math.min(devicePixelRatio,1.85,Math.sqrt(3400000/(innerWidth*innerHeight)))*quality)
- renderer.setSize(innerWidth,innerHeight,false);lastPose=[]
+ const ratio=Math.min(lowRes?1.25:Infinity,Math.min(devicePixelRatio,1.85,Math.sqrt(3400000/(innerWidth*innerHeight)))*quality)
+ if(renderer.getPixelRatio()!==ratio||world.width!==Math.floor(innerWidth*ratio)||world.height!==Math.floor(innerHeight*ratio))
+  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+ lastPose=[]
 }
-window.addEventListener('resize',()=>{resize();if(!walk.active&&!pointers.size&&!playing&&!paused)travel(preset(index),.62)})
+window.addEventListener('resize',()=>{cancelView();resize()})
 const frustum=new T.Frustum(),pv=new T.Matrix4()
 let lakeInView=true
 let last=0,measure=0,frames=0,lastDraw=0
@@ -1921,6 +1927,7 @@ function frame(now){
  requestAnimationFrame(frame)
  let dt=Math.min(.25,(now-last)*.001);last=now
  if(document.hidden||modalOpen())return
+ gestureFrame()
  let moved
  if(walk.active)moved=updateWalk(dt,now)
  else{
@@ -1945,8 +1952,7 @@ function frame(now){
   const [x,y,z,r,a,e]=state
   const near=clamp((r-175)*.05,.45,115)
   if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
-  camera.position.set(x+r*cos(e)*sin(a),Math.max(1.7,y+r*sin(e)),z+r*cos(e)*cos(a))
-  camera.lookAt(x,y,z);camera.updateMatrixWorld();dirty=true;lastPose=state.slice()
+  viewPose(camera,state);dirty=true;lastPose=state.slice()
 
   scene.fog.density=clamp(.00116-r*.00000085,Math.min(.00036,.32/r),.0011)
   $('dial').style.transform='rotate('+a+'rad)'
@@ -2053,8 +2059,8 @@ atlas.onclick=e=>{const r=atlas.getBoundingClientRect();if(e.clientX<r.left||e.c
 const pickRay=new T.Raycaster(),pointers=new Map()
 const pickShells=[]
 scene.traverse(o=>{if(o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
-function anchorAt(x,y){
- pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},camera)
+function anchorAt(x,y,view=camera){
+ pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},view)
  const {ray}=pickRay,hit=pickRay.intersectObjects(pickShells,false)[0]
  const max=Math.min(hit?.distance??Infinity,state[3]*2.7),pt=new V()
  let prev=0
@@ -2074,7 +2080,7 @@ function anchorAt(x,y){
  }
  if(hit&&hit.distance<=max)return hit.point
  // Sky and distant hills use the plane through the orbit centre.
- return ray.at(state[3]/-ray.direction.clone().applyQuaternion(camera.quaternion.clone().invert()).z,pt)
+ return ray.at(state[3]/-ray.direction.clone().applyQuaternion(view.quaternion.clone().invert()).z,pt)
 }
 function wheelFactor(e){
  return Math.exp(clamp(e.deltaY*(e.deltaMode===1?.033:e.deltaMode===2?.4:.00125),-.43,.43))
@@ -2089,56 +2095,111 @@ function zoom(k,anchor){
  goal[3]=r
 }
 $('zin').onclick=()=>zoom(.78);$('zout').onclick=()=>zoom(1/.78)
+const orbitToggle=document.createElement('button')
+orbitToggle.id='orbitToggle'
+orbitToggle.className='glass'
+orbitToggle.textContent='旋转'
+orbitToggle.setAttribute('aria-label','单指旋转视角')
+orbitToggle.setAttribute('aria-pressed','false')
+function toggleOrbit(){
+ const enabled=orbitToggle.getAttribute('aria-pressed')!=='true'
+ orbitToggle.setAttribute('aria-pressed',String(enabled))
+ orbitToggle.textContent=enabled?'✓ 旋转':'旋转'
+}
+$('north').after(orbitToggle)
+orbitToggle.onpointerdown=e=>{if(e.isPrimary&&e.button===0)toggleOrbit()}
+orbitToggle.onclick=e=>{if(e.detail===0)toggleOrbit()}
 function midSpan(points){
  const [a,b]=points.values()
- return b?{x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(4,Math.hypot(a.x-b.x,a.y-b.y))}:{x:a.x,y:a.y,d:1}
+ return b?{angle:Math.atan2(b.y-a.y,b.x-a.x),x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(4,Math.hypot(a.x-b.x,a.y-b.y))}:{x:a.x,y:a.y,d:1}
 }
-let dragDepth=0,dragged=false
-function measureDrag(){
+// Solve from the original pose, even when several pointer events arrive per frame.
+const gestureView=camera.clone(),offset3=new V(),pinWidths=new WeakMap()
+let gesture=null,dragged=false,pendingMotion=false,lowRes=false,restoreAt=0
+function viewPose(view,v){
+ const [x,y,z,r,a,e]=v
+ const X=x+r*cos(e)*sin(a),Z=z+r*cos(e)*cos(a)
+ view.position.set(X,Math.max(viewFloor(X,Z),y+r*sin(e)),Z)
+ view.lookAt(x,y,z)
+ view.updateMatrixWorld()
+}
+function startGesture(){
+ gesture=null
  if(!pointers.size)return
- const {x,y}=midSpan(pointers)
- dragDepth=-anchorAt(x,y).applyMatrix4(camera.matrixWorldInverse).z
+ const start=midSpan(pointers),first=pointers.values().next().value
+ gestureView.copy(camera,false)
+ viewPose(gestureView,state)
+ const anchor=anchorAt(start.x,start.y,gestureView)
+ const depth=-offset3.copy(anchor).applyMatrix4(gestureView.matrixWorldInverse).z
+ gesture={start,anchor,depth,pose:state.slice(),rotate:first.rotate,touch:first.touch,
+  lastAngle:start.angle,turn:0,unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
 }
-function pan(dx,dy){
- const unit=2*Math.tan(camera.fov*PI/360)*dragDepth/innerHeight
- const delta=new V(-dx*unit,dy*unit,0).applyQuaternion(camera.quaternion)
- for(let i=0;i<3;i++)goal[i]+=delta.getComponent(i)
+function flushGesture(){
+ if(!pendingMotion||!gesture)return
+ pendingMotion=false
+ const g=gesture,m=midSpan(pointers),v=g.pose.slice()
+ const dx=m.x-g.start.x,dy=m.y-g.start.y
+ if(g.touch)restoreAt=performance.now()+240
+ if(pointers.size===1&&g.rotate){
+  const gain=g.touch?clamp(3.1/Math.min(innerHeight,innerWidth),.004,.008):.006
+  v[4]-=dx*gain
+  v[5]=clamp(v[5]+dy*gain*.8,.025,1.52)
+ }else{
+  if(pointers.size===2){
+   if(m.d>=28&&g.start.d>=28)g.turn+=shortest(m.angle-g.lastAngle)
+   g.lastAngle=m.angle
+   // Ignore tiny twists during a straight pinch, with no jump at the threshold.
+   v[4]+=Math.sign(g.turn)*Math.max(0,Math.abs(g.turn)-.019)
+   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),12,Math.max(1550,preset(stops.length-1)[3]))
+  }
+  const depth=g.depth*v[3]/g.pose[3]
+  // Reconstruct the focus from the screen ray at the new angle and depth.
+  offset3.set((m.x-innerWidth/2)*g.unit*depth,(innerHeight/2-m.y)*g.unit*depth,v[3]-depth)
+  offset3.applyAxisAngle(axisRight,-v[5]).applyAxisAngle(axisUp,v[4])
+  v[0]=g.anchor.x-offset3.x;v[1]=g.anchor.y-offset3.y;v[2]=g.anchor.z-offset3.z
+ }
+ const X=v[0]+v[3]*cos(v[5])*sin(v[4]),Z=v[2]+v[3]*cos(v[5])*cos(v[4])
+ v[1]=Math.max(viewFloor(X,Z)-v[3]*sin(v[5]),v[1])
+ state=v;goal=v.slice()
+}
+const axisRight=new V(1,0,0),axisUp=new V(0,1,0)
+function gestureFrame(){
+ if(!walk.active)flushGesture()
+ const time=performance.now()
+ if(walk.active&&walk.touch&&(walk.stickX||walk.stickY||walk.drag?.travel))restoreAt=time+320
+ const moving=time<restoreAt
+ if(moving!==lowRes){
+  lowRes=moving
+  if(devicePixelRatio>1.25&&quality>.68)resize()
+ }
 }
 function beginView(e){
  if(walk.active)return walkPointerDown(e)
  if(pointers.size>=2)return
+ flushGesture()
  if(!pointers.size){stop();goal=state.slice();dragged=false}
+ else dragged=true
  e.currentTarget.setPointerCapture(e.pointerId)
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,rotate:e.button===2||e.shiftKey,travel:0})
- measureDrag()
+ const touch=e.pointerType==='touch'
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,
+  rotate:(touch&&orbitToggle.getAttribute('aria-pressed')==='true')||e.button===2||e.shiftKey})
+ startGesture()
 }
-window.addEventListener('blur',()=>pointers.clear())
+function cancelView(){pointers.clear();gesture=null;pendingMotion=false;restoreAt=0}
+window.addEventListener('blur',cancelView)
 function moveView(e){
  if(walk.active)return walkPointerMove(e)
  const p=pointers.get(e.pointerId);if(!p)return
- const before=midSpan(pointers),dx=e.clientX-p.x,dy=e.clientY-p.y
- p.x=e.clientX;p.y=e.clientY;p.travel+=Math.hypot(dx,dy)
- if(!dragged&&p.travel<4&&pointers.size===1&&e.currentTarget!==world)return
- dragged=true
- if(pointers.size===2){
-  const after=midSpan(pointers)
-  const unit=2*Math.tan(camera.fov*PI/360)*dragDepth/innerHeight
-  const anchor=new V((before.x-innerWidth/2)*unit,(innerHeight/2-before.y)*unit,-dragDepth).applyMatrix4(camera.matrixWorld)
-  const r=goal[3]
-  zoom(before.d/after.d,anchor)
-  dragDepth*=goal[3]/r
-  pan(after.x-before.x,after.y-before.y)
- }else if(p.rotate){
-  goal[4]-=dx*.006;goal[5]=clamp(goal[5]+dy*.0048,.025,1.52)
- }else pan(dx,dy)
- // Direct manipulation must not lag behind the fingers.
- const minY=walkwayHeight(goal[0]+goal[3]*cos(goal[5])*sin(goal[4]),goal[2]+goal[3]*cos(goal[5])*cos(goal[4]))+2
- goal[1]=Math.max(minY-goal[3]*sin(goal[5]),goal[1])
- state=goal.slice()
+ p.x=e.clientX;p.y=e.clientY
+ if(!dragged&&Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)<(p.touch?4:2))return
+ dragged=true;pendingMotion=true
 }
 function endView(e){
  if(walk.active)return walkPointerEnd(e)
- if(pointers.delete(e.pointerId))measureDrag()
+ if(!pointers.has(e.pointerId))return
+ flushGesture()
+ pointers.delete(e.pointerId)
+ startGesture()
 }
 for(const el of [world,...pins.map(p=>p.el)]){
  el.onwheel=e=>{
@@ -2220,10 +2281,6 @@ const setHint=(text,delay=3700)=>{
  clearTimeout(walk.hintTimer);el.textContent=text;el.classList.add('show')
  if(delay)walk.hintTimer=setTimeout(()=>el.classList.remove('show'),delay)
 }
-function clearControls(){
- walk.keys.clear();walk.drag=null;walk.stickID=null;walk.vx=walk.vz=walk.weight=walk.stickX=walk.stickY=0
- $('knob').style.transform=''
-}
 function releaseCursor(){
  clearControls()
  if(locked())document.exitPointerLock()
@@ -2288,7 +2345,7 @@ function spawn(info,spot=null){
 function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
- stop();pointers.clear();clearControls()
+ stop();cancelView();clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)
  $('labels').hidden=on||!showPins
@@ -2296,7 +2353,7 @@ function setMode(on){
   if(focusView)spawn(starts[index],focusSpot)
   else spawn(starts[index])
   $('walkHud').hidden=false
-  setHint(walk.touch?'左侧摇杆移动 · 滑动画面环视 · 点小地图换起点':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
+  setHint(walk.touch?'左手推杆行走 · 向前推出圆圈跑步 · 右手滑动转向':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
   grabCursor()
  }else{
   releaseCursor();body.classList.remove('captured')
@@ -2318,39 +2375,6 @@ function moveToSpot(s){
  spawn(starts[s.n],s)
  setHint(walk.source+' · '+(walk.touch?'滑动环视':'点击画面继续环视'))
 }
-function walkPointerDown(e){
- if(locked())return
- if(e.pointerType==='touch'){walk.touch=true;body.classList.add('useTouch')}
- if(walk.drag||e.button!==0)return
- walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0}
- world.setPointerCapture(e.pointerId)
-}
-function walkPointerMove(e){
- const p=walk.drag
- if(locked()||!p||p.id!==e.pointerId)return
- const dx=e.clientX-p.x,dy=e.clientY-p.y
- aim(dx,dy,e.pointerType==='touch'?.0048:.0036)
- p.travel+=Math.abs(dx)+Math.abs(dy);p.x=e.clientX;p.y=e.clientY
-}
-function walkPointerEnd(e){
- if(e.pointerId!==walk.drag?.id)return
- if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
- walk.drag=null
-}
-function stickMove(e){
- if(e.pointerId!==walk.stickID)return
- const r=$('stick').getBoundingClientRect(),x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5
- let d=Math.max(Math.hypot(x,y),r.width*.32)
- walk.stickX=x/d;walk.stickY=y/d
- $('knob').style.transform='translate('+walk.stickX*32+'px,'+walk.stickY*32+'px)'
-}
-$('stick').onpointerdown=e=>{walk.stickID=e.pointerId;$('stick').setPointerCapture(e.pointerId);stickMove(e)}
-$('stick').onpointermove=stickMove
-$('stick').onpointerup=$('stick').onlostpointercapture=$('stick').onpointercancel=e=>{
- if(e.pointerId===walk.stickID){walk.stickID=null;walk.stickX=walk.stickY=0;$('knob').style.transform=''}
-}
-$('sprint').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);walk.keys.add('ShiftLeft')}
-$('sprint').onpointerup=$('sprint').onlostpointercapture=$('sprint').onpointercancel=()=>walk.keys.delete('ShiftLeft')
 $('walkMode').onclick=()=>setMode(true)
 $('leaveWalk').onclick=()=>setMode(false)
 $('walkMap').onclick=openAtlas
@@ -2484,31 +2508,123 @@ function updateWalk(dt,now){
  w.yawTarget+=(held('ArrowRight')-held('ArrowLeft'))*1.75*dt
  w.pitchTarget=clamp(w.pitchTarget+(held('ArrowUp')-held('ArrowDown'))*1.4*dt,-1.4,1.41)
  const smooth=(a,b,k)=>Math.abs(a-b)<.00002?b:mix(a,b,1-Math.exp(-dt*k))
- w.bearing=smooth(w.bearing,w.yawTarget,43);w.pitch=smooth(w.pitch,w.pitchTarget,43)
- let u=held('KeyD')-held('KeyA')+w.stickX,v=held('KeyW')-held('KeyS')-w.stickY
- const running=keys.has('ShiftLeft')||keys.has('ShiftRight')
- const factor=(running?4.65:1.72)/Math.max(1,Math.hypot(u,v)),a=w.bearing
- w.vx=smooth(w.vx,(u*cos(a)+v*sin(a))*factor,u||v?8:16)
- w.vz=smooth(w.vz,(u*sin(a)-v*cos(a))*factor,u||v?8:16)
  const prevX=w.x,prevZ=w.z
- if(w.vx||w.vz)moveBy(w,w.vx*dt,w.vz*dt)
+ const running=advanceWalker(w,dt,held,smooth),a=w.bearing
  const dist=Math.hypot(w.x-prevX,w.z-prevZ)
  w.floor=smooth(w.floor,walkwayHeight(w.x,w.z),17)
  w.weight=smooth(w.weight,clamp(dist/(dt||1)/1.72,0,1.55),14)
  w.phase+=dist*PI/(running?1.48:.86)
  if(w.step!==Math.floor(w.phase/PI)){w.step=Math.floor(w.phase/PI);footfall(running)}
- const bob=w.bob?w.weight:0,y=w.floor+1.64-.024*cos(w.phase*2)*bob,sway=.021*sin(w.phase)*bob
+ const bob=w.bob?w.weight*(w.touch?.56:1):0,y=w.floor+1.64-.024*cos(w.phase*2)*bob,sway=.021*sin(w.phase)*bob
  const pose=[w.x+sway*cos(a),y,w.z+sway*sin(a),a,w.pitch,bob*sin(w.phase)*.0016]
  const moved=w.draw||pose.some((n,i)=>n!==lastPose[i])
  if(!moved){if(w.mapAt>0&&now>w.mapAt){showLocalMap();w.mapAt=0}return false}
  w.draw=false;lastPose=pose
  camera.position.set(pose[0],y,pose[2]);camera.rotation.set(w.pitch,-a,pose[5],'YXZ')
  camera.updateMatrixWorld();scene.fog.density=.00148;dirty=true
- if(now>w.mapAt||w.mapAt===0){showLocalMap();w.mapAt=now+66}
+ if(now>w.mapAt||w.mapAt===0){showLocalMap();w.mapAt=now+(w.touch?100:66)}
  return true
 }
 
 resize()
+
+// Pointer ownership is independent for the stick, look surface and sprint button.
+const stickPad=$('stick'),thumbKnob=$('knob'),runButton=$('sprint')
+let stickLayout=null,runPointer=null,stickRun=false
+function resetStick(){
+ walk.stickID=null;walk.stickX=walk.stickY=0
+ stickLayout=null;stickRun=false
+ thumbKnob.style.transform=''
+ stickPad.classList.remove('running','steering')
+}
+function clearControls(){
+ walk.keys.clear();walk.drag=null;runPointer=null
+ walk.vx=walk.vz=walk.weight=walk.forwardSpeed=walk.sideSpeed=0
+ walk.yawTarget=walk.bearing;walk.pitchTarget=walk.pitch
+ resetStick()
+}
+function walkPointerDown(e){
+ if(locked()||walk.drag||e.button!==0)return
+ const touch=e.pointerType==='touch'
+ if(touch){walk.touch=true;body.classList.add('useTouch')}
+ const gain=touch?clamp(2.55/Math.min(innerWidth,innerHeight),.004,.0075):.0036
+ walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,gain,touch}
+ world.setPointerCapture(e.pointerId)
+}
+function walkPointerMove(e){
+ const p=walk.drag
+ if(locked()||!p||p.id!==e.pointerId)return
+ const dx=e.clientX-p.x,dy=e.clientY-p.y
+ // Ignore initial contact jitter. Keep pitch less sensitive than heading.
+ if(p.touch&&!p.travel&&dx*dx+dy*dy<4)return
+ aim(dx,dy*(p.touch?.72:1),p.gain)
+ p.travel+=Math.abs(dx)+Math.abs(dy);p.x=e.clientX;p.y=e.clientY
+}
+function walkPointerEnd(e){
+ if(e.pointerId!==walk.drag?.id)return
+ if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
+ walk.drag=null
+}
+function stickMove(e){
+ if(e.pointerId!==walk.stickID||!stickLayout)return
+ const {cx,cy,r}=stickLayout,x=e.clientX-cx,y=e.clientY-cy
+ const length=Math.hypot(x,y),unit=1/Math.max(.001,length)
+ const amount=clamp((length/r-.12)/.88,0,1)
+ const speed=amount*(.54+.46*amount)
+ walk.stickX=x*unit*speed;walk.stickY=y*unit*speed
+ // Beyond the rim, use separate engage/release thresholds to avoid speed chatter.
+ const run=-y>r*(stickRun?1.22:1.68)&&-y*unit>(stickRun?.61:.8)
+ if(run!==stickRun){stickRun=run;stickPad.classList.toggle('running',run)}
+ const travel=unit*r*amount
+ thumbKnob.style.transform='translate3d('+x*travel+'px,'+y*travel+'px,0)'
+}
+stickPad.onpointerdown=e=>{
+ if(walk.stickID!==null)return
+ const rect=stickPad.getBoundingClientRect()
+ stickLayout={cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,r:rect.width*.31}
+ walk.stickID=e.pointerId;stickPad.setPointerCapture(e.pointerId)
+ stickPad.classList.add('steering');stickMove(e)
+}
+stickPad.onpointermove=stickMove
+stickPad.onpointerup=stickPad.onpointercancel=stickPad.onlostpointercapture=e=>{
+ if(e.pointerId===walk.stickID)resetStick()
+}
+runButton.onpointerdown=e=>{
+ if(runPointer!==null)return
+ runPointer=e.pointerId;runButton.setPointerCapture(e.pointerId)
+}
+runButton.onpointerup=runButton.onpointercancel=runButton.onlostpointercapture=e=>{
+ if(e.pointerId===runPointer)runPointer=null
+}
+window.addEventListener('resize',()=>{if(walk.active&&walk.touch)clearControls()})
+
+// Filter thumb speed in camera-local axes. Turning no longer creates sideways drift.
+function advanceWalker(w,dt,held,smooth){
+ const start=w.bearing
+ w.bearing=smooth(start,w.yawTarget,w.touch?32:43)
+ w.pitch=smooth(w.pitch,w.pitchTarget,w.touch?28:43)
+ const u=held('KeyD')-held('KeyA')+w.stickX,v=held('KeyW')-held('KeyS')-w.stickY
+ const running=stickRun||runPointer!==null||held('ShiftLeft')||held('ShiftRight')
+ const factor=(running?4.65:1.72)/Math.max(1,Math.hypot(u,v))
+ if(w.touch){
+  const rate=u||v?12:24
+  const n=Math.max(1,Math.ceil(dt*50)),step=dt/n
+  for(let j=0;j<n;j++){
+   const heading=mix(start,w.bearing,(j+.5)/n)
+   w.sideSpeed=smooth(w.sideSpeed,u*factor,rate/n)
+   w.forwardSpeed=smooth(w.forwardSpeed,v*factor,rate/n)
+   w.vx=w.sideSpeed*cos(heading)+w.forwardSpeed*sin(heading)
+   w.vz=w.sideSpeed*sin(heading)-w.forwardSpeed*cos(heading)
+   if(w.vx||w.vz)moveBy(w,w.vx*step,w.vz*step)
+  }
+ }else{
+  const a=w.bearing
+  w.vx=smooth(w.vx,(u*cos(a)+v*sin(a))*factor,u||v?8:16)
+  w.vz=smooth(w.vz,(u*sin(a)-v*cos(a))*factor,u||v?8:16)
+  if(w.vx||w.vz)moveBy(w,w.vx*dt,w.vz*dt)
+ }
+ return running
+}
 
 
 // Synthetic, anonymous passers-by. Positions follow the map polylines and the oval,

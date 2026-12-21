@@ -8,10 +8,6 @@ const setHint=(text,delay=3700)=>{
  clearTimeout(walk.hintTimer);el.textContent=text;el.classList.add('show')
  if(delay)walk.hintTimer=setTimeout(()=>el.classList.remove('show'),delay)
 }
-function clearControls(){
- walk.keys.clear();walk.drag=null;walk.stickID=null;walk.vx=walk.vz=walk.weight=walk.stickX=walk.stickY=0
- $('knob').style.transform=''
-}
 function releaseCursor(){
  clearControls()
  if(locked())document.exitPointerLock()
@@ -62,14 +58,14 @@ function spawn(info){
 function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
- stop();pointers.clear();clearControls()
+ stop();cancelView();clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)
  $('labels').hidden=on||!showPins
  if(on){
   spawn(starts[index])
   $('walkHud').hidden=false
-  setHint(walk.touch?'左侧摇杆移动 · 滑动画面环视 · 点小地图换起点':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
+  setHint(walk.touch?'左手推杆行走 · 向前推出圆圈跑步 · 右手滑动转向':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
   grabCursor()
  }else{
   releaseCursor();body.classList.remove('captured')
@@ -91,39 +87,6 @@ function moveToSpot(s){
  spawn(starts[s.n])
  setHint(walk.source+' · '+(walk.touch?'滑动环视':'点击画面继续环视'))
 }
-function walkPointerDown(e){
- if(locked())return
- if(e.pointerType==='touch'){walk.touch=true;body.classList.add('useTouch')}
- if(walk.drag||e.button!==0)return
- walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0}
- world.setPointerCapture(e.pointerId)
-}
-function walkPointerMove(e){
- const p=walk.drag
- if(locked()||!p||p.id!==e.pointerId)return
- const dx=e.clientX-p.x,dy=e.clientY-p.y
- aim(dx,dy,e.pointerType==='touch'?.0048:.0036)
- p.travel+=Math.abs(dx)+Math.abs(dy);p.x=e.clientX;p.y=e.clientY
-}
-function walkPointerEnd(e){
- if(e.pointerId!==walk.drag?.id)return
- if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
- walk.drag=null
-}
-function stickMove(e){
- if(e.pointerId!==walk.stickID)return
- const r=$('stick').getBoundingClientRect(),x=e.clientX-r.left-r.width*.5,y=e.clientY-r.top-r.height*.5
- let d=Math.max(Math.hypot(x,y),r.width*.32)
- walk.stickX=x/d;walk.stickY=y/d
- $('knob').style.transform='translate('+(walk.stickX*r.width*.28)+'px,'+(walk.stickY*r.width*.28)+'px)'
-}
-$('stick').onpointerdown=e=>{walk.stickID=e.pointerId;e.currentTarget.setPointerCapture(e.pointerId);stickMove(e)}
-$('stick').onpointermove=stickMove
-$('stick').onpointerup=$('stick').onlostpointercapture=$('stick').onpointercancel=e=>{
- if(e.pointerId===walk.stickID){walk.stickID=null;walk.stickX=walk.stickY=0;$('knob').style.transform=''}
-}
-$('sprint').onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);walk.keys.add('ShiftLeft')}
-$('sprint').onpointerup=$('sprint').onlostpointercapture=$('sprint').onpointercancel=()=>walk.keys.delete('ShiftLeft')
 $('walkMode').onclick=()=>setMode(true)
 $('leaveWalk').onclick=()=>setMode(false)
 $('walkMap').onclick=openAtlas
@@ -246,31 +209,25 @@ function footfall(running){
 }
 function updateWalk(dt,now){
  const w=walk,keys=w.keys,held=k=>Number(keys.has(k))
- dt=Math.min(dt,software?.48:.1)
+ dt=Math.min(dt,w.touch?.1:software?.48:.1)
  w.yawTarget+=(held('ArrowRight')-held('ArrowLeft'))*1.75*dt
  w.pitchTarget=clamp(w.pitchTarget+(held('ArrowUp')-held('ArrowDown'))*1.4*dt,-1.4,1.41)
  const smooth=(a,b,k)=>Math.abs(a-b)<.00002?b:mix(a,b,1-Math.exp(-dt*k))
- w.bearing=smooth(w.bearing,w.yawTarget,43);w.pitch=smooth(w.pitch,w.pitchTarget,43)
- let u=held('KeyD')-held('KeyA')+w.stickX,v=held('KeyW')-held('KeyS')-w.stickY
- const running=keys.has('ShiftLeft')||keys.has('ShiftRight')
- const factor=(running?4.65:1.72)/Math.max(1,Math.hypot(u,v)),a=w.bearing
- w.vx=smooth(w.vx,(u*cos(a)+v*sin(a))*factor,u||v?8:16)
- w.vz=smooth(w.vz,(u*sin(a)-v*cos(a))*factor,u||v?8:16)
  const prevX=w.x,prevZ=w.z
- if(w.vx||w.vz)moveBy(w,w.vx*dt,w.vz*dt)
+ const running=advanceWalker(w,dt,held,smooth),a=w.bearing
  const dist=Math.hypot(w.x-prevX,w.z-prevZ)
  w.floor=smooth(w.floor,walkwayHeight(w.x,w.z),17)
  w.weight=smooth(w.weight,clamp(dist/(dt||1)/1.72,0,1.55),14)
  w.phase+=dist*PI/(running?1.48:.86)
  if(w.step!==Math.floor(w.phase/PI)){w.step=Math.floor(w.phase/PI);footfall(running)}
- const bob=w.bob?w.weight:0,y=w.floor+1.64-.024*cos(w.phase*2)*bob,sway=.021*sin(w.phase)*bob
+ const bob=w.bob?w.weight*(w.touch?.56:1):0,y=w.floor+1.64-.024*cos(w.phase*2)*bob,sway=.021*sin(w.phase)*bob
  const pose=[w.x+sway*cos(a),y,w.z+sway*sin(a),a,w.pitch,bob*sin(w.phase)*.0016]
  const moved=w.draw||pose.some((n,i)=>n!==lastPose[i])
  if(!moved){if(w.mapAt>0&&now>w.mapAt){showLocalMap();w.mapAt=0}return false}
  w.draw=false;lastPose=pose
  camera.position.set(pose[0],y,pose[2]);camera.rotation.set(w.pitch,-a,pose[5],'YXZ')
  camera.updateMatrixWorld();scene.fog.density=.00069;dirty=true
- if(now>w.mapAt||w.mapAt===0){showLocalMap();w.mapAt=now+66}
+ if(now>w.mapAt||w.mapAt===0){showLocalMap();w.mapAt=now+(w.touch?100:66)}
  return true
 }
 resize()
