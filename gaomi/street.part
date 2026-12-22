@@ -85,7 +85,124 @@ for(const {p,name,id,kind} of entries.filter(o=>o.name&&o.h)){
  }
 }
 entrance(-281.55,-382,PI/2,'通德会堂')
-entrance(-248,92.5,PI/2,'M1')
+// East entrance of M1, looking across the courtyard at the Confucius statue.
+// The portal takes the place of three window bays on the two lowest storeys.
+{
+ const {x,z,a,point,half,landing,tread,rise,steps,door}=m1
+ const b=local(x,z,a),floor=steps*rise
+ const stone='#d1c6b3',edge='#f0e9d8',red='#97392c',dark='#354451',metal='#aeb7bb',base='#696d70'
+ const trim=(u,y,v,w,h,d,color,mat=lit)=>b(u,y,v,w,h,d,color,mat,false)
+ function label(text,u,y,v,w,h,col){
+  const [X,Z]=point(u,v)
+  sign(text,X,y,Z,w,h,a,col)
+ }
+ function rail(u,y,v,r,h,tilt=0){
+  const [X,Z]=point(u,v)
+  inst(cyl,lit,'#bdc5c5',X,y,Z,r,h,r,a,tilt,0,false)
+ }
+ // Landing, nosings and forecourt paving. The walking surface uses the same dimensions.
+ trim(0,.008,6.69,11.74,.021,5.94,'#b6b0a6')
+ for(let j=-7;j<=7;j++)trim(.76*j,.02,6.69,.014,.003,5.94,'#958e83')
+ for(let j=0;j<7;j++)trim(0,.02,4.51+j*.76,11.7,.003,.015,'#938d81')
+ for(let j=0;j<steps;j++){
+  const end=landing+(steps-j-1)*tread,top=(j+1)*rise
+  b(0,top-rise/2,end/2,half*2,rise,end,j%2?'#aaa69e':'#b9b6ae')
+  trim(0,top-.021,end-.06,2*half,.043,.156,'#d9d5c9')
+  for(const offset of [.065,.1])trim(0,top+.002,end-offset,2*half,.005,.014,base)
+ }
+ for(let j=-5;j<=5;j++)trim(j*.78,floor+.002,1.99,.012,.004,3.33,'#928f85')
+ for(const s of [-1,1]){
+  const u=s*4.27
+  for(let j=0;j<=steps;j++){
+   const v=landing-.15+j*tread,h=floor-j*rise
+   rail(u,h+.455,v,.025,.91)
+   rail(u,h+.034,v,.074,.062)
+  }
+  const slope=Math.atan2(rise,tread)
+  for(const h of [.53,.92]){
+   rail(u,h+floor/2,landing-.15+steps*tread/2,.034,steps*Math.hypot(tread,rise)+.02,PI/2+slope)
+   rail(u,h+floor,landing-.49,.034,.69,PI/2)
+   rail(u,h,landing+steps*tread+.02,.034,.35,PI/2)
+  }
+  // Stone returns, recessed jambs and an architectural frame above the canopy.
+  b(s*5.08,3.79,.4,1.35,7.58,1.05,stone)
+  b(s*5.08,.345,.47,1.45,.69,1.1,base)
+  for(let j=1;j<10;j++)trim(s*5.08,.705*j,.929,1.345,.017,.014,'#9d9280')
+  b(s*5.82,3.8,.21,.29,7.6,.68,red)
+  b(s*4.32,3.7,.32,.23,7.4,.78,dark)
+  b(s*5.1,3.83,2.96,.84,6.9,.79,stone)
+  b(s*5.1,.35,2.96,.99,.7,.94,base)
+  b(s*5.1,6.98,2.96,.99,.19,.96,edge)
+  for(let j=1;j<10;j++)trim(s*5.1,.68*j,2.96,.855,.016,.805,'#958777')
+  b(s*5.1,7.12,1.7,.85,.39,3.45,stone)
+  // Brushed steel and enamel building numbers are visible from the side paths.
+  trim(s*5.1,2.41,3.384,.63,.87,.061,'#283b49')
+  label('M1',s*5.1,2.48,3.421,.48,.334,'#fff7df')
+  trim(s*5.1,2.21,3.421,.42,.025,.012,'#c9a06d')
+  trim(s*5.11,.584,2.96,1.49,.062,3.12,'#ddd7ca')
+  b(s*5.11,.278,2.96,1.43,.556,3.07,'#9c978d')
+  // Handrails return to a short level guard beside the top step.
+  rail(u,floor+.46,landing-.82,.028,.92)
+ }
+ b(0,7.28,1.79,11.51,.46,3.68,stone)
+ b(0,7.56,1.82,11.97,.145,3.94,edge)
+ b(0,7.68,1.8,12.03,.102,4.01,base)
+ trim(0,7.08,3.633,11.48,.067,.05,red)
+ // Full-width second-storey glazing behind the colonnade.
+ b(0,5.56,.24,8.68,3.21,.26,dark)
+ for(let i=0;i<8;i++){
+  const u=(i-3.5)*1.049
+  trim(u,5.57,.385,1.012,2.92,.067,i%2?'#46677a':'#395a70',i%3?windowDay:dimWin)
+  trim(u-.524,5.58,.448,.048,3.01,.09,metal)
+ }
+ for(const y of [4.14,4.84,6.36,7.015])trim(0,y,.454,8.46,.061,.117,metal)
+ // Continuous soffit, recessed downlights and a deep red fascia with raised lettering.
+ b(0,3.824,1.98,11.76,.315,4.1,'#b6b2a6')
+ trim(0,3.648,2.09,9.24,.046,3.64,'#e8e0ce')
+ for(let j=-5;j<=5;j++)trim(j*.84,3.62,2.05,.016,.012,3.6,'#948d80')
+ for(let j=-3;j<=3;j++){
+  const [X,Z]=point(j*1.26,2.82)
+  disc(X,3.611,Z,.124,.023,dark)
+  disc(X,3.595,Z,.093,.017,'#fff1c9',bulbs)
+ }
+ b(0,3.84,3.94,11.99,.742,.31,red)
+ trim(0,4.24,3.91,12.12,.093,.49,edge)
+ trim(0,3.474,3.94,12.06,.056,.355,'#c7a56d')
+ for(const s of [-1,1]){
+  trim(s*4.01,3.855,4.102,2.61,.018,.023,'#d4b382')
+  b(s*5.88,3.84,1.95,.21,.73,4,red)
+ }
+ label('M1 教学楼',0,3.85,4.11,3.85,.552,'#fff1c0')
+ // Three pairs of doors, glazed sidelights, transom panes and push bars.
+ b(0,1.99,door-.17,8.52,3.11,.31,'#1c2f38')
+ for(let j=0;j<8;j++){
+  const u=(j-3.5)*1.033,side=j===0||j===7
+  trim(u,1.666,door,.991,2.328,.064,side?'#2a404c':j%2?'#395664':'#304c5b',side?windowDay:dimWin)
+  trim(u,3.108,door,.991,.493,.069,'#405a68',dimWin)
+  trim(u-.516,1.92,door+.068,.057,2.91,.105,metal)
+  trim(u,.622,door+.056,1.01,.265,.084,base)
+  trim(u,1.53,door+.049,1.012,.095,.034,'#dce4de')
+  trim(u,1.49,door+.07,.99,.021,.016,red)
+  if(!side){
+   const hand=u+(j%2?.391:-.391)
+   trim(hand,1.662,door+.171,.042,.675,.039,'#d3d8d9')
+   for(const y of [1.384,1.94])trim(hand,y,door+.113,.047,.048,.131,metal)
+   trim(u,2.735,door+.09,.32,.06,.087,dark)
+  }
+ }
+ for(const y of [.485,.768,2.84,3.4])trim(0,y,door+.071,8.31,.069,.12,metal)
+ trim(4.133,1.92,door+.068,.057,2.91,.105,metal)
+ trim(0,floor+.009,1.32,6.47,.018,1.19,'#54433b')
+ // A soft contact shadow keeps the covered landing legible in the campus-scale shadow map.
+ const wash=canvas(128)
+ for(let i=0;i<45;i++){
+  wash.fillStyle='rgba(18,29,39,.016)'
+  wash.fillRect(i*.26,0,128-i*.52,128-i*1.65)
+ }
+ const patch=mesh(new T.PlaneGeometry(9.04,3.43).rotateX(-PI/2),new T.MeshBasicMaterial({map:tex(wash),transparent:true,depthWrite:false}),false,false)
+ const [X,Z]=point(0,2.003)
+ patch.position.set(X,floor+.013,Z);patch.rotation.y=a
+}
 entrance(-341.4,-381.4,PI/2,'10号楼')
 for(let s of [-1,1]){
  for(let j=0;j<3;j++){

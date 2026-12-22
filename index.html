@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#0c2134">
+  <meta name="description" content="漫游青岛科技大学高密、崂山、四方校区的三维校园，浏览和分享校园实景照片。">
+  <link rel="icon" type="image/png" href="shared/icon.png">
+  <link rel="apple-touch-icon" href="shared/icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="QUST-3D">
+  <meta property="og:title" content="青岛科技大学 · 3D 校园漫游 | QUST-3D">
+  <meta property="og:description" content="跨越山海，重返校园。在线三维漫游高密、崂山、四方三校区，浏览与分享校友实景照片。">
+  <meta property="og:image" content="/home/laoshan.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <title>青岛科技大学 · 3D 校园漫游 | QUST-3D</title>
+  <link rel="stylesheet" href="home/home.css">
+  <script defer src="home/home.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="chat" viewBox="0 0 24 24"><path d="M21.5 11.5a9 9 0 0 1-9.5 8.7 11 11 0 0 1-4-.8l-5.5 1.1 1.4-4.8A8.4 8.4 0 0 1 2.5 11c0-4.8 4.3-8.4 9.5-8.4s9.5 4.1 9.5 8.9Z"/><path d="M8 11.5h.1m3.9 0h.1m3.9 0h.1" stroke-width="2.5"/></symbol>
+    <symbol id="aboutIcon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.4"/><path d="M12 11v5m0-9v.25" stroke-width="2"/></symbol>
+    <symbol id="copyIcon" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2.2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></symbol>
+    <symbol id="users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2 20a7 6 0 0 1 14 0M16 4.5a3.5 3.5 0 0 1 0 7M18 14a6 6 0 0 1 4 6"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+  </svg>
+  <div id="backdrop" aria-hidden="true">
+    <img class="current" src="home/laoshan.jpg" alt="" fetchpriority="high">
+    <img data-src="home/sifang.jpg" alt="">
+    <img data-src="home/gaomi.jpg" alt="">
+  </div>
+  <header>
+    <div class="brand"><div class="wordmark"><img src="shared/logo.png" alt="青岛科技大学" width="397" height="85"></div><span>QUST-3D</span></div>
+    <nav aria-label="项目信息">
+      <button data-dialog="about"><svg aria-hidden="true"><use href="#aboutIcon"/></svg>关于项目</button>
+      <button data-dialog="contact"><svg aria-hidden="true"><use href="#chat"/></svg>交流反馈</button>
+    </nav>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div class="kicker" lang="en">QUST <span>3D</span> CAMPUS</div>
+      <h1 id="title">青岛科技大学<span class="dot">·</span><span class="dimension">3D</span> 校园</h1>
+      <p>跨越山海，重返校园</p>
+    </section>
+    <div class="chooser">
+      <div class="campuses">
+        <a href="laoshan/青岛科技大学崂山校区.html" class="campus" data-id="laoshan" aria-label="崂山校区，进入漫游">
+          <div class="scene"><img src="laoshan/崂山校区·正门视角.jpg" alt="群山环绕的崂山校区东门" width="1920" height="1080"></div>
+          <div class="badge"><svg aria-hidden="true"><use href="#camera"/></svg><span>实景相册</span></div>
+          <div class="caption"><div><h2>崂山校区</h2><small lang="en">Laoshan Campus</small></div>
+            <span class="enter"><span>进入漫游</span><svg aria-hidden="true"><use href="#arrow"/></svg></span>
+          </div>
+        </a>
+        <a href="sifang/青岛科技大学四方校区.html" class="campus" data-id="sifang" aria-label="四方校区，进入漫游">
+          <div class="scene"><img src="sifang/shots/phase-2-noon.jpg" alt="四方校区一号楼的红瓦与拱廊" width="1440" height="900"></div>
+          <div class="badge"><svg aria-hidden="true"><use href="#camera"/></svg><span>实景相册</span></div>
+          <div class="caption"><div><h2>四方校区</h2><small lang="en">Sifang Campus</small></div>
+            <span class="enter"><span>进入漫游</span><svg aria-hidden="true"><use href="#arrow"/></svg></span>
+          </div>
+        </a>
+        <a href="gaomi/高密校区·实景比例版.html" class="campus" data-id="gaomi" aria-label="高密校区，进入漫游">
+          <div class="scene"><img src="gaomi/shots/scene11.jpg" alt="明镜湖畔的高密校区图书馆" width="1440" height="900"></div>
+          <div class="badge"><svg aria-hidden="true"><use href="#camera"/></svg><span>实景相册</span></div>
+          <div class="caption"><div><h2>高密校区</h2><small lang="en">Gaomi Campus</small></div>
+            <span class="enter"><span>进入漫游</span><svg aria-hidden="true"><use href="#arrow"/></svg></span>
+          </div>
+        </a>
+      </div>
+      <div class="controls" role="group" aria-label="航拍背景切换">
+        <button class="slide" aria-label="崂山校区黄昏" aria-pressed="true"></button>
+        <button class="slide" aria-label="四方校区夜景" aria-pressed="false"></button>
+        <button class="slide" aria-label="高密校区日景" aria-pressed="false"></button>
+        <button id="pause" aria-label="暂停背景轮换"><svg viewBox="0 0 20 20" aria-hidden="true"><path class="pauseIcon" d="M7 5v10m6-10v10"/><path class="playIcon" d="M6 4l10 6-10 6z"/></svg></button>
+      </div>
+    </div>
+  </main>
+  <footer>
+    <span>© 2026 QUST-3D <i></i> 校友个人非官方作品</span>
+    <button class="copy" title="复制 QQ 群号"><svg aria-hidden="true"><use href="#users"/></svg>高校AI交流群（QQ）：<b>1080730818</b><svg aria-hidden="true"><use href="#copyIcon"/></svg></button>
+  </footer>
+  <dialog id="about" aria-labelledby="aboutTitle">
+    <button class="close" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    <small>QUST-3D</small>
+    <h2 id="aboutTitle">关于项目</h2>
+    <p>这是青岛科技大学 20 级校友五味制作的非官方校园漫游项目。你可以在明镜湖边散步，到崂山东门远眺，或沿着四方校区的红砖楼重走上学路。</p>
+    <h3>三维漫游</h3>
+    <p>选择校区后，用鼠标或手指拖动画面，滚轮或双指缩放。点击「步行漫游」进入第一人称视角。场景为近似建模，仅供浏览。</p>
+    <h3>实景相册与校园共建</h3>
+    <p>进入校区后点击右侧「实景」查看照片，也可以标注地点并上传自己的照片。投稿经审核后公开。</p>
+    <button class="action" data-dialog="contact">交流反馈 <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+  </dialog>
+  <dialog id="contact" aria-labelledby="contactTitle">
+    <button class="close" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button>
+    <small>QUST-3D</small>
+    <h2 id="contactTitle">交流反馈</h2>
+    <p>欢迎加入交流群。反馈模型细节时，请附上校区、地点和截图，方便定位。</p>
+    <button class="action copy" title="复制 QQ 群号">高校AI交流群（QQ）：<b>1080730818</b><svg aria-hidden="true"><use href="#copyIcon"/></svg></button>
+    <h3>联系邮箱</h3>
+    <a href="mailto:1035945832lv@gmail.com">1035945832lv@gmail.com</a>
+    <a href="mailto:yjl@muse.ai">yjl@muse.ai</a>
+  </dialog>
+  <output id="notice" role="status" hidden></output>
+</body>
+</html>

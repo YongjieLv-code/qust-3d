@@ -5,27 +5,29 @@ grad.addColorStop(0,'#fffce0');grad.addColorStop(.1,'#ffd98bcd');grad.addColorSt
 halo.fillStyle=grad;halo.fillRect(0,0,128,128)
 const glowMap=tex(halo)
 const glowMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+const uplightMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})
 const glowGeo=new T.PlaneGeometry(1,1)
 const pointGeo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lamps.flat(),3))
 const glowDots=new T.Points(pointGeo,new T.PointsMaterial({size:7.6,map:glowMap,blending:T.AdditiveBlending,depthWrite:false,transparent:true}))
 siteGroup.add(glowDots)
 withGroup(siteGroup,()=>{
  for(const [x,y,z] of lamps)inst(glowGeo,glowMat,'#ffcd80',x,level(x,z)+.21,z,y>10?22:13,y>10?22:13,1,0,-PI/2,0,false)
+ for(const [x,y,z,w,h,a=0,c='#ffbe6b'] of uplights)inst(glowGeo,uplightMat,c,x,y,z,w,h,1,a,0,0,false)
 })
 collectModel()
 batch()
 
 // 关键大气色温插值节点：[hour, sunCol, hemiSky, hemiGnd, fog, zenith, cloud, sunI, hemiI, night, roomGlow, kelvin, exposure]
 const keyLooks=[
- [5.5,'#ff9e64','#8db0dc','#8d7b7c','#cfa89e','#3d568f','#f6c7a8',.95,.98,.42,.26,2800,.98],
- [6.5,'#ffb876','#9fc4ea','#c4a694','#ecc8a8','#5d7fc0','#ffe8cc',1.88,1.34,.12,.08,3250,1.05], // 清晨 06:30：金杏低阳 + 冷青天光
- [9.5,'#fff0d8','#c7def3','#ddd0be','#b3c7d4','#3c84c6','#fff9ef',2.46,1.54,0,0,4900,1.1],
- [12.25,'#fff8ec','#d4e7f8','#e5d8c6','#b7cad8','#2f7dc4','#ffffff',2.68,1.62,0,0,5600,1.13],    // 正午 12:15：高仰角正阳 + 挑檐锐利短影
- [15.5,'#fff1da','#cbe0f2','#dfd1bf','#bacad4','#3e83c4','#fff7ec',2.45,1.54,0,.02,5000,1.09],
- [17.75,'#ff903d','#8c82c7','#c48c7b','#f0ae83','#5358a6','#ffd5a4',2.06,1.36,.24,.38,2850,1.04],// 黄昏 17:45：琥珀斜阳长影 + 暮紫天穹 + 室内初亮
- [19.3,'#889be0','#4962ad','#3d4776','#2b3f70','#15275c','#526296',.78,.82,.76,.78,7600,.96],
- [20.5,'#7da4dc','#36559e','#283668','#1a2d57','#0b1942','#344778',.86,.72,.94,.94,9000,.94],    // 蓝调夜景 20:30：普鲁士蓝调暮光 + 2700K 暖窗透光
- [22.0,'#7599cc','#2a4282','#1f2952','#122042','#060f2b','#28365e',.82,.60,1,.88,9500,.91]
+ [5.5,'#ff9e64','#8db0dc','#8d7b7c','#cfa89e','#3d568f','#f6c7a8',1.08,1.02,.42,.26,2800,1.03],
+ [6.5,'#ffb876','#9fc4ea','#c4a694','#ecc8a8','#5d7fc0','#ffe8cc',2.08,1.4,.12,.08,3250,1.06], // 清晨 06:30：金杏低阳 + 冷青天光
+ [9.5,'#fff0d8','#c7def3','#ddd0be','#b3c7d4','#3c84c6','#fff9ef',2.64,1.6,0,0,4900,1.09],
+ [12.25,'#fff8ec','#d4e7f8','#e5d8c6','#b7cad8','#2f7dc4','#ffffff',2.86,1.68,0,0,5600,1.11],    // 正午 12:15：高仰角正阳 + 挑檐锐利短影
+ [15.5,'#fff1da','#cbe0f2','#dfd1bf','#bacad4','#3e83c4','#fff7ec',2.62,1.6,0,.02,5000,1.09],
+ [17.75,'#ff903d','#8c82c7','#c48c7b','#f0ae83','#5358a6','#ffd5a4',2.26,1.44,.24,.38,2850,1.06],// 黄昏 17:45：琥珀斜阳长影 + 暮紫天穹 + 室内初亮
+ [19.3,'#889be0','#4962ad','#3d4776','#2b3f70','#15275c','#526296',.92,.86,.76,.78,7600,1.02],
+ [20.5,'#82a8e0','#3b5ba6','#2c3a6c','#1d3260','#0b1942','#344778',.98,.78,.94,.94,9000,1.03],    // 蓝调夜景 20:30：普鲁士蓝调暮光 + 2700K 暖窗透光
+ [22.0,'#789cd0','#2f488b','#232e58','#142447','#060f2b','#28365e',.92,.66,1,.88,9500,1.01]
 ]
 const cTmp1=new C(),cTmp2=new C()
 function lerpCol(a,b,t,dst){return dst.set(a).lerp(cTmp2.set(b),t)}
@@ -70,10 +72,10 @@ function setSunHour(hour){
  renderer.toneMappingExposure=exposure
 
  // 室内灯光物理分级透射：清晨微弱早读灯、正午熄灭、黄昏渐次亮起、蓝调夜景暖黄 2700K 饱满透射
- glowDots.visible=glowMat.visible=roomGlow>.14
- glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58)
- dimWin.emissive.set('#ffae58').multiplyScalar(roomGlow*.32)
- lightWin.emissive.set('#ffd694').multiplyScalar(roomGlow*.96)
+ glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.14
+ glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58);uplightMat.opacity=clamp(roomGlow*.48,0,.5)
+ dimWin.emissive.set('#ffae58').multiplyScalar(roomGlow*.08)
+ lightWin.emissive.set('#ffd694').multiplyScalar(roomGlow*.22)
  bulbs.color.set(roomGlow>.18?'#ffd984':'#fff9e4')
  renderer.shadowMap.needsUpdate=true;dirty=true
 
@@ -140,6 +142,7 @@ const icons={
  full:'<path d="M3 9V3h6M15 3h6v6m0 6v6h-6m-6 0H3v-6"/>',
  plus:'<path d="M4 12h16M12 4v16"/>',minus:'<path d="M4 12h16"/>',
  target:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/>',
  pin:'<path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>',
  left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',play:'<path fill="currentColor" d="M6 4 L20 12 6 20Z"/>',pause:'<path stroke-width="4" d="M8 5v14m8-14v14"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',

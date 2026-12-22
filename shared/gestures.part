@@ -1,8 +1,9 @@
 // Use the solid shells and sampled ground, never raycast all tree/window instances.
 const pickRay=new T.Raycaster(),pointers=new Map()
 const pickShells=[]
-scene.traverse(o=>{if(o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
-function anchorAt(x,y,view=camera){
+scene.traverse(o=>{if(o.userData.photoSurface||o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
+const minOrbitRadius=()=>stops[index][1]==='CONFUCIUS STATUE'?3:12
+function anchorAt(x,y,view=camera,requireHit=false){
  pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},view)
  const {ray}=pickRay,hit=pickRay.intersectObjects(pickShells,false)[0]
  const max=Math.min(hit?.distance??Infinity,state[3]*2.7),pt=new V()
@@ -22,6 +23,7 @@ function anchorAt(x,y,view=camera){
   prev=d
  }
  if(hit&&hit.distance<=max)return hit.point
+ if(requireHit)return null
  // Sky and distant hills use the plane through the orbit centre.
  return ray.at(state[3]/-ray.direction.clone().applyQuaternion(view.quaternion.clone().invert()).z,pt)
 }
@@ -30,7 +32,7 @@ function wheelFactor(e){
 }
 function zoom(k,anchor){
  stop()
- const r=clamp(goal[3]*k,12,Math.max(1550,preset(stops.length-1)[3]))
+ const r=clamp(goal[3]*k,minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
  if(anchor){
   const f=r/goal[3]
   for(let i=0;i<3;i++)goal[i]=mix(anchor.getComponent(i),goal[i],f)
@@ -44,8 +46,8 @@ orbitToggle.className='glass'
 orbitToggle.textContent='旋转'
 orbitToggle.setAttribute('aria-label','单指旋转视角')
 orbitToggle.setAttribute('aria-pressed','false')
-function toggleOrbit(){
- const enabled=orbitToggle.getAttribute('aria-pressed')!=='true'
+function toggleOrbit(force){
+ const enabled=typeof force==='boolean'?force:orbitToggle.getAttribute('aria-pressed')!=='true'
  orbitToggle.setAttribute('aria-pressed',String(enabled))
  orbitToggle.textContent=enabled?'✓ 旋转':'旋转'
 }
@@ -93,7 +95,7 @@ function flushGesture(){
    g.lastAngle=m.angle
    // Ignore tiny twists during a straight pinch, with no jump at the threshold.
    v[4]+=Math.sign(g.turn)*Math.max(0,Math.abs(g.turn)-.019)
-   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),12,Math.max(1550,preset(stops.length-1)[3]))
+   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
   }
   const depth=g.depth*v[3]/g.pose[3]
   // Reconstruct the focus from the screen ray at the new angle and depth.
@@ -113,7 +115,7 @@ function gestureFrame(){
  const moving=time<restoreAt
  if(moving!==lowRes){
   lowRes=moving
-  if(devicePixelRatio>1.25&&quality>.68)resize()
+  if(renderQuality.resize(renderer,world,lowRes))lastPose=[]
  }
 }
 function beginView(e){
@@ -137,12 +139,17 @@ function moveView(e){
  if(!dragged&&Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)<(p.touch?4:2))return
  dragged=true;pendingMotion=true
 }
+let onSceneTap=null
 function endView(e){
  if(walk.active)return walkPointerEnd(e)
  if(!pointers.has(e.pointerId))return
  flushGesture()
+ const p=pointers.get(e.pointerId)
+ const tap=onSceneTap&&e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
+  pointers.size===1&&!dragged&&(!p.rotate||p.touch)
  pointers.delete(e.pointerId)
  startGesture()
+ if(tap)onSceneTap(e.clientX,e.clientY)
 }
 for(const el of [world,...pins.map(p=>p.el)]){
  el.onwheel=e=>{

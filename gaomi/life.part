@@ -1,6 +1,8 @@
 
-// Synthetic, anonymous passers-by. Positions follow the map polylines and the oval,
-// never the camera. Stride phase derives from distance so feet plant at any fps.
+// Synthetic, anonymous passers-by rendered with stylized anime VRoid campus students.
+// Positions follow the map polylines and the oval, never the camera.
+// Stride phase derives from distance so feet plant cleanly at any fps.
+import {createStudentSystem} from '../shared/students.mjs'
 const walkers=[]
 function walkingPath(points,people){
  const pts=points.map(([x,z])=>new V(x,0,z))
@@ -21,83 +23,21 @@ for(let [lane,d,speed] of [[1,23,3.07],[2,21,2.92],[5,63,3.17],[1,149,2.56],[3,2
  const radius=36.94+(lane-.5)*1.22
  walkers.push({radius,d,speed,len:TAU*radius+164})
 }
-const crowd=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshLambertMaterial(),walkers.length*36)
-crowd.frustumCulled=false;crowd.receiveShadow=true;crowd.layers.set(1)
-crowd.instanceMatrix.setUsage(T.DynamicDrawUsage)
+const crowd=createStudentSystem({scene,capacity:walkers.length,small,software,skyU,onReady:()=>{dirty=true;lastPose=[];renderer.shadowMap.needsUpdate=true}})
 const feetCtx=canvas(64),footGradient=feetCtx.createRadialGradient(32,32,1,32,32,32)
-footGradient.addColorStop(0,'#171514e8');footGradient.addColorStop(.45,'#211c16a0');footGradient.addColorStop(1,'#15140800')
+footGradient.addColorStop(0,small||software?'#171514a8':'#17151468');footGradient.addColorStop(.48,small||software?'#211c1660':'#211c1638');footGradient.addColorStop(1,'#15140800')
 feetCtx.fillStyle=footGradient;feetCtx.fillRect(0,0,64,64)
-const footShadows=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex(feetCtx),transparent:true,depthWrite:false}),walkers.length*2)
+const footShadows=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex(feetCtx),transparent:true,depthWrite:false}),walkers.length)
 footShadows.frustumCulled=false;footShadows.layers.set(1)
-scene.add(crowd,footShadows)
-const shirts=['#f0eee7','#567d91','#dba38b','#263c5c','#a74b37','#5a7561','#e9dec9','#3d454c']
-const trousers=['#2d3742','#3e5670','#837a6c','#292934']
-const peopleColor=new C(),vertical=new V(0,1,0),limbDir=new V(),pOffset=new V(),pTangent=new V()
-let peopleOn=!matchMedia('(prefers-reduced-motion: reduce)').matches,lifeTime=0,peopleVisible=false,personCount=0,shadowCount=0
-const skin=['#d5a481','#ca9475','#efbf9c','#d7ad93']
-function person(i,x,z,yaw,t,runner){
- const c=cos(yaw),s=sin(yaw),h=.93+.085*(.5+.5*sin(i*161.1))
- const coat=shirts[i%shirts.length],pants=trousers[(i*13+2)%4],face=skin[i%4],hair=i%3?'#282326':'#372923'
- const localY=walkwayHeight(x,z)
- function part(color,u,y,v,rx,ry,rz,pitch=0){
-  dummy.position.set(x+h*(c*u+s*v),localY+h*y,z+h*(c*v-s*u))
-  dummy.scale.set(h*rx,h*ry,h*rz);dummy.rotation.set(pitch,yaw,0,'YXZ')
-  dummy.updateMatrix();crowd.setMatrixAt(personCount,dummy.matrix);crowd.setColorAt(personCount++,peopleColor.set(color))
- }
- function limb(color,u,y,v,U,Y,V,r){
-  const du=U-u,dv=V-v
-  limbDir.set(c*du+s*dv,Y-y,c*dv-s*du)
-  const length=limbDir.length()
-  dummy.position.set(x+h*(c*u+s*v+limbDir.x*.5),localY+h*(y+Y)*.5,z+h*(c*v-s*u+limbDir.z*.5))
-  dummy.quaternion.setFromUnitVectors(vertical,limbDir.normalize())
-  dummy.scale.set(h*r,h*(length*.5+r*.63),h*r);dummy.updateMatrix()
-  crowd.setMatrixAt(personCount,dummy.matrix);crowd.setColorAt(personCount++,peopleColor.set(color))
- }
- const phase=t*TAU,hip=.937-(runner?.054:.022)*cos(phase*2),lean=runner?.13:.03,shift=.023*sin(phase)
- part(pants,shift,hip,0,.178,.14,.121)
- part(coat,shift,hip+.244,lean*.45,.208,.343,.137,lean)
- part(coat,shift,hip+.398,lean*.63,.242,.136,.137,lean)
- part(face,shift,hip+.531,lean*.78,.064,.105,.065)
- part(face,shift,hip+.685,lean+.017,.108,.143,.113)
- part(hair,shift,hip+.748,lean-.009,.121,.103,.131)
- part(hair,shift,hip+.662,lean-.061,.107,.106,.07)
- if(i%4===2)part(hair,shift,hip+.589,lean-.144,.048,.145,.052,.2)
- if(!runner&&i%3!==1){
-  part('#313e46',shift,hip+.269,-.147,.171,.221,.099)
-  part('#46515a',shift,hip+.197,-.222,.146,.095,.047)
-  for(const side of [-1,1])limb('#394759',shift+side*.139,hip+.487,.026,shift+side*.153,hip+.234,.106,.019)
- }
- for(let side of [-1,1]){
-  const f=(t+(side<0?.5:0))%1,contact=runner?.32:.58
-  const a=-cos(f*TAU+(runner?.4:-.23)),span=(runner?.694:.812)/h
-  const swing=clamp((f-contact)/(1-contact),0,1)
-  const footZ=f<contact?span*(.5-f/contact):span*(-.5+swing*swing*(3-2*swing))
-  const footY=.095+(runner?.374:.125)*sin(PI*swing)*(1.35-.7*swing)
-  const dx=footZ,dy=footY-hip,L=Math.hypot(dx,dy)
-  const k=Math.sqrt(Math.max(.001,.472**2-.25*L*L))/L
-  const kneeZ=(dx*.5-k*dy),kneeY=(hip+footY)*.5+k*dx
-  const u=side*.098
-  limb(pants,u+shift,hip,0,u,kneeY,kneeZ,.089)
-  limb(runner?face:pants,u,kneeY,kneeZ,u,footY,footZ,.065)
-  part(i%3?'#e4e6e5':'#474445',u,footY-.029,footZ+.058,.065,.064,.143,.19*sin(swing*PI))
-  const shoulder=shift+side*.204,elbow=shift+side*.258
-  const rise=(runner?.86:.47)*a-.17,lower=rise+(runner?1.49:.38)
-  const ey=hip+.389-.306*cos(rise),ez=lean*.7+.306*sin(rise),wy=ey-.266*cos(lower),wz=ez+.266*sin(lower)
-  limb(coat,shoulder,hip+.392,lean*.63,elbow,ey,ez,.064)
-  limb(i%3&&!runner?coat:face,elbow,ey,ez,elbow,wy,wz,.049)
-  part(face,elbow,wy,wz,.045,.066,.048)
- }
- for(let j=0;j<2;j++){
-  dummy.position.set(x+j*.37,localY+.019,z-j*.414)
-  dummy.rotation.set(-PI/2,-.75,0,'YXZ')
-  dummy.scale.set(j?.53:.92,j?1.77:.68,1)
-  dummy.updateMatrix();footShadows.setMatrixAt(shadowCount++,dummy.matrix)
- }
-}
+scene.add(footShadows)
+const pOffset=new V(),pTangent=new V()
+let peopleOn=!matchMedia('(prefers-reduced-motion: reduce)').matches,lifeTime=0,peopleVisible=false,shadowCount=0
 function animatePeople(dt){
  lifeTime+=dt
- personCount=shadowCount=0
+ shadowCount=0
+ crowd.beginFrame()
  if(peopleOn&&camera.position.y<140){
+  const maxDistSq=(small?115:155)**2
   for(let i=0;i<walkers.length;i++){
    const a=walkers[i],r=a.radius,d=a.d+a.speed*lifeTime
    let x,z,angle
@@ -114,13 +54,21 @@ function animatePeople(dt){
     angle=Math.atan2(pTangent.x*dir,pTangent.z*dir)
    }
    const dist=(x-camera.position.x)**2+(z-camera.position.z)**2+camera.position.y**2
-   if(dist>160**2||Math.hypot(x-camera.position.x,z-camera.position.z)<.72||!frustum.containsPoint(pOffset.set(x,1,z)))continue
-   person(i,x,z,angle,(Math.abs(a.speed)*lifeTime/(r?2.17:1.4)+i*.39)%1,!!r)
+   if(dist>maxDistSq||Math.hypot(x-camera.position.x,z-camera.position.z)<.78||!frustum.containsPoint(pOffset.set(x,1,z)))continue
+   const localY=walkwayHeight(x,z)
+   const phase=(Math.abs(a.speed)*lifeTime/(r?2.17:1.42)+i*.39)%1
+   crowd.updateWalker(i,x,localY,z,angle,phase,!!r,dist)
+   dummy.position.set(x,localY+.02,z)
+   dummy.rotation.set(-PI/2,angle,0,'YXZ')
+   dummy.scale.set(.56,.64,1)
+   dummy.updateMatrix()
+   footShadows.setMatrixAt(shadowCount++,dummy.matrix)
   }
  }
- crowd.count=personCount;footShadows.count=shadowCount
- if(personCount){crowd.instanceMatrix.needsUpdate=crowd.instanceColor.needsUpdate=footShadows.instanceMatrix.needsUpdate=true}
- peopleVisible=!!personCount
+ crowd.endFrame(!$('loader')&&!fly&&(!lowRes||walk.active))
+ footShadows.count=shadowCount
+ if(shadowCount)footShadows.instanceMatrix.needsUpdate=true
+ peopleVisible=shadowCount>0
 }
 $('peopleBtn').setAttribute('aria-pressed',peopleOn)
 $('peopleBtn').onclick=()=>{
@@ -129,4 +77,3 @@ $('peopleBtn').onclick=()=>{
  if(walk.active)setHint(peopleOn?'已显示校园行人':'已隐藏校园行人',1500)
  lastPose=[]
 }
-

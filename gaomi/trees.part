@@ -12,8 +12,13 @@ function canopy(type){
  return m
 }
 const woods=[0,1,2,3,4].map(canopy)
+// Keep the plinth and the approach from the east clear of generated planting.
+const statueApproach=(x,z)=>Math.hypot(clamp(x,kongzi.x,kongzi.x+9)-x,kongzi.z-z)<2.4
 function tree(x,z,h=10,k=0){
  let a=range(0,PI),w=h*(k===4?.45:k===3?.58:range(.72,1)),c=new C().setScalar(range(.94,1.29))
+ if(statueApproach(x,z))return
+ if(z<-537&&x>-249&&x<-176)return
+ if(z<-506&&x>-213.5&&x<-199.5)return
  if(z>=55&&z<215&&x> -33&&x<94&&geo(3897).some(([u,v],i,p)=>i&&segmentDistance(x,z,...p[i-1],u,v)<2.6))return
  if(Math.hypot(x+214.2,z+199.4)<12.4||z>-200&&z< -181&&Math.abs(x+215)<4.35)return
  if(x>160&&x<185&&z>217&&z<246)return
@@ -33,6 +38,9 @@ function tree(x,z,h=10,k=0){
 }
 function shrub(x,z,w=1.62,c=1){
  const a=rand()*PI,b=rand()*PI
+ if(statueApproach(x,z))return
+ if(z<-537&&x>-249&&x<-176)return
+ if(z<-506&&x>-213.5&&x<-199.5)return
  if(z>52&&z<218&&x> -31&&x<93&&geo(3897).some(([u,v],i,p)=>i&&segmentDistance(x,z,...p[i-1],u,v)<2.38))return
  if(Math.hypot(x+214.2,z+199.4)<12.4)return
  if(entrances.some(([X,Z])=>Math.abs(x-X)<3.46&&Math.abs(z-Z)<3.46))return
@@ -144,7 +152,7 @@ for(let id of [4093,4097,4098,4099,4100,4096,3853,4084]){
   let a=Math.atan2(-v,u),s=pick([-1,1]),b=local(x-1.75*v*s,z+1.75*u*s,a)
   const paint=pick(['#b3bec6','#e7eceb','#626978','#313d45','#ac9e94'])
   const X=x-1.75*v*s,Z=z+1.75*u*s
-  if(x>80&&x<126&&z<223||x< -66&&x> -121&&z>12&&z<225||x>135&&x<258&&Math.abs(z-222)<3||x< -415||z< -173&&z> -227&&x< -187&&x> -236)return
+  if(x>80&&x<126&&z<223||x< -66&&x> -121&&z>12&&z<225||x>135&&x<258&&Math.abs(z-222)<3||x< -415||z< -173&&z> -227&&x< -187&&x> -236||z< -535&&x> -222&&x< -190)return
   shade(X,Z,3.28,2.38,.58)
   b(0,.69,0,4.29,.66,1.79,paint)
   b(0,.345,0,4.36,.135,1.82,'#292e31')

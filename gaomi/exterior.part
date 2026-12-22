@@ -168,6 +168,9 @@ for(const [x,z,h] of [[-10.2,93,7.8],[-15.8,128.6,8],[-16.3,144.2,7.25],[-4.7,17
   inst(foliageGeo,willowMat,'#cbdab4',x+dx*1.76,h*.519,z+dz*1.76,5.41,h*.91,1,a+PI/2,0,0,j%2===0)
  }
 }
+// M1 courtyard. Coordinates come from the projected sculpture node in plan.json.
+import {addConfucius} from '../shared/confucius.mjs'
+addConfucius({scene,canvas,tex,...kongzi,y:0,warm:true})
 for(const [x,z] of [[-25.2,88.8],[8,43.1]]){
  for(const s of [-1,1]){
   box(x,.21,z+s*1.22,3.08,.42,.56,'#c8bba2')

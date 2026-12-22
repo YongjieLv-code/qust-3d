@@ -4,30 +4,66 @@ grad.addColorStop(0,'#fffce0');grad.addColorStop(.1,'#ffd98bcd');grad.addColorSt
 halo.fillStyle=grad;halo.fillRect(0,0,128,128)
 const glowMap=tex(halo)
 const glowMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+const uplightMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})
 const glowGeo=new T.PlaneGeometry(1,1)
 const pointGeo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lamps.flat(),3))
 const glowDots=new T.Points(pointGeo,new T.PointsMaterial({size:7.8,map:glowMap,blending:T.AdditiveBlending,depthWrite:false,transparent:true}))
 scene.add(glowDots)
 for(const [x,y,z] of lamps)inst(glowGeo,glowMat,'#ffcd80',x,level(x,z)+.21,z,13,13,1,0,-PI/2,0,false)
+for(const [x,y,z,w,h,a=0,c='#ffbe6b'] of uplights)inst(glowGeo,uplightMat,c,x,y,z,w,h,1,a,0,0,false)
 collectModel()
 batch()
 const looks=[
- ['#fff2dc','#c9def1','#d9c9b6','#a8bdca','#4088c8','#fff8ee','#477663',2.54,1.53,[372,540,-409],0],
- ['#ffb664','#ffc0ad','#cea498','#ffcc98','#847acd','#ffecbe','#8b989c',2.06,1.57,[-720,295,165],.12],
- ['#9abcdc','#8baafb','#555d9a','#364e75','#091033','#455279','#0b4256',1.05,.64,[-380,544,258],1]
+ [5.5,'#ff9b62','#8eb2dc','#8d7c7c','#cfa99e','#3c558e','#f7c8aa',1.1,1.02,.38,.24,2850,1.02],
+ [6.6,'#ffba78','#a3c6ea','#c8ab96','#ecc9aa','#587dc0','#ffe8cc',2.05,1.38,.1,.07,3300,1.05],
+ [10.2,'#fff3df','#cde0f3','#dcd0bd','#aac2d0','#3882c5','#fff9ef',2.82,1.62,0,0,5450,1.09],
+ [12.8,'#fff8ec','#d3e5f8','#e2d6c4','#b4c9d7','#2f7dc4','#ffffff',2.88,1.68,0,0,5650,1.10],
+ [16.0,'#ffe1bc','#c8d0ee','#d6bca8','#dcbba8','#4c76bd','#fff1dc',2.48,1.54,.04,.06,4400,1.07],
+ [17.75,'#ff9844','#978dcf','#c59080','#f0b489','#595da8','#ffdca9',2.24,1.44,.22,.38,2900,1.05],
+ [19.2,'#8da2e2','#4c66b2','#3f4a79','#2f4475','#16295e','#546499',.94,.82,.76,.78,7600,1.02],
+ [20.65,'#90b4e2','#3c5ba6','#2e3b6d','#203764','#09153a','#384b7a',1.06,.72,.98,.96,9000,1.03],
+ [22.0,'#84a6d8','#314c8e','#26325c','#17284b','#060f2b','#2b3d64',.98,.62,1,.92,9500,1.01]
 ]
-function timeOfDay(i){
- const [a,b,c,d,e,f,g,k,j,vec,n]=looks[i]
- sun.position.copy(sun.target.position).add(new V(...vec));sun.color.set(a);sun.intensity=k
- hemi.color.set(b);hemi.groundColor.set(c);hemi.intensity=j
- skyU.zenith.value.set(e);skyU.cloud.value.set(f);skyU.night.value=n;skyU.sunDir.value.set(...vec).normalize()
- scene.fog.color.set(d)
- glowDots.visible=glowMat.visible=n>0;glowDots.material.opacity=n;glowMat.opacity=n*.53;
- dimWin.emissive.set('#ffb464').multiplyScalar(n*.23);lightWin.emissive.set('#ffd493').multiplyScalar(n*.88);bulbs.color.set(n>.1?'#ffdc8c':'#fff9e1')
+const presetHours=[10.2,17.75,20.65]
+const cTmp=new C(),lerpC=(a,b,t,d)=>d.set(a).lerp(cTmp.set(b),t)
+let currentLook=0,sunState={hour:10.2,night:0,roomGlow:0}
+function setSunHour(hour){
+ hour=clamp(hour,5.5,22)
+ let idx=0
+ while(idx<looks.length-2&&hour>looks[idx+1][0])idx++
+ const A=looks[idx],B=looks[idx+1],t=clamp((hour-A[0])/(B[0]-A[0]||1),0,1)
+ const sol=computeSolarPosition(hour,36.12,14.8)
+ const night=mix(A[9],B[9],t),roomGlow=mix(A[10],B[10],t)
+ const kelvin=Math.round(mix(A[11],B[11],t)),exposure=mix(A[12],B[12],t)
+ const effAlt=sol.alt>.09?sol.alt:mix(.11,.62,smooth(0,-.18,sol.alt))
+ const effAz=sol.alt>-.05?sol.az:mix(sol.az,3.85,smooth(-.05,-.22,sol.alt))
+ const R=920,vx=R*cos(effAlt)*sin(effAz),vy=R*sin(effAlt),vz=-R*cos(effAlt)*cos(effAz)
+ sun.position.copy(sun.target.position).add(new V(vx,vy,vz))
+ lerpC(A[1],B[1],t,sun.color);sun.intensity=mix(A[7],B[7],t)
+ lerpC(A[2],B[2],t,hemi.color);lerpC(A[3],B[3],t,hemi.groundColor);hemi.intensity=mix(A[8],B[8],t)
+ lerpC(A[4],B[4],t,scene.fog.color)
+ lerpC(A[5],B[5],t,skyU.zenith.value);lerpC(A[6],B[6],t,skyU.cloud.value)
+ skyU.sunTint.value.copy(sun.color)
+ skyU.night.value=night;skyU.roomGlow.value=roomGlow
+ skyU.sunDir.value.set(vx,vy,vz).normalize()
+ renderer.toneMappingExposure=exposure
+ glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.10
+ glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58);uplightMat.opacity=clamp(roomGlow*.48,0,.5)
+ dimWin.emissive.set('#ffb464').multiplyScalar(roomGlow*.08);lightWin.emissive.set('#ffd493').multiplyScalar(roomGlow*.22);bulbs.color.set(roomGlow>.15?'#ffdc8c':'#fff9e1')
  renderer.shadowMap.needsUpdate=true;dirty=true
- ;[...$('period').children].forEach((el,j)=>{el.classList.toggle('active',i===j);el.setAttribute('aria-pressed',i===j)})
+ currentLook=hour>=19.0?2:hour>=16.4?1:0
+ sunState={hour,night,roomGlow}
+ ;[...$('period').children].forEach((el,j)=>{el.classList.toggle('active',currentLook===j);el.setAttribute('aria-pressed',currentLook===j)})
+ const sl=$('sunSlider'),lb=$('sunLabel'),ph=$('sunPhase'),meta=$('sunMeta')
+ if(sl&&Math.abs(Number(sl.value)-hour)>.03)sl.value=hour.toFixed(2)
+ if(lb)lb.textContent=formatHour(hour)
+ if(ph)ph.textContent=hour<8.8?'清晨':hour<16.4?'晴昼':hour<19.0?'黄昏':'蓝调夜景'
+ const azCard=sol.azDeg<112?'东偏北':sol.azDeg<162?'东南':sol.azDeg<202?'正南':sol.azDeg<252?'西南':'西偏北'
+ if(meta)meta.textContent=(sol.altDeg>=0?'仰角 '+Math.round(sol.altDeg)+'° · '+azCard:'暮光 '+Math.round(sol.altDeg)+'°')+' · '+(roomGlow>.6?'2700K/9000K':kelvin+'K')
 }
+function timeOfDay(i){setSunHour(presetHours[clamp(i,0,2)]??10.2)}
 ;[...$('period').children].forEach((el,i)=>el.onclick=()=>timeOfDay(i))
+if($('sunSlider'))$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
 timeOfDay(0)
 
 const icons={
@@ -43,6 +79,7 @@ const icons={
  full:'<path d="M3 9V3h6M15 3h6v6m0 6v6h-6m-6 0H3v-6"/>',
  plus:'<path d="M4 12h16M12 4v16"/>',minus:'<path d="M4 12h16"/>',
  target:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/>',
  pin:'<path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>',
  left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',play:'<path fill="currentColor" d="M6 4 L20 12 6 20Z"/>',pause:'<path stroke-width="4" d="M8 5v14m8-14v14"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',

@@ -1,6 +1,6 @@
 
 // Map polygons are used for walls, the roof slabs and the perimeter trim.
-const surface=(color)=>new T.MeshLambertMaterial({color})
+const surface=(color)=>enhanceSurface(new T.MeshLambertMaterial({color}),skyU,{seam:true,seamW:2.2,seamH:1.35,seamAmt:.11,grain:.042,ao:.14,eaveAO:.14,aoY:0,aoSpan:2.3,sheen:.08,key:'gm_wall',software})
 const blocked=[],entrances=[]
 function footprint(p,y,h,color,holes=[]){
  const ring=a=>a.map(([x,z])=>new T.Vector2(x,-z)),s=new T.Shape(ring(p))
@@ -44,7 +44,7 @@ function glazing(mode){
   wp=(modelMatrix*vec4(position,1.)).xyz;N=normal;st=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
  }`,fragmentShader:`
- varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night;uniform vec3 sunDir,horizon;
+ varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night,roomGlow;uniform vec3 sunDir,sunTint,horizon;
  ${noise}
  void main(){
  vec3 v=normalize(cameraPosition-wp);
@@ -55,21 +55,26 @@ function glazing(mode){
  vec3 c=texture2D(env,vec2(atan(R.z,R.x)/6.283185+.19,.5+asin(clamp(R.y,-.999,.999))/3.141592)).rgb;
  float sky=smoothstep(-.20,.055,R.y);
  float fres=pow(1.-abs(dot(v,n)),3.);
- c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.18,.46,.72),sky);
+ c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.18,.46,.72)*mix(vec3(1.),sunTint,.35),sky);
  c=c*(.73+.16*hash(id))*vec3(.58,.85,.97)+vec3(.001,.018,.029)+fres*vec3(.05,.088,.11);
  ${mode?'c=mix(c,vec3(.005,.044,.079),.35);c+=vec3(.055,.185,.255)*pow(max(0.,dot(R,normalize(vec3(-.34,.82,.51)))),10.);':''}
- c+=pow(max(0.,dot(R,sunDir)),280.)*vec3(1.,.88,.68)*1.75;
- c=mix(c,vec3(.011,.04,.088)${mode?'':'+step(.81,hash(floor(cells/vec2(2.,2.))))*vec3(.55,.29,.09)'},night*.9);
+ c+=pow(max(0.,dot(R,sunDir)),240.)*sunTint*1.75*(1.-night*.7);
+ vec2 floorBay=vec2(floor(cells.x*.5),floor(cells.y));
+ float floorLit=step(.44,hash(vec2(floorBay.y,3.1)))*step(.28,hash(floorBay+1.7));
+ float stripGrad=smoothstep(.08,.35,fract(cells.y))*smoothstep(.98,.58,fract(cells.y));
+ vec3 roomCol=mix(vec3(1.,.76,.42),vec3(.86,.93,1.),step(.55,hash(floorBay+7.3)));
+ c=mix(c,vec3(.014,.044,.095)${mode?'+vec3(.24,.18,.11)*smoothstep(.0,.5,1.-st.y)':'+floorLit*stripGrad*roomCol*.62'},clamp(roomGlow*.92,0.,.92));
  vec2 seam=(.5-abs(fract(cells)-.5))/max(fwidth(cells),vec2(.001));
  float grid=1.-smoothstep(.02,.81,min(seam.x,seam.y));
  c=mix(c,vec3(.38,.5,.56)*(1.-night*.8),grid*${mode?'.09':'.31'});
  c=mix(c,horizon,1.-exp(-.0000013*dot(wp-cameraPosition,wp-cameraPosition)));
  gl_FragColor=vec4(c,1.);
+ #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`})
 }
 // The library wings have large pale stone panels and unglazed stair-side walls.
-const facadeStone=surface('#e7ddcc')
+const facadeStone=new T.MeshLambertMaterial({color:'#e7ddcc'})
 facadeStone.onBeforeCompile=shader=>{
  shader.vertexShader='varying vec3 stoneP;\n'+shader.vertexShader.replace('#include <project_vertex>', 'stoneP=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>')
  shader.fragmentShader='varying vec3 stoneP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -85,10 +90,11 @@ facadeStone.onBeforeCompile=shader=>{
  float tile=hash(floor(coord))-.5;
  diffuseColor.rgb*=(1.-.25*grout+.062*tile+.071*grain)*(.79+.21*smoothstep(.0,2.,p.y));`)
 }
+facadeStone.customProgramCacheKey=()=>'gm_facade_stone'
 function library(){
  for(const id of [3867,3859,3860,3865,3866]){
   const p=geo(id),h=plan[id].h===2?9.65:14.7
-  footprint(p,0,h,ivory).material=facadeStone;footprint(p,h,.09,'#7b7c7c');roofEdge(p,h)
+  footprint(p,0,h-.06,ivory).material=facadeStone;footprint(p,h+.06,.16,'#7b7c7c');roofEdge(p,h)
   edges(p,(b,w,a,x,z,i)=>{
    shade(x,z,7+w*.3,6,.27)
    if(w<2.75)return
@@ -268,6 +274,17 @@ function campusBlock(x,z,w,d,a,levels,style='m',number='',id=0){
   for(let j=0;j<=bays;j++)b((w-1)*(j/bays-.5),h+1.58,0,.32,.33,d-1.8,cream)
   b(0,h+1.58,0,w-1.23,.33,.34,cream)
   b(dorm.main.offset,h+.85,0,4.18,1.68,4.2,'#dcddd8')
+  // Rooftop solar water-heater arrays typical of Shandong university dormitories.
+  const prevOrn=ornament;ornament=true
+  for(let sx=-w*.36;sx<=w*.36;sx+=6.6){
+   if(Math.abs(sx-dorm.main.offset)<4.2)continue
+   for(const sz of [-d*.22,d*.22]){
+    const wx=x+sx*cos(a)+sz*sin(a),wz=z-sx*sin(a)+sz*cos(a)
+    inst(cube,lit,'#2a4462',wx,h+.78,wz,4.2,.09,1.85,a,.52,0,false)
+    inst(cyl,lit,'#ecebe4',wx-.8*sin(a),h+1.26,wz-.8*cos(a),.24,4.2,.24,a,0,PI/2,false)
+   }
+  }
+  ornament=prevOrn
   for(let s of [-1,1])for(let k of [-1,1])
     b(s*w*.5,h*.5,k*(d*.5-.06),.22,h+.24,.246,wine)
  }else if(!outer){
@@ -301,20 +318,29 @@ for(const {id,p,h,name,kind} of entries){
 }
 function complex(id,holes=[]){
  const p=geo(id),h=plan[id].h*3.75
- footprint(p,0,h,'#e2e2da',holes);footprint(p,h,.13,roof,holes);roofEdge(p,h)
- for(const q of [p,...holes])edges(q,(b,w,a,x,z)=>{
+ footprint(p,0,h-.06,'#e2e2da',holes);footprint(p,h+.06,.18,roof,holes);roofEdge(p,h)
+ for(const q of [p,...holes])edges(q,(b,w,a,x,z,i)=>{
   if(q!==p)b=local(x,z,a+PI)
   if(w<4)return
   const n=Math.round(w/4.2)
+  const portal=id===3948&&i===m1.edge
   for(let j=0;j<n;j++){
    const xx=w*((j+.5)/n-.5)
-   for(let l=0;l<6;l++)windowGrid(b,xx,2.02+l*3.75,.09,w/n*.72,2.25,'#354954',3)
+   for(let l=0;l<6;l++){
+    if(portal&&l<2&&Math.abs(xx)<6){rand();continue} // preserve the seeded glazing sequence
+    windowGrid(b,xx,2.02+l*3.75,.09,w/n*.72,2.25,'#354954',3)
+   }
   }
-  for(let j=0;j<=6;j++)b(0,j*3.75,.18,w,.36,.43,j%3===0?wine:cream)
+  for(let j=0;j<=6;j++){
+   if(portal&&j<2){
+    for(const side of [-1,1])b(side*(w/4+2.8),j*3.75,.18,w/2-5.6,.36,.43,j?cream:wine)
+   }else b(0,j*3.75,.18,w,.36,.43,j%3===0?wine:cream)
+  }
   b(-w*.38,h/2,.14,1.02,h,.52,wine)
  })
 }
 complex(3948);complex(4081,[geo(4080)])
+for(const u of [-4,0,4])for(const v of [2,6])entrances.push(m1.point(u,v))
 for(let x of [-229,-218,-207])for(let z of [51,134])box(x,23.07,z,8.4,.85,6.3,'#646968')
 function hall(){
  const p=geo(4091)
@@ -377,35 +403,254 @@ function canteen(id){
 }
 canteen(4077);canteen(3982)
 function westGate(){
- const b=local(-435,236.3,-PI/2)
+ const savedSeed=seed
+ const gx=-435,gz=236.3,b=local(gx,gz,-PI/2)
+ const charcoal='#6e747a',charcoalDark='#5e646a',stripe='#ecebe6',metalRoof='#7a8086'
+ const addGateExtrude=(shape,depth,col,x,y,z)=>{
+  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:18})
+  g.translate(0,0,-depth/2);g.rotateY(-PI/2)
+  const m=mesh(g,surface(col),true,true);m.position.set(x,y,z);return m
+ }
  for(const s of [-1,1]){
-  b(10*s,3.8,0,4.2,7.6,7.2,'#b59e87');b(16*s,3.45,0,2.6,6.9,5.6,'#bfaa93')
-  b(20*s,3.1,0,6,6.2,5.01,'#193a50');b(20*s,6.35,0,6.8,.87,5.9,'#d6c2a9')
-  b(13*s,6.78,0,10.6,1.11,7.38,'#c5af98')
-  for(let i=0;i<4;i++)b(10*s,.75+i*1.89,0,4.33,.18,7.36,trim)
-  for(let i=0;i<3;i++)b((18+i*1.9)*s,3.1,2.57,.14,6.1,.17,'#56514a')
-  for(let i=0;i<6;i++)b(6*s,1.08,-2+i*.8,.108,2.16,.11,silver)
+  // Inner vehicle piers and outer pedestrian piers in charcoal-grey granite with 5 horizontal off-white bands.
+  b(10*s,3.6,0,4.0,7.2,7.0,charcoal)
+  b(16.2*s,3.35,0,2.6,6.7,5.8,charcoal)
+  b(13.1*s,6.6,0,10.2,1.25,7.2,charcoalDark)
+  // Symmetrical single-storey charcoal-grey guardhouse wings with recessed blue-tinted glass curtain walls.
+  b(20.8*s,2.9,0,6.8,5.8,5.6,charcoal)
+  b(20.8*s,5.96,0,7.2,.44,6.1,metalRoof)
+  b(20.8*s,2.85,2.76,4.9,4.1,.24,'#1c3e56',windowDay,false)
+  for(let i=-1;i<=1;i++)b(20.8*s+i*1.6,2.85,2.88,.08,4.1,.1,'#96a0a6',lit,false)
+  b(20.8*s,2.85,2.88,4.9,.08,.1,'#96a0a6',lit,false)
+  // Five crisp horizontal off-white stone reveal bands across piers and wing flanks.
+  for(let i=0;i<5;i++){
+   const y=.85+i*1.2
+   b(10*s,y,0,4.14,.15,7.14,stripe,lit,false)
+   b(16.2*s,y,0,2.74,.15,5.94,stripe,lit,false)
+   b(24.05*s,y,0,.55,.15,5.74,stripe,lit,false)
+  }
+  // Low trimmed evergreen hedge along each guardhouse base.
+  b(20.8*s,.38,3.25,6.8,.76,.85,'#45692a',lit,false)
+  // Double-leaf silver vertical-picket metal pedestrian swing gates in both side passages.
+  for(const y of [.32,2.05])b(13.1*s,y,.3,3.5,.06,.07,'#c4cbd0',lit,false)
+  const prev=ornament;ornament=true
+  for(let k=-6;k<=6;k++)b(13.1*s+k*.27,1.18,.3,.026,1.76,.026,'#c8cfd4',lit,false)
+  ornament=prev
  }
- b(0,8.6,0,22,2.69,5,'#c3b39c');b(0,7.39,0,24,.3,6.33,'#9e8e7e')
- for(let j=-4;j<5;j++)b(j*2.6,10.55,0,.35,1.48,3,trim)
- b(0,11.43,0,25,.59,7.8,'#a99883')
- for(let s of [-1,1]){
-  b(s*10,8.68,2.61,1.74,2.34,.14,'#79746b')
-  const torus=mesh(new T.TorusGeometry(.48,.125,9,36),surface('#e4dfd1'))
-  torus.position.set(-437.85,8.83,236.3+s*10);torus.rotation.y=-PI/2
-  for(let j=0;j<16;j++)b(s*(9.15+j*.118),8.68,2.73,.033,2.31,.065,'#645d53',lit,false)
+ // South guardhouse dark-blue police fascia sign ("高密巡警 POLICE 青岛科技大学警务室").
+ b(20.8,5.38,2.92,6.5,.92,.12,'#1e3e7a',lit,false)
+ sign('青岛科技大学警务室',gx-3.02,5.38,gz+20.8,5.6,.48,-PI/2,'#ffffff')
+
+ // Main charcoal-grey lintel with TWO true open-sky circular portholes + brushed silver trim rings.
+ {
+  const ls=new T.Shape()
+  ls.moveTo(-11.4,7.2);ls.lineTo(11.4,7.2);ls.lineTo(11.4,9.85);ls.lineTo(-11.4,9.85);ls.closePath()
+  for(const s of [-1,1]){
+   const hole=new T.Path();hole.absarc(9.75*s,8.55,.56,0,TAU,true);ls.holes.push(hole)
+  }
+  addGateExtrude(ls,4.6,charcoal,gx,0,gz)
+  for(const s of [-1,1]){
+   for(const dx of [-2.32,2.32]){
+    const ring=mesh(new T.TorusGeometry(.57,.065,10,32),surface('#e2e6ea'))
+    ring.position.set(gx+dx,8.55,gz+s*9.75);ring.rotation.y=-PI/2
+   }
+   const sleeve=mesh(new T.CylinderGeometry(.56,.56,4.66,24,1,true).rotateZ(PI/2),new T.MeshLambertMaterial({color:'#8c9399',side:T.DoubleSide}),false,false)
+   sleeve.position.set(gx,8.55,gz+s*9.75)
+  }
  }
- for(let j=-9;j<=9;j++)b(j*1.09,8.72,2.503,.025,2.52,.026,'#998473',lit,false)
- sign('青岛科技大学',-437.59,8.78,236.3,14.18,2.38,-PI/2,'#bc1614')
+ // Lower soffit frame, 12 protruding square grey dentil blocks, and recessed ceiling lights.
+ b(0,7.25,0,22.8,.22,5.1,charcoalDark)
+ for(let j=0;j<12;j++)b(-8.25+j*1.5,7.38,2.42,.36,.32,.34,'#858b91',lit,false)
+ for(let j=-4;j<=4;j++)b(j*2.1,7.12,0,.38,.06,2.8,'#fff4d2',bulbs,false)
+ sign('青岛科技大学',gx-2.38,8.58,gz,13.6,2.1,-PI/2,'#b81816')
+
+ // Outward-flared inverted-trapezoidal grey metal canopy lifted on 8 cylindrical struts.
+ for(let k=0;k<8;k++)disc(gx,10.42,gz-9.8+k*2.8,.16,1.18,'#8c9298')
+ {
+  const cs=new T.Shape()
+  cs.moveTo(-11.3,10.95);cs.lineTo(11.3,10.95);cs.lineTo(12.75,12.22);cs.lineTo(-12.75,12.22);cs.closePath()
+  addGateExtrude(cs,6.1,metalRoof,gx,0,gz)
+ }
+ b(0,12.28,0,25.6,.12,6.25,'#9da3a9',lit,false)
+
+ // Driveway hardware: north retractable gate, boom barriers, blue entry sign, interior booth, 5-globe lamps & curb bollards.
+ {
+  const prev=ornament;ornament=true
+  for(const y of [.24,1.52])b(-5.9,y,.4,4.2,.07,.32,'#c7cdd1',lit,false)
+  for(let u=-7.9;u<=-3.8;u+=.42){
+   b(u,.88,.4,.05,1.28,.3,'#d4d9dc',lit,false)
+   if(u+.42<=-3.8){
+    inst(cube,lit,'#bcc3c7',gx-.4,.88,gz+u+.21,.04,1.32,.04,-PI/2,0,.44,false)
+    inst(cube,lit,'#bcc3c7',gx-.4,.88,gz+u+.21,.04,1.32,.04,-PI/2,0,-.44,false)
+   }
+  }
+  ornament=prev
+  // Boom barriers on outer lanes (center walking line z=236.55 kept unobstructed).
+  for(const s of [-1,1]){
+   b(7.4*s,.54,-1.2,.36,1.08,.32,'#dce0e2',lit,false)
+   b(7.4*s,1.12,-1.2,.4,.08,.36,'#24478c',lit,false)
+   for(let k=0;k<5;k++)b(s*(6.8-k*.52),.88,-1.2,.46,.07,.06,k%2?'#f4f2eb':'#d13627',lit,false)
+  }
+  // Low center traffic divider rail (height 0.46m < walk collision floor 0.53m) and blue entry sign.
+  b(1.5,.23,2.2,.08,.46,4.8,'#e8e9e5',lit,false)
+  b(3.4,1.0,3.2,.06,2.0,.06,'#bcc2c6',lit,false)
+  b(3.4,1.62,3.2,.76,.92,.06,'#2258a8',lit,false)
+  sign('入口',gx-3.26,1.7,gz+3.4,.58,.3,-PI/2,'#ffffff')
+  // Small grey-and-glass interior security booth inside the north lane.
+  b(-5.8,1.35,-5.8,2.1,2.7,2.4,'#8c9298')
+  b(-5.8,1.52,-5.8,2.18,1.3,1.85,'#264050',windowDay,false)
+  b(-5.8,2.78,-5.8,2.55,.2,2.85,'#d6dadf',lit,false)
+  // Two iconic white-shaft gold-base 5-globe streetlamps on the north and south forecourt plazas.
+  for(const lz of [218.5,254.0]){
+   const lx=-449.0
+   disc(lx,.55,lz,.26,1.1,'#c7a64b')
+   disc(lx,3.4,lz,.11,4.8,'#f0efe9')
+   disc(lx,5.95,lz,.24,.45,'#c7a64b')
+   inst(ball,bulbs,'#fff7dc',lx,6.55,lz,.28,.28,.28,0,0,0,false)
+   for(let k=0;k<4;k++){
+    const a=k*PI/2+PI/4
+    inst(cube,lit,'#c7a64b',lx+.36*cos(a),6.02,lz+.36*sin(a),.72,.05,.05,a,0,0,false)
+    inst(ball,bulbs,'#fff7dc',lx+.68*cos(a),6.22,lz+.68*sin(a),.23,.23,.23,0,0,0,false)
+   }
+   lamps.push([lx,6.4,lz])
+  }
+  // Cylindrical beige stone bollards along the Chang'an Ave outer forecourt curb.
+  for(const [z1,z2] of [[208,224],[249,264]])for(let z=z1;z<=z2;z+=2.6)disc(-465.5,.34,z,.22,.68,'#cfc4b4')
+ }
+ seed=savedSeed
 }
 westGate()
-for(let s of [-1,1]){
- box(-206+s*10,4,-548,2.8,8,4.2,'#696969')
- box(-206+s*10,7.4,-548,3.7,.3,4.7,cream)
+function northGate(){
+ const savedSeed=seed
+ const graniteMat=surface('#757a80'),graniteDark=surface('#666b71'),whiteTrim='#ecebe6',royalBlue='#24478c'
+ const addExtrude=(shape,depth,mat,x,y,z)=>{
+  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:16})
+  g.translate(0,0,-depth/2)
+  const m=mesh(g,mat,true,true);m.position.set(x,y,z);return m
+ }
+ // East (screen-left from Xingtan W. St.) tall open-top twin-blade dark-grey granite monument with concave wing wall.
+ {
+  const ex=-198.6,ez=-548.0
+  const blade=(withWing)=>{
+   const s=new T.Shape()
+   s.moveTo(0,0);s.lineTo(0,9.2);s.lineTo(2.35,7.35)
+   if(withWing){
+    s.lineTo(2.35,4.35);s.quadraticCurveTo(2.35,2.25,4.55,2.25);s.lineTo(8.9,2.25);s.lineTo(8.9,0)
+   }else{
+    s.lineTo(2.35,0)
+   }
+   s.closePath()
+   const hole=new T.Path();hole.absarc(1.22,7.15,.41,0,TAU,true);s.holes.push(hole)
+   return s
+  }
+  addExtrude(blade(true),.58,graniteMat,ex,0,ez-.42)
+  addExtrude(blade(false),.58,graniteDark,ex,0,ez+.72)
+  // Solid wing wall depth cleanly behind the front blade and horizontal cross-ties inside the twin-blade slot.
+  box(ex+5.6,1.12,ez+.36,6.6,2.24,.94,'#72777d')
+  for(const y of [3.2,5.3,6.45])box(ex+1.18,y,ez+.15,1.8,.42,.56,'#62676d')
+  // Circular white oculus liner ring on front slab and three stacked horizontal white bars protruding at the outer edge.
+  const ring=mesh(new T.TorusGeometry(.42,.065,10,28),surface(whiteTrim))
+  ring.position.set(ex+1.22,7.15,ez-.72)
+  const sleeve=mesh(new T.CylinderGeometry(.415,.415,.6,24,1,true).rotateX(PI/2),new T.MeshLambertMaterial({color:whiteTrim,side:T.DoubleSide}),false,false)
+  sleeve.position.set(ex+1.22,7.15,ez-.42)
+  for(let k=0;k<3;k++)box(ex+2.05,6.28-k*.29,ez-.42,1.18,.12,.68,whiteTrim,0,lit,false)
+  // Small white plaque near inner curve base.
+  box(ex+1.45,1.72,ez-.74,.86,.24,.04,'#e4e3dc',0,lit,false)
+ }
+ // West (screen-right from Xingtan W. St.) shorter, wider double-slab granite monument with golden school-name wing wall.
+ {
+  const wx=-216.4,wz=-548.2
+  const front=new T.Shape()
+  front.moveTo(0,0);front.lineTo(0,5.95);front.lineTo(-2.55,5.25);front.lineTo(-2.55,3.75)
+  front.quadraticCurveTo(-2.55,2.25,-4.45,2.25);front.lineTo(-9.4,2.25);front.lineTo(-9.4,0);front.closePath()
+  const hole=new T.Path();hole.absarc(-1.28,4.88,.37,0,TAU,true);front.holes.push(hole)
+  addExtrude(front,.64,graniteMat,wx,0,wz-.36)
+  // Stepped rear slab slightly offset east and taller, with matching through-hole for clean daylight view.
+  const rear=new T.Shape()
+  rear.moveTo(.48,0);rear.lineTo(.48,6.25);rear.lineTo(-1.95,5.58);rear.lineTo(-1.95,0);rear.closePath()
+  const holeR=new T.Path();holeR.absarc(-1.28,4.88,.39,0,TAU,true);rear.holes.push(holeR)
+  addExtrude(rear,.58,graniteDark,wx,0,wz+.62)
+  // Wing wall backing cleanly behind the front slab.
+  box(wx-5.95,1.12,wz+.42,6.9,2.24,.88,'#71767c')
+  // Oculus white ring + liner and three projecting horizontal white bars.
+  const ring=mesh(new T.TorusGeometry(.38,.06,10,28),surface(whiteTrim))
+  ring.position.set(wx-1.28,4.88,wz-.69)
+  const sleeve=mesh(new T.CylinderGeometry(.375,.375,.66,24,1,true).rotateX(PI/2),new T.MeshLambertMaterial({color:whiteTrim,side:T.DoubleSide}),false,false)
+  sleeve.position.set(wx-1.28,4.88,wz-.36)
+  for(let k=0;k<3;k++)box(wx-2.18,4.16-k*.26,wz-.36,1.42,.11,.74,whiteTrim,0,lit,false)
+  box(wx-1.38,1.55,wz-.71,.82,.22,.04,'#e4e3dc',0,lit,false)
+  // Golden metallic "青岛科技大学" calligraphy mounted across the west dark-grey granite wing wall.
+  box(wx-6.1,1.08,wz-.71,5.9,1.02,.07,'#212529',0,lit,false)
+  sign('青岛科技大学',wx-6.1,1.09,wz-.77,5.5,.88,PI,'#e2be68')
+ }
+ // Single-storey white campus guardhouse / service lodge (OSM 4088) with royal-blue fascia, blue base skirt and east columned portico.
+ {
+  const gh=local(-228.4,-543.4,PI)
+  gh(0,.38,0,15.8,.76,5.8,royalBlue)
+  gh(0,2.16,0,15.8,2.8,5.8,'#efeee8')
+  gh(0,3.66,0,16.8,.2,6.7,'#f3f2ed')
+  gh(0,3.88,0,17.0,.26,6.85,royalBlue)
+  gh(0,4.05,0,16.5,.1,6.4,'#e4e3dc')
+  for(const u of [-5.5,-2.8,-.2,4.4,6.4])windowGrid(gh,u,2.18,2.94,1.4,1.58,'#2e424e',2)
+  // Recessed entrance door on the western half of the north facade.
+  gh(2.1,1.48,2.93,1.55,2.42,.14,'#253742')
+  // Open covered portico extending east toward the gate driveway behind the west monument.
+  const pt=local(-218.2,-544.0,PI)
+  pt(0,3.66,0,5.2,.2,4.8,'#f3f2ed')
+  pt(0,3.88,0,5.4,.26,4.95,royalBlue)
+  pt(0,4.05,0,5.0,.1,4.55,'#e4e3dc')
+  for(const dz of [-1.85,1.85])pt(-2.1,1.78,dz,.36,3.56,.36,'#efeee8')
+ }
+ // Central security sentry booth (岗亭) on median island between exit (east) and entry (west) lanes.
+ {
+  const sx=-206.4,sz=-545.2
+  box(sx,.09,sz,2.6,.18,4.6,'#d2d3ce')
+  box(sx,1.45,sz,1.9,2.55,2.3,'#e6e7e2')
+  box(sx,1.62,sz,1.98,1.35,1.75,'#2c4452',0,windowDay,false)
+  box(sx,1.62,sz,1.4,1.35,2.38,'#2c4452',0,windowDay,false)
+  box(sx,2.84,sz,2.55,.22,2.9,'#eff0ec')
+  // Dual automatic boom barriers flanking the central booth.
+  for(const s of [-1,1]){
+   box(sx+s*1.08,.56,sz-1.1,.34,1.12,.32,'#dce0e2')
+   box(sx+s*1.08,1.15,sz-1.1,.38,.08,.36,royalBlue)
+   for(let k=0;k<6;k++)box(sx+s*(1.55+k*.52),.92,sz-1.1,.46,.07,.06,k%2?'#f4f2eb':'#d13627',0,lit,false)
+  }
+ }
+ // Silver stainless-steel retractable folding gate (伸缩门) on the east (exit) lane next to the tall east monument.
+ {
+  const gx1=-202.9,gx2=-198.8,gz=-547.9
+  for(const y of [.22,1.42])box((gx1+gx2)*.5,y,gz,gx2-gx1,.07,.34,'#c7cdd0',0,lit,false)
+  const prev=ornament;ornament=true
+  for(let x=gx1;x<=gx2+.01;x+=.41){
+   box(x,.82,gz,.05,1.22,.32,'#d4d9dc',0,lit,false)
+   if(x+.41<=gx2+.01){
+    inst(cube,lit,'#bcc3c7',x+.205,.82,gz,.04,1.26,.04,0,0,.44,false)
+    inst(cube,lit,'#bcc3c7',x+.205,.82,gz,.04,1.26,.04,0,0,-.44,false)
+   }
+  }
+  ornament=prev
+ }
+ // Blue entry directional sign, low white pedestrian railing, and concrete trapezoid curb blocks (隔离墩).
+ {
+  box(-211.0,1.05,-551.8,.06,2.1,.06,'#bcc2c6',0,lit,false)
+  box(-211.0,1.65,-551.8,.78,.96,.06,'#2258a8',0,lit,false)
+  sign('入口',-211.0,1.74,-551.85,.62,.32,PI,'#ffffff')
+  for(const u of [-212.2,-213.6,-215.0])box(u,.45,-550.2,.05,.9,.05,'#e7e8e4',0,lit,false)
+  box(-213.6,.82,-550.2,3.1,.06,.05,'#e7e8e4',0,lit,false)
+  const curbBlock=(x,z,a=0)=>{
+   box(x,.1,z,.64,.2,.4,'#8f3e36',a,lit,false)
+   box(x,.34,z,.54,.36,.32,'#eae9e3',a,lit,false)
+  }
+  for(let z=-549.8;z>=-561.5;z-=2.3)curbBlock(-203.2,z,PI/2)
+  for(let x=-236;x<=-215.5;x+=3.2)curbBlock(x,-558.2,0)
+  for(let x=-198;x<=-182;x+=3.2)curbBlock(x,-558.2,0)
+ }
+ // Forecourt lighting placed cleanly outside the signage sightline and nighttime uplights.
+ for(const lx of [-238.5,-187.5])lamp(lx,-557.5,5.4)
+ uplights.push([-197.4,3.8,-549.3,5.5,8.2,PI,'#ffe1ad'],[-217.6,3.2,-549.4,5.5,6.2,PI,'#ffe1ad'],[-222.5,1.2,-549.5,7.8,2.8,PI,'#ffd188'])
+ seed=savedSeed
 }
-box(-229,2,-544,13,4,7.3,'#827769');box(-229,4.2,-544,14,.36,8,cream)
-box(-229,1.57,-547.72,12.8,1.88,.2,'#262b2e')
-sign('青岛科技大学',-229,1.58,-547.86,9.8,1.41,PI,'#ceb280')
+northGate()
 box(212,4.5,199,63,9,32,'#bcb4a8');box(212,9.2,199,65,.52,34,'#83847f')
 eachLine(geo(3886),1.74,(x,z)=>box(x,.496,z,.22,.32,.22,'#bbbdae'))
 edges(geo(3886),(b,w)=>b(0,.52,0,w,.16,.23,'#bfb8a8'))
@@ -427,4 +672,17 @@ for(let id of [3887,3888]){
  box(x,.31,z,7.8,.62,7.8,'#98836d')
  for(let i of [-1,1])for(let j of [-1,1])box(x+2.9*i,2.09,z+2.9*j,.32,3.3,.32,bronze)
  box(x,3.92,z,7.95,.48,7.96,'#5a5048')
+ // Warm pavilion ceiling lantern reflected in Mingjing Lake at dusk/night.
+ box(x,3.58,z,.38,.26,.38,'#fff0be',0,bulbs,false)
+ uplights.push([x,3.2,z,4.8,4.2,0,'#ffb85c'])
+}
+// Nighttime architectural uplights for Gaomi signature landmarks.
+for(const sx of [-28,-10,8,26])uplights.push([sx,7.5,-22.2,14,16,0,'#ffc678'])
+uplights.push([-2.9,11.2,8.9,16,10,0,'#ffd294'],[-2.5,1.6,36.6,5.5,3.2,0,'#ffbe68'])
+uplights.push([-280.6,5.2,-382,11,11,PI/2,'#ffc374'],[-438.2,5.6,236.3,18,9,-PI/2,'#ffbe6b'])
+for(const s of [-1,1])uplights.push([-438.2,2.4,236.3+s*10,5.5,6.5,-PI/2,'#ffbe6b'])
+{
+ const [mx,mz]=m1.point(0,3.8)
+ uplights.push([mx,3.2,mz,9.5,5.5,m1.a,'#ffca7e'])
+ uplights.push([kongzi.x+1.3*sin(kongzi.yaw),1.8,kongzi.z+1.3*cos(kongzi.yaw),4.5,4.2,kongzi.yaw,'#ffd08a'])
 }

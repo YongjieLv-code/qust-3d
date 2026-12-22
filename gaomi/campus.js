@@ -1,31 +1,46 @@
 import * as T from "three"
+import {deviceProfile,createRenderQuality} from '../shared/render-quality.mjs'
 import {Reflector} from 'three/addons/objects/Reflector.js'
+import {enhanceSurface,enhanceWindow,createShadowFocuser,computeSolarPosition,formatHour} from '../shared/shading.mjs'
 const $=id=>document.getElementById(id), V=T.Vector3, C=T.Color, PI=Math.PI, TAU=2*PI, sin=Math.sin,cos=Math.cos, clamp=T.MathUtils.clamp, mix=T.MathUtils.lerp
-const world=$('world'), mobile=innerWidth<750, small=mobile || (navigator.deviceMemory||8)<5
+const world=$('world')
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(44,1,.65,6500)
-let renderer
+let renderer,contextLost=false
 try {renderer=new T.WebGLRenderer({canvas:world,antialias:true,alpha:false,powerPreference:'high-performance'})}
 catch(e){$('loader').innerText='请使用支持 WebGL 2 的浏览器，并开启图形加速。';throw e}
+const {small,software}=deviceProfile(renderer)
+world.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();contextLost=true
+ let tip=$('glLost');if(!tip){tip=document.createElement('div');tip.id='glLost';tip.style.cssText='position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(12,33,52,.86);color:#fff;font:500 15px/1.6 system-ui,sans-serif;text-align:center;padding:24px';tip.innerHTML='<div>三维画面因切换应用暂时挂起，正在尝试恢复…</div><button type="button" style="padding:8px 18px;border:0;border-radius:999px;background:#fff;color:#0c2134;font-weight:600;cursor:pointer">重新加载场景</button>';tip.querySelector('button').onclick=()=>location.reload();document.body.append(tip)}
+},false)
+world.addEventListener('webglcontextrestored',()=>{
+ contextLost=false;$('glLost')?.remove()
+ renderer.shadowMap.needsUpdate=true;dirty=true;reflectionInvalid=true;lastPose=[]
+},false)
 renderer.shadowMap.enabled=true
+const renderQuality=createRenderQuality({small,software})
 renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.shadowMap.autoUpdate=false
+renderer.toneMapping=T.ACESFilmicToneMapping
+renderer.toneMappingExposure=1.08
 const sun=new T.DirectionalLight(),hemi=new T.HemisphereLight()
 scene.add(sun,hemi,sun.target);sun.castShadow=true
 sun.target.position.set(-68,0,-127)
-const size=small?2048:4096
+const size=renderQuality.shadowSize
 sun.shadow.mapSize.set(size,size);Object.assign(sun.shadow.camera,{left:-586,right:586,top:561,bottom:-561,near:5,far:2000})
 sun.shadow.bias=-.00009;sun.shadow.normalBias=.31
+const updateShadow=createShadowFocuser(sun,{cx:-68,cy:0,cz:-127,left:-586,right:586,top:561,bottom:-561},size,renderer,small)
 scene.fog=new T.FogExp2(0xc5ebfa,.00145)
 let seed=127821, rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296),range=(lo,hi)=>mix(lo,hi,rand()),pick=a=>a[Math.floor(rand()*a.length)]
 const canvas=(w,h=w)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
-const tex=ctx=>{let t=new T.CanvasTexture(ctx.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
+const tex=ctx=>{let t=new T.CanvasTexture(ctx.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(small?4:8,renderer.capabilities.getMaxAnisotropy());return t}
 const mesh=(g,m,casts=true,receive=true)=>{const o=new T.Mesh(g,m);scene.add(o);o.castShadow=casts;o.receiveShadow=receive;return o}
 const dimWin=new T.MeshLambertMaterial()
 const lit=new T.MeshLambertMaterial(),lightWin=new T.MeshLambertMaterial(), bulbs=new T.MeshBasicMaterial()
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,28,16), rock=new T.DodecahedronGeometry(1),cyl=new T.CylinderGeometry(1,1,1,36),pine=new T.ConeGeometry(1,1,8),leaf=new T.IcosahedronGeometry(1,0)
 const groups=new Map(), dummy=new T.Object3D()
 camera.layers.enable(1)
-const detailTiles=[]
+const detailTiles=[],uplights=[]
 let ornament=false
 function updateDistanceBands(){
  const p=camera.position
@@ -80,7 +95,8 @@ float fbm(vec2 p){float v=.0;float a=.52;for(int i=0;i<5;i++){v+=a*noise(p);p=ma
 import plan from './plan.json'
 const skyMap=new T.TextureLoader().load('data:image/webp;base64,__SKY__',()=>{dirty=true;lastPose=[]})
 skyMap.colorSpace=T.SRGBColorSpace;skyMap.wrapS=T.RepeatWrapping
-const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},sunDir:{value:new V()}}
+const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},roomGlow:{value:0},sunTint:{value:new C('#fff2dc')},sunDir:{value:new V()}}
+enhanceSurface(lit,skyU,{grain:.04,ao:.13,eaveAO:.15,aoY:0,aoSpan:2.1,sheen:.08,key:'gm_lit',software})
 const sky=mesh(new T.SphereGeometry(5400,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:`
 varying vec3 dir;
 void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
@@ -97,8 +113,10 @@ void main(){
  vec3 photo=texture2D(env,vec2(atan(v.z,v.x)/6.283185+.19,.5+asin(h)/3.141592)).rgb;
  photo=mix(horizon,photo*vec3(.97,1.24,1.48),smoothstep(-.04,.10,h));
  col=mix(col,photo,.88*(1.-smoothstep(0.,.13,night)));
- col+=night*step(.998,hash(floor(v.xy*600.)))*smoothstep(.08,.45,h)*.85;
+ vec2 sUV=vec2(atan(v.z,v.x)*190.,asin(h)*190.);
+ col+=night*step(.993,hash(floor(sUV)))*smoothstep(.22,.04,length(fract(sUV)-.5))*smoothstep(.08,.42,h)*.95;
  gl_FragColor=vec4(col,1.);
+ #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`}),false,false);sky.frustumCulled=false;sky.renderOrder=8
 // Static ground artwork is baked once, including contact shadows.
@@ -113,7 +131,7 @@ function line(points,width,color,closed=false){
 function curve(points,n=60,loop=false){return new T.CatmullRomCurve3(points.map(([x,z])=>new V(x,0,z)),loop).getPoints(n).map(v=>[v.x,v.z])}
 G.lineJoin='round';G.lineCap='round'
 rect(-68,-138,1024,1024,'#8b975d')
-for(let i=0;i<13000;i++)circle(range(-580,444),range(-650,374),range(1,18),pick(['#59892d12','#35652c14','#f1d76516','#c6de5524']))
+if(bakeGround){for(let i=0;i<13000;i++)circle(range(-580,444),range(-650,374),range(1,18),pick(['#59892d12','#35652c14','#f1d76516','#c6de5524']))}else{seed=545743213}
 function path(pts,w=5,color='#e9dfc7'){line(pts,w+1.3,'#8e9a75');line(pts,w+.64,'#faf2dd');line(pts,w,color)}
 function road(pts,w=10,dash=false){
  line(pts,w+4.4,'#e0d9c6');line(pts,w+1,'#f4ecd5');line(pts,w,'#929b9f')
@@ -129,6 +147,15 @@ function shade(x,z,w,h,opacity=.45){
 const geo=k=>plan[k].p, entries=Object.entries(plan).map(([k,v])=>({id:+k,...v}))
 const ofKind=(...types)=>entries.filter(o=>types.includes(o.kind))
 const lakePts=geo(4092)
+const [[statueX,statueZ]]=geo(13141951124)
+const kongzi={x:statueX,z:statueZ,yaw:PI/2}
+// The ninth M1 edge is the long wall facing the courtyard. Local +v points out.
+const m1=(()=>{
+ const edge=9,p=geo(3948),[x0,z0]=p[edge-1],[x1,z1]=p[edge]
+ const x=(x0+x1)/2,z=(z0+z1)/2,a=Math.atan2(z1-z0,x0-x1),c=cos(a),s=sin(a)
+ const point=(u,v)=>[x+u*c+v*s,z-u*s+v*c]
+ return {edge,x,z,a,c,s,point,door:.56,landing:3.78,tread:.415,rise:.16,steps:3,half:4.55}
+})()
 function poly(p,col){
  G.beginPath();p.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));G.closePath();G.fillStyle=col;G.fill()
 }
@@ -169,6 +196,8 @@ poly([[67,-24],[241,-27],[260,12],[274,300],[112,300],[105,92]],'#cbc2b2')
 poly([[-49,-62],[31,-61],[52,-49],[78,0],[50,41],[22,52],[-18,53],[-56,33],[-76,-1]],'#cfc6b6')
 rect(-103,-393,52,88,'#cfc5b4')
 rect(-441,236,64,63,paver)
+rect(-212,-558,74,26,'#d8d5cc')
+rect(-207.6,-544,24,18,'#d0ccc2')
 for(let k of [3964,1431394947]){let p=geo(k);poly(p,'#777b79');let {w,d,l,t}=limits(p);for(let i=0;i<w;i+=2.8)line([[l+i,t],[l+i,t+5]],.18,'#d8d4c7')}
 for(const {p,kind} of ofKind('wood','grass','greenfield'))lawn(p,kind==='wood'?'#657744':grass)
 for(const {p} of ofKind('square'))poly(p,'#c9b394')
@@ -186,6 +215,13 @@ for(const {id,kind,p} of ofKind('service','footway')){
   line(pts,w+.4,'#a69b86');line(pts,w,kind==='footway'?'#d4c7af':'#d2cbbc')
   if(w>8)eachLine(pts,6,(x,z,u,v)=>line([[x-v*w/2,z+u*w/2],[x+v*w/2,z-u*w/2]],.135,'#b8b5b0'))
  }
+}
+// Yellow no-parking crosshatch markings on Xingtan West Street directly in front of the North Gate.
+{
+ const xl=-217,xr=-198,zt=-575.5,zb=-569.5
+ line([[xl,zt],[xr,zt],[xr,zb],[xl,zb]],.28,'#e5be48',true)
+ for(let x=xl;x<=xr;x+=3.2)line([[x,zt],[Math.min(xr,x+6),zb]],.22,'#e5be48')
+ for(let x=xl;x<=xr;x+=3.2)line([[Math.min(xr,x+6),zt],[x,zb]],.22,'#e5be48')
 }
 circle(-214.2,-199.4,10.55,'#b6a58d')
 circle(-214.2,-199.4,10.25,'#d0c3b3')
@@ -263,7 +299,7 @@ function lamp(x,z,h=5.1){
 for(let id of [4093,4096,4097,4100,3897,4098,4099,4084]){
  let p=geo(id)
  if(id===4097)p=p.slice(14)
- eachLine(p,24,(x,z,u,v)=>{let w=id===3897?2.54:id===4096?7.62:id===4100?-7.62:4.4;lamp(x-v*w,z+u*w,id===3897?3.8:5.5)})
+ eachLine(p,24,(x,z,u,v)=>{if(id===4084&&z<-540||(id===4098||id===4099)&&x<-425)return;let w=id===3897?2.54:id===4096?7.62:id===4100?-7.62:4.4;lamp(x-v*w,z+u*w,id===3897?3.8:5.5)})
 }
 for(let j of [-1,1])for(let z of [-216,-149,-81]){
  let x=229.5+j*50;box(x,8,z,.31,16,.31,'#a5a9a7')
@@ -271,13 +307,49 @@ for(let j of [-1,1])for(let z of [-216,-149,-81]){
  for(let b of [14.85,15.95])for(let k of [-1,0,1])box(x-j*.21,b,z+k*1.43,.11,.88,1.19,'#f1e7d6',0,bulbs)
  lamps.push([x,15,z])
 }
-for(let id of [3856,3857,3983,3855]){
- let p=geo(id);if(id===3856)p=p.slice(0,12)
- for(let j=1;j<p.length;j++){
-  let [x,z]=p[j-1],[X,Z]=p[j]
-  for(let h of [.32,1.86])beam(x,z,X,Z,h,.24,h<1?.64:.14,'#737375')
+// Complete perimeter campus wall (granite plinth, limestone piers and wrought-iron railing) with gate openings.
+{
+ const wallGaps=[[-436.2,236.3,20.5],[-287,252.5,7.5],[-112,252.9,6],[102.9,253.3,6],[271,301,6.5]]
+ const inWallGap=(x,z)=>wallGaps.some(([gx,gz,r])=>Math.hypot(x-gx,z-gz)<r)
+ const buildWall=(pts)=>{
+  for(let j=1;j<pts.length;j++){
+   const [x1,z1]=pts[j-1],[x2,z2]=pts[j],dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz)
+   if(len<1.2)continue
+   const ang=Math.atan2(-dz,dx),ux=dx/len,uz=dz/len
+   const n=Math.max(1,Math.round(len/5.4)),step=len/n
+   for(let k=0;k<n;k++){
+    const tm=(k+.5)/n,mx=x1+dx*tm,mz=z1+dz*tm
+    if(inWallGap(mx,mz))continue
+    // Street-view palette: light-grey plastered dwarf wall + dark-grey/black wrought-iron vertical fence.
+    box(mx,.52,mz,step-.24,1.04,.34,'#b5b9be',ang)
+    box(mx,1.09,mz,step-.18,.09,.44,'#d8dcdf',ang,lit,false)
+    for(const y of [1.22,2.08,2.24])box(mx,y,mz,step-.38,.055,.06,'#272d33',ang,lit,false)
+    const prev=ornament;ornament=true
+    const pickets=Math.max(4,Math.floor((step-.6)/.44))
+    for(let p=0;p<pickets;p++){
+     const off=((p+.5)/pickets-.5)*(step-.58)
+     box(mx+ux*off,1.73,mz+uz*off,.028,1.04,.028,'#2c3339',ang,lit,false)
+    }
+    ornament=prev
+   }
+   for(let k=0;k<=n;k++){
+    const px=x1+dx*(k/n),pz=z1+dz*(k/n)
+    if(inWallGap(px,pz))continue
+    box(px,1.18,pz,.54,2.36,.54,'#ecebe6',ang)
+    box(px,2.22,pz,.58,.08,.58,'#6a7076',ang,lit,false)
+    box(px,2.42,pz,.68,.14,.68,'#5b6167',ang,lit,false)
+   }
+  }
  }
- eachLine(p,3,(x,z)=>box(x,1,z,.31,2.12,.31,'#9b9588',0,lit,false))
+ buildWall(geo(3856).slice(0,12))
+ buildWall([[-436.3,216.2],...geo(3857)])
+ buildWall([[-436,259.9],[-436.1,256.4]])
+ buildWall(geo(3983))
+ buildWall([[117.2,253.3],[117.3,301.1],[248.6,301]])
+ buildWall(geo(3855))
+ buildWall([[-249.8,-548],[-236.2,-547.9]])
+ buildWall([[-189.6,-548.3],[-175.9,-548.4]])
+ buildWall(geo(4079))
 }
 
 const shape=new T.Shape(lakePts.map(([x,z])=>new T.Vector2(x,-z)))
@@ -285,18 +357,27 @@ const lake=new Reflector(new T.ShapeGeometry(shape),{textureWidth:small?544:960,
 lake.rotation.x=-PI/2;lake.position.y=.32;scene.add(lake)
 const lakeM=lake.material
 lakeM.uniforms.water={value:new C()};lakeM.uniforms.clock={value:0}
+lakeM.uniforms.sunDir=skyU.sunDir;lakeM.uniforms.sunTint=skyU.sunTint;lakeM.uniforms.night=skyU.night
 lakeM.vertexShader='varying vec2 wp;\n'+lakeM.vertexShader.replace('vUv =','wp = position.xy;vUv =')
-lakeM.fragmentShader=`varying vec2 wp;uniform vec3 water;uniform float clock;
+lakeM.fragmentShader=`varying vec2 wp;uniform vec3 water,sunDir,sunTint;uniform float clock,night;
 ${noise}
 `+lakeM.fragmentShader.replace('vec4 base = texture2DProj( tDiffuse, vUv );',`
  vec2 p=wp*vec2(.65,2.8);
- float d=noise(p+clock*.48)+noise(p*2.1-clock*.65)-1.;
- vec2 offset=vec2(d*.0019,d*.0059);
+ float w1=noise(p+clock*.46);
+ float w2=noise(p*2.15-clock*.64);
+ float w3=noise(wp*vec2(1.4,4.8)+vec2(clock*.32,-clock*.52));
+ float d=w1+w2-1.;
+ vec2 offset=vec2(d*.0019+(w3-.5)*.0012,d*.0059+(w3-.5)*.0024);
  vec4 base=texture2D(tDiffuse,vUv.xy/vUv.w+offset);
  vec3 eye=normalize(cameraPosition-vec3(wp.x,.32,-wp.y));
- float f=.17+.72*pow(1.-eye.y,2.38);
+ vec3 wn=normalize(vec3((w1-.5)*.055+(w3-.5)*.042,1.,(w2-.5)*.075+(w3-.5)*.048));
+ float f=.16+.74*pow(1.-max(0.,dot(eye,wn)),2.45);
+ vec3 rw=reflect(-eye,wn);
+ float sunSpec=pow(max(0.,dot(rw,normalize(sunDir))),165.)*(1.-.85*night);
+ float sunTrail=pow(max(0.,dot(rw,normalize(sunDir))),24.)*smoothstep(.52,.88,w2+w3*.5)*(1.-.82*night);
  float fleck=smoothstep(.60,.92,d);
- vec3 result=mix(water*(.80+.23*noise(wp*.058)+d*.10),base.rgb,f)+fleck*vec3(.62,.83,.84)*(.05+water.g*.48);
+ vec3 deepWater=water*(.78+.22*noise(wp*.058)+d*.09);
+ vec3 result=mix(deepWater,base.rgb,f)+fleck*vec3(.62,.83,.84)*(.04+water.g*.38)+sunTint*(sunSpec*1.55+sunTrail*.36);
  `).replace('blendOverlay( base.rgb, color )','result')
 const reflect=lake.onBeforeRender
 let dirty=true
@@ -324,24 +405,10 @@ const ivory='#e5dacb',trim='#f3e9db',red='#bd5940',blue='#266992',glass='#32789c
 function local(X,Z,a=0){
  return (x,y,z,w,h,d,c,m=lit,casts=true)=>box(X+x*cos(a)+z*sin(a),y,Z-x*sin(a)+z*cos(a),w,h,d,c,a,m,casts)
 }
-// Thin exterior glazing reflects the sky. No rooms are generated behind windows.
-const windowDay=new T.MeshLambertMaterial()
-for(const material of [windowDay,dimWin,lightWin]){
- material.onBeforeCompile=shader=>{
-  shader.uniforms.envSky=skyU.env
-  shader.uniforms.nightAmount=skyU.night
-  shader.fragmentShader='uniform sampler2D envSky;uniform float nightAmount;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   vec3 dir=reflect(-normalize(vViewPosition),normal);
-   dir=inverseTransformDirection(dir,viewMatrix);
-   float incidence=1.-abs(dot(normalize(vViewPosition),normal));
-   vec2 uvEnv=vec2(atan(dir.z,dir.x)/6.283185+.19,.5+asin(clamp(dir.y,-.999,.999))/3.141592);
-   vec3 tint=texture2D(envSky,uvEnv).rgb*vec3(.42,.62,.78);
-   float sheen=(.17+.33*pow(incidence,3.))*(1.-.91*nightAmount)*smoothstep(-.1,.28,dir.y);
-   outgoingLight=mix(outgoingLight,tint,sheen);
-   #include <opaque_fragment>`)
- }
- material.customProgramCacheKey=()=>'exterior_glass'
-}
+// Thin exterior glazing reflects the sky, solar glint, and multi-kelvin night interiors.
+const windowDay=enhanceWindow(new T.MeshLambertMaterial(),skyU,{tint:[.42,.62,.78],reflBase:.18,reflFres:.36,key:'gm_win_day'})
+enhanceWindow(dimWin,skyU,{dim:.28,tint:[.42,.62,.78],reflBase:.18,reflFres:.36,key:'gm_win_dim'})
+enhanceWindow(lightWin,skyU,{lit:.88,tint:[.42,.62,.78],reflBase:.18,reflFres:.36,key:'gm_win_lit'})
 function pane(b,x,y,z,w,h,c=deep){
  b(x,y,z,w,h,.18,c,(u=>u<.19?lightWin:u<.43?dimWin:windowDay)(rand()),false)
 }
@@ -420,7 +487,7 @@ function dormPortal({x,z,a,main},name){
 
 
 // Map polygons are used for walls, the roof slabs and the perimeter trim.
-const surface=(color)=>new T.MeshLambertMaterial({color})
+const surface=(color)=>enhanceSurface(new T.MeshLambertMaterial({color}),skyU,{seam:true,seamW:2.2,seamH:1.35,seamAmt:.11,grain:.042,ao:.14,eaveAO:.14,aoY:0,aoSpan:2.3,sheen:.08,key:'gm_wall',software})
 const blocked=[],entrances=[]
 function footprint(p,y,h,color,holes=[]){
  const ring=a=>a.map(([x,z])=>new T.Vector2(x,-z)),s=new T.Shape(ring(p))
@@ -464,7 +531,7 @@ function glazing(mode){
   wp=(modelMatrix*vec4(position,1.)).xyz;N=normal;st=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
  }`,fragmentShader:`
- varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night;uniform vec3 sunDir,horizon;
+ varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night,roomGlow;uniform vec3 sunDir,sunTint,horizon;
  ${noise}
  void main(){
  vec3 v=normalize(cameraPosition-wp);
@@ -475,21 +542,26 @@ function glazing(mode){
  vec3 c=texture2D(env,vec2(atan(R.z,R.x)/6.283185+.19,.5+asin(clamp(R.y,-.999,.999))/3.141592)).rgb;
  float sky=smoothstep(-.20,.055,R.y);
  float fres=pow(1.-abs(dot(v,n)),3.);
- c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.18,.46,.72),sky);
+ c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.18,.46,.72)*mix(vec3(1.),sunTint,.35),sky);
  c=c*(.73+.16*hash(id))*vec3(.58,.85,.97)+vec3(.001,.018,.029)+fres*vec3(.05,.088,.11);
  ${mode?'c=mix(c,vec3(.005,.044,.079),.35);c+=vec3(.055,.185,.255)*pow(max(0.,dot(R,normalize(vec3(-.34,.82,.51)))),10.);':''}
- c+=pow(max(0.,dot(R,sunDir)),280.)*vec3(1.,.88,.68)*1.75;
- c=mix(c,vec3(.011,.04,.088)${mode?'':'+step(.81,hash(floor(cells/vec2(2.,2.))))*vec3(.55,.29,.09)'},night*.9);
+ c+=pow(max(0.,dot(R,sunDir)),240.)*sunTint*1.75*(1.-night*.7);
+ vec2 floorBay=vec2(floor(cells.x*.5),floor(cells.y));
+ float floorLit=step(.44,hash(vec2(floorBay.y,3.1)))*step(.28,hash(floorBay+1.7));
+ float stripGrad=smoothstep(.08,.35,fract(cells.y))*smoothstep(.98,.58,fract(cells.y));
+ vec3 roomCol=mix(vec3(1.,.76,.42),vec3(.86,.93,1.),step(.55,hash(floorBay+7.3)));
+ c=mix(c,vec3(.014,.044,.095)${mode?'+vec3(.24,.18,.11)*smoothstep(.0,.5,1.-st.y)':'+floorLit*stripGrad*roomCol*.62'},clamp(roomGlow*.92,0.,.92));
  vec2 seam=(.5-abs(fract(cells)-.5))/max(fwidth(cells),vec2(.001));
  float grid=1.-smoothstep(.02,.81,min(seam.x,seam.y));
  c=mix(c,vec3(.38,.5,.56)*(1.-night*.8),grid*${mode?'.09':'.31'});
  c=mix(c,horizon,1.-exp(-.0000013*dot(wp-cameraPosition,wp-cameraPosition)));
  gl_FragColor=vec4(c,1.);
+ #include <tonemapping_fragment>
  #include <colorspace_fragment>
  }`})
 }
 // The library wings have large pale stone panels and unglazed stair-side walls.
-const facadeStone=surface('#e7ddcc')
+const facadeStone=new T.MeshLambertMaterial({color:'#e7ddcc'})
 facadeStone.onBeforeCompile=shader=>{
  shader.vertexShader='varying vec3 stoneP;\n'+shader.vertexShader.replace('#include <project_vertex>', 'stoneP=(modelMatrix*vec4(transformed,1.)).xyz;\n#include <project_vertex>')
  shader.fragmentShader='varying vec3 stoneP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -505,10 +577,11 @@ facadeStone.onBeforeCompile=shader=>{
  float tile=hash(floor(coord))-.5;
  diffuseColor.rgb*=(1.-.25*grout+.062*tile+.071*grain)*(.79+.21*smoothstep(.0,2.,p.y));`)
 }
+facadeStone.customProgramCacheKey=()=>'gm_facade_stone'
 function library(){
  for(const id of [3867,3859,3860,3865,3866]){
   const p=geo(id),h=plan[id].h===2?9.65:14.7
-  footprint(p,0,h,ivory).material=facadeStone;footprint(p,h,.09,'#7b7c7c');roofEdge(p,h)
+  footprint(p,0,h-.06,ivory).material=facadeStone;footprint(p,h+.06,.16,'#7b7c7c');roofEdge(p,h)
   edges(p,(b,w,a,x,z,i)=>{
    shade(x,z,7+w*.3,6,.27)
    if(w<2.75)return
@@ -688,6 +761,17 @@ function campusBlock(x,z,w,d,a,levels,style='m',number='',id=0){
   for(let j=0;j<=bays;j++)b((w-1)*(j/bays-.5),h+1.58,0,.32,.33,d-1.8,cream)
   b(0,h+1.58,0,w-1.23,.33,.34,cream)
   b(dorm.main.offset,h+.85,0,4.18,1.68,4.2,'#dcddd8')
+  // Rooftop solar water-heater arrays typical of Shandong university dormitories.
+  const prevOrn=ornament;ornament=true
+  for(let sx=-w*.36;sx<=w*.36;sx+=6.6){
+   if(Math.abs(sx-dorm.main.offset)<4.2)continue
+   for(const sz of [-d*.22,d*.22]){
+    const wx=x+sx*cos(a)+sz*sin(a),wz=z-sx*sin(a)+sz*cos(a)
+    inst(cube,lit,'#2a4462',wx,h+.78,wz,4.2,.09,1.85,a,.52,0,false)
+    inst(cyl,lit,'#ecebe4',wx-.8*sin(a),h+1.26,wz-.8*cos(a),.24,4.2,.24,a,0,PI/2,false)
+   }
+  }
+  ornament=prevOrn
   for(let s of [-1,1])for(let k of [-1,1])
     b(s*w*.5,h*.5,k*(d*.5-.06),.22,h+.24,.246,wine)
  }else if(!outer){
@@ -721,20 +805,29 @@ for(const {id,p,h,name,kind} of entries){
 }
 function complex(id,holes=[]){
  const p=geo(id),h=plan[id].h*3.75
- footprint(p,0,h,'#e2e2da',holes);footprint(p,h,.13,roof,holes);roofEdge(p,h)
- for(const q of [p,...holes])edges(q,(b,w,a,x,z)=>{
+ footprint(p,0,h-.06,'#e2e2da',holes);footprint(p,h+.06,.18,roof,holes);roofEdge(p,h)
+ for(const q of [p,...holes])edges(q,(b,w,a,x,z,i)=>{
   if(q!==p)b=local(x,z,a+PI)
   if(w<4)return
   const n=Math.round(w/4.2)
+  const portal=id===3948&&i===m1.edge
   for(let j=0;j<n;j++){
    const xx=w*((j+.5)/n-.5)
-   for(let l=0;l<6;l++)windowGrid(b,xx,2.02+l*3.75,.09,w/n*.72,2.25,'#354954',3)
+   for(let l=0;l<6;l++){
+    if(portal&&l<2&&Math.abs(xx)<6){rand();continue} // preserve the seeded glazing sequence
+    windowGrid(b,xx,2.02+l*3.75,.09,w/n*.72,2.25,'#354954',3)
+   }
   }
-  for(let j=0;j<=6;j++)b(0,j*3.75,.18,w,.36,.43,j%3===0?wine:cream)
+  for(let j=0;j<=6;j++){
+   if(portal&&j<2){
+    for(const side of [-1,1])b(side*(w/4+2.8),j*3.75,.18,w/2-5.6,.36,.43,j?cream:wine)
+   }else b(0,j*3.75,.18,w,.36,.43,j%3===0?wine:cream)
+  }
   b(-w*.38,h/2,.14,1.02,h,.52,wine)
  })
 }
 complex(3948);complex(4081,[geo(4080)])
+for(const u of [-4,0,4])for(const v of [2,6])entrances.push(m1.point(u,v))
 for(let x of [-229,-218,-207])for(let z of [51,134])box(x,23.07,z,8.4,.85,6.3,'#646968')
 function hall(){
  const p=geo(4091)
@@ -797,35 +890,254 @@ function canteen(id){
 }
 canteen(4077);canteen(3982)
 function westGate(){
- const b=local(-435,236.3,-PI/2)
+ const savedSeed=seed
+ const gx=-435,gz=236.3,b=local(gx,gz,-PI/2)
+ const charcoal='#6e747a',charcoalDark='#5e646a',stripe='#ecebe6',metalRoof='#7a8086'
+ const addGateExtrude=(shape,depth,col,x,y,z)=>{
+  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:18})
+  g.translate(0,0,-depth/2);g.rotateY(-PI/2)
+  const m=mesh(g,surface(col),true,true);m.position.set(x,y,z);return m
+ }
  for(const s of [-1,1]){
-  b(10*s,3.8,0,4.2,7.6,7.2,'#b59e87');b(16*s,3.45,0,2.6,6.9,5.6,'#bfaa93')
-  b(20*s,3.1,0,6,6.2,5.01,'#193a50');b(20*s,6.35,0,6.8,.87,5.9,'#d6c2a9')
-  b(13*s,6.78,0,10.6,1.11,7.38,'#c5af98')
-  for(let i=0;i<4;i++)b(10*s,.75+i*1.89,0,4.33,.18,7.36,trim)
-  for(let i=0;i<3;i++)b((18+i*1.9)*s,3.1,2.57,.14,6.1,.17,'#56514a')
-  for(let i=0;i<6;i++)b(6*s,1.08,-2+i*.8,.108,2.16,.11,silver)
+  // Inner vehicle piers and outer pedestrian piers in charcoal-grey granite with 5 horizontal off-white bands.
+  b(10*s,3.6,0,4.0,7.2,7.0,charcoal)
+  b(16.2*s,3.35,0,2.6,6.7,5.8,charcoal)
+  b(13.1*s,6.6,0,10.2,1.25,7.2,charcoalDark)
+  // Symmetrical single-storey charcoal-grey guardhouse wings with recessed blue-tinted glass curtain walls.
+  b(20.8*s,2.9,0,6.8,5.8,5.6,charcoal)
+  b(20.8*s,5.96,0,7.2,.44,6.1,metalRoof)
+  b(20.8*s,2.85,2.76,4.9,4.1,.24,'#1c3e56',windowDay,false)
+  for(let i=-1;i<=1;i++)b(20.8*s+i*1.6,2.85,2.88,.08,4.1,.1,'#96a0a6',lit,false)
+  b(20.8*s,2.85,2.88,4.9,.08,.1,'#96a0a6',lit,false)
+  // Five crisp horizontal off-white stone reveal bands across piers and wing flanks.
+  for(let i=0;i<5;i++){
+   const y=.85+i*1.2
+   b(10*s,y,0,4.14,.15,7.14,stripe,lit,false)
+   b(16.2*s,y,0,2.74,.15,5.94,stripe,lit,false)
+   b(24.05*s,y,0,.55,.15,5.74,stripe,lit,false)
+  }
+  // Low trimmed evergreen hedge along each guardhouse base.
+  b(20.8*s,.38,3.25,6.8,.76,.85,'#45692a',lit,false)
+  // Double-leaf silver vertical-picket metal pedestrian swing gates in both side passages.
+  for(const y of [.32,2.05])b(13.1*s,y,.3,3.5,.06,.07,'#c4cbd0',lit,false)
+  const prev=ornament;ornament=true
+  for(let k=-6;k<=6;k++)b(13.1*s+k*.27,1.18,.3,.026,1.76,.026,'#c8cfd4',lit,false)
+  ornament=prev
  }
- b(0,8.6,0,22,2.69,5,'#c3b39c');b(0,7.39,0,24,.3,6.33,'#9e8e7e')
- for(let j=-4;j<5;j++)b(j*2.6,10.55,0,.35,1.48,3,trim)
- b(0,11.43,0,25,.59,7.8,'#a99883')
- for(let s of [-1,1]){
-  b(s*10,8.68,2.61,1.74,2.34,.14,'#79746b')
-  const torus=mesh(new T.TorusGeometry(.48,.125,9,36),surface('#e4dfd1'))
-  torus.position.set(-437.85,8.83,236.3+s*10);torus.rotation.y=-PI/2
-  for(let j=0;j<16;j++)b(s*(9.15+j*.118),8.68,2.73,.033,2.31,.065,'#645d53',lit,false)
+ // South guardhouse dark-blue police fascia sign ("高密巡警 POLICE 青岛科技大学警务室").
+ b(20.8,5.38,2.92,6.5,.92,.12,'#1e3e7a',lit,false)
+ sign('青岛科技大学警务室',gx-3.02,5.38,gz+20.8,5.6,.48,-PI/2,'#ffffff')
+
+ // Main charcoal-grey lintel with TWO true open-sky circular portholes + brushed silver trim rings.
+ {
+  const ls=new T.Shape()
+  ls.moveTo(-11.4,7.2);ls.lineTo(11.4,7.2);ls.lineTo(11.4,9.85);ls.lineTo(-11.4,9.85);ls.closePath()
+  for(const s of [-1,1]){
+   const hole=new T.Path();hole.absarc(9.75*s,8.55,.56,0,TAU,true);ls.holes.push(hole)
+  }
+  addGateExtrude(ls,4.6,charcoal,gx,0,gz)
+  for(const s of [-1,1]){
+   for(const dx of [-2.32,2.32]){
+    const ring=mesh(new T.TorusGeometry(.57,.065,10,32),surface('#e2e6ea'))
+    ring.position.set(gx+dx,8.55,gz+s*9.75);ring.rotation.y=-PI/2
+   }
+   const sleeve=mesh(new T.CylinderGeometry(.56,.56,4.66,24,1,true).rotateZ(PI/2),new T.MeshLambertMaterial({color:'#8c9399',side:T.DoubleSide}),false,false)
+   sleeve.position.set(gx,8.55,gz+s*9.75)
+  }
  }
- for(let j=-9;j<=9;j++)b(j*1.09,8.72,2.503,.025,2.52,.026,'#998473',lit,false)
- sign('青岛科技大学',-437.59,8.78,236.3,14.18,2.38,-PI/2,'#bc1614')
+ // Lower soffit frame, 12 protruding square grey dentil blocks, and recessed ceiling lights.
+ b(0,7.25,0,22.8,.22,5.1,charcoalDark)
+ for(let j=0;j<12;j++)b(-8.25+j*1.5,7.38,2.42,.36,.32,.34,'#858b91',lit,false)
+ for(let j=-4;j<=4;j++)b(j*2.1,7.12,0,.38,.06,2.8,'#fff4d2',bulbs,false)
+ sign('青岛科技大学',gx-2.38,8.58,gz,13.6,2.1,-PI/2,'#b81816')
+
+ // Outward-flared inverted-trapezoidal grey metal canopy lifted on 8 cylindrical struts.
+ for(let k=0;k<8;k++)disc(gx,10.42,gz-9.8+k*2.8,.16,1.18,'#8c9298')
+ {
+  const cs=new T.Shape()
+  cs.moveTo(-11.3,10.95);cs.lineTo(11.3,10.95);cs.lineTo(12.75,12.22);cs.lineTo(-12.75,12.22);cs.closePath()
+  addGateExtrude(cs,6.1,metalRoof,gx,0,gz)
+ }
+ b(0,12.28,0,25.6,.12,6.25,'#9da3a9',lit,false)
+
+ // Driveway hardware: north retractable gate, boom barriers, blue entry sign, interior booth, 5-globe lamps & curb bollards.
+ {
+  const prev=ornament;ornament=true
+  for(const y of [.24,1.52])b(-5.9,y,.4,4.2,.07,.32,'#c7cdd1',lit,false)
+  for(let u=-7.9;u<=-3.8;u+=.42){
+   b(u,.88,.4,.05,1.28,.3,'#d4d9dc',lit,false)
+   if(u+.42<=-3.8){
+    inst(cube,lit,'#bcc3c7',gx-.4,.88,gz+u+.21,.04,1.32,.04,-PI/2,0,.44,false)
+    inst(cube,lit,'#bcc3c7',gx-.4,.88,gz+u+.21,.04,1.32,.04,-PI/2,0,-.44,false)
+   }
+  }
+  ornament=prev
+  // Boom barriers on outer lanes (center walking line z=236.55 kept unobstructed).
+  for(const s of [-1,1]){
+   b(7.4*s,.54,-1.2,.36,1.08,.32,'#dce0e2',lit,false)
+   b(7.4*s,1.12,-1.2,.4,.08,.36,'#24478c',lit,false)
+   for(let k=0;k<5;k++)b(s*(6.8-k*.52),.88,-1.2,.46,.07,.06,k%2?'#f4f2eb':'#d13627',lit,false)
+  }
+  // Low center traffic divider rail (height 0.46m < walk collision floor 0.53m) and blue entry sign.
+  b(1.5,.23,2.2,.08,.46,4.8,'#e8e9e5',lit,false)
+  b(3.4,1.0,3.2,.06,2.0,.06,'#bcc2c6',lit,false)
+  b(3.4,1.62,3.2,.76,.92,.06,'#2258a8',lit,false)
+  sign('入口',gx-3.26,1.7,gz+3.4,.58,.3,-PI/2,'#ffffff')
+  // Small grey-and-glass interior security booth inside the north lane.
+  b(-5.8,1.35,-5.8,2.1,2.7,2.4,'#8c9298')
+  b(-5.8,1.52,-5.8,2.18,1.3,1.85,'#264050',windowDay,false)
+  b(-5.8,2.78,-5.8,2.55,.2,2.85,'#d6dadf',lit,false)
+  // Two iconic white-shaft gold-base 5-globe streetlamps on the north and south forecourt plazas.
+  for(const lz of [218.5,254.0]){
+   const lx=-449.0
+   disc(lx,.55,lz,.26,1.1,'#c7a64b')
+   disc(lx,3.4,lz,.11,4.8,'#f0efe9')
+   disc(lx,5.95,lz,.24,.45,'#c7a64b')
+   inst(ball,bulbs,'#fff7dc',lx,6.55,lz,.28,.28,.28,0,0,0,false)
+   for(let k=0;k<4;k++){
+    const a=k*PI/2+PI/4
+    inst(cube,lit,'#c7a64b',lx+.36*cos(a),6.02,lz+.36*sin(a),.72,.05,.05,a,0,0,false)
+    inst(ball,bulbs,'#fff7dc',lx+.68*cos(a),6.22,lz+.68*sin(a),.23,.23,.23,0,0,0,false)
+   }
+   lamps.push([lx,6.4,lz])
+  }
+  // Cylindrical beige stone bollards along the Chang'an Ave outer forecourt curb.
+  for(const [z1,z2] of [[208,224],[249,264]])for(let z=z1;z<=z2;z+=2.6)disc(-465.5,.34,z,.22,.68,'#cfc4b4')
+ }
+ seed=savedSeed
 }
 westGate()
-for(let s of [-1,1]){
- box(-206+s*10,4,-548,2.8,8,4.2,'#696969')
- box(-206+s*10,7.4,-548,3.7,.3,4.7,cream)
+function northGate(){
+ const savedSeed=seed
+ const graniteMat=surface('#757a80'),graniteDark=surface('#666b71'),whiteTrim='#ecebe6',royalBlue='#24478c'
+ const addExtrude=(shape,depth,mat,x,y,z)=>{
+  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:false,curveSegments:16})
+  g.translate(0,0,-depth/2)
+  const m=mesh(g,mat,true,true);m.position.set(x,y,z);return m
+ }
+ // East (screen-left from Xingtan W. St.) tall open-top twin-blade dark-grey granite monument with concave wing wall.
+ {
+  const ex=-198.6,ez=-548.0
+  const blade=(withWing)=>{
+   const s=new T.Shape()
+   s.moveTo(0,0);s.lineTo(0,9.2);s.lineTo(2.35,7.35)
+   if(withWing){
+    s.lineTo(2.35,4.35);s.quadraticCurveTo(2.35,2.25,4.55,2.25);s.lineTo(8.9,2.25);s.lineTo(8.9,0)
+   }else{
+    s.lineTo(2.35,0)
+   }
+   s.closePath()
+   const hole=new T.Path();hole.absarc(1.22,7.15,.41,0,TAU,true);s.holes.push(hole)
+   return s
+  }
+  addExtrude(blade(true),.58,graniteMat,ex,0,ez-.42)
+  addExtrude(blade(false),.58,graniteDark,ex,0,ez+.72)
+  // Solid wing wall depth cleanly behind the front blade and horizontal cross-ties inside the twin-blade slot.
+  box(ex+5.6,1.12,ez+.36,6.6,2.24,.94,'#72777d')
+  for(const y of [3.2,5.3,6.45])box(ex+1.18,y,ez+.15,1.8,.42,.56,'#62676d')
+  // Circular white oculus liner ring on front slab and three stacked horizontal white bars protruding at the outer edge.
+  const ring=mesh(new T.TorusGeometry(.42,.065,10,28),surface(whiteTrim))
+  ring.position.set(ex+1.22,7.15,ez-.72)
+  const sleeve=mesh(new T.CylinderGeometry(.415,.415,.6,24,1,true).rotateX(PI/2),new T.MeshLambertMaterial({color:whiteTrim,side:T.DoubleSide}),false,false)
+  sleeve.position.set(ex+1.22,7.15,ez-.42)
+  for(let k=0;k<3;k++)box(ex+2.05,6.28-k*.29,ez-.42,1.18,.12,.68,whiteTrim,0,lit,false)
+  // Small white plaque near inner curve base.
+  box(ex+1.45,1.72,ez-.74,.86,.24,.04,'#e4e3dc',0,lit,false)
+ }
+ // West (screen-right from Xingtan W. St.) shorter, wider double-slab granite monument with golden school-name wing wall.
+ {
+  const wx=-216.4,wz=-548.2
+  const front=new T.Shape()
+  front.moveTo(0,0);front.lineTo(0,5.95);front.lineTo(-2.55,5.25);front.lineTo(-2.55,3.75)
+  front.quadraticCurveTo(-2.55,2.25,-4.45,2.25);front.lineTo(-9.4,2.25);front.lineTo(-9.4,0);front.closePath()
+  const hole=new T.Path();hole.absarc(-1.28,4.88,.37,0,TAU,true);front.holes.push(hole)
+  addExtrude(front,.64,graniteMat,wx,0,wz-.36)
+  // Stepped rear slab slightly offset east and taller, with matching through-hole for clean daylight view.
+  const rear=new T.Shape()
+  rear.moveTo(.48,0);rear.lineTo(.48,6.25);rear.lineTo(-1.95,5.58);rear.lineTo(-1.95,0);rear.closePath()
+  const holeR=new T.Path();holeR.absarc(-1.28,4.88,.39,0,TAU,true);rear.holes.push(holeR)
+  addExtrude(rear,.58,graniteDark,wx,0,wz+.62)
+  // Wing wall backing cleanly behind the front slab.
+  box(wx-5.95,1.12,wz+.42,6.9,2.24,.88,'#71767c')
+  // Oculus white ring + liner and three projecting horizontal white bars.
+  const ring=mesh(new T.TorusGeometry(.38,.06,10,28),surface(whiteTrim))
+  ring.position.set(wx-1.28,4.88,wz-.69)
+  const sleeve=mesh(new T.CylinderGeometry(.375,.375,.66,24,1,true).rotateX(PI/2),new T.MeshLambertMaterial({color:whiteTrim,side:T.DoubleSide}),false,false)
+  sleeve.position.set(wx-1.28,4.88,wz-.36)
+  for(let k=0;k<3;k++)box(wx-2.18,4.16-k*.26,wz-.36,1.42,.11,.74,whiteTrim,0,lit,false)
+  box(wx-1.38,1.55,wz-.71,.82,.22,.04,'#e4e3dc',0,lit,false)
+  // Golden metallic "青岛科技大学" calligraphy mounted across the west dark-grey granite wing wall.
+  box(wx-6.1,1.08,wz-.71,5.9,1.02,.07,'#212529',0,lit,false)
+  sign('青岛科技大学',wx-6.1,1.09,wz-.77,5.5,.88,PI,'#e2be68')
+ }
+ // Single-storey white campus guardhouse / service lodge (OSM 4088) with royal-blue fascia, blue base skirt and east columned portico.
+ {
+  const gh=local(-228.4,-543.4,PI)
+  gh(0,.38,0,15.8,.76,5.8,royalBlue)
+  gh(0,2.16,0,15.8,2.8,5.8,'#efeee8')
+  gh(0,3.66,0,16.8,.2,6.7,'#f3f2ed')
+  gh(0,3.88,0,17.0,.26,6.85,royalBlue)
+  gh(0,4.05,0,16.5,.1,6.4,'#e4e3dc')
+  for(const u of [-5.5,-2.8,-.2,4.4,6.4])windowGrid(gh,u,2.18,2.94,1.4,1.58,'#2e424e',2)
+  // Recessed entrance door on the western half of the north facade.
+  gh(2.1,1.48,2.93,1.55,2.42,.14,'#253742')
+  // Open covered portico extending east toward the gate driveway behind the west monument.
+  const pt=local(-218.2,-544.0,PI)
+  pt(0,3.66,0,5.2,.2,4.8,'#f3f2ed')
+  pt(0,3.88,0,5.4,.26,4.95,royalBlue)
+  pt(0,4.05,0,5.0,.1,4.55,'#e4e3dc')
+  for(const dz of [-1.85,1.85])pt(-2.1,1.78,dz,.36,3.56,.36,'#efeee8')
+ }
+ // Central security sentry booth (岗亭) on median island between exit (east) and entry (west) lanes.
+ {
+  const sx=-206.4,sz=-545.2
+  box(sx,.09,sz,2.6,.18,4.6,'#d2d3ce')
+  box(sx,1.45,sz,1.9,2.55,2.3,'#e6e7e2')
+  box(sx,1.62,sz,1.98,1.35,1.75,'#2c4452',0,windowDay,false)
+  box(sx,1.62,sz,1.4,1.35,2.38,'#2c4452',0,windowDay,false)
+  box(sx,2.84,sz,2.55,.22,2.9,'#eff0ec')
+  // Dual automatic boom barriers flanking the central booth.
+  for(const s of [-1,1]){
+   box(sx+s*1.08,.56,sz-1.1,.34,1.12,.32,'#dce0e2')
+   box(sx+s*1.08,1.15,sz-1.1,.38,.08,.36,royalBlue)
+   for(let k=0;k<6;k++)box(sx+s*(1.55+k*.52),.92,sz-1.1,.46,.07,.06,k%2?'#f4f2eb':'#d13627',0,lit,false)
+  }
+ }
+ // Silver stainless-steel retractable folding gate (伸缩门) on the east (exit) lane next to the tall east monument.
+ {
+  const gx1=-202.9,gx2=-198.8,gz=-547.9
+  for(const y of [.22,1.42])box((gx1+gx2)*.5,y,gz,gx2-gx1,.07,.34,'#c7cdd0',0,lit,false)
+  const prev=ornament;ornament=true
+  for(let x=gx1;x<=gx2+.01;x+=.41){
+   box(x,.82,gz,.05,1.22,.32,'#d4d9dc',0,lit,false)
+   if(x+.41<=gx2+.01){
+    inst(cube,lit,'#bcc3c7',x+.205,.82,gz,.04,1.26,.04,0,0,.44,false)
+    inst(cube,lit,'#bcc3c7',x+.205,.82,gz,.04,1.26,.04,0,0,-.44,false)
+   }
+  }
+  ornament=prev
+ }
+ // Blue entry directional sign, low white pedestrian railing, and concrete trapezoid curb blocks (隔离墩).
+ {
+  box(-211.0,1.05,-551.8,.06,2.1,.06,'#bcc2c6',0,lit,false)
+  box(-211.0,1.65,-551.8,.78,.96,.06,'#2258a8',0,lit,false)
+  sign('入口',-211.0,1.74,-551.85,.62,.32,PI,'#ffffff')
+  for(const u of [-212.2,-213.6,-215.0])box(u,.45,-550.2,.05,.9,.05,'#e7e8e4',0,lit,false)
+  box(-213.6,.82,-550.2,3.1,.06,.05,'#e7e8e4',0,lit,false)
+  const curbBlock=(x,z,a=0)=>{
+   box(x,.1,z,.64,.2,.4,'#8f3e36',a,lit,false)
+   box(x,.34,z,.54,.36,.32,'#eae9e3',a,lit,false)
+  }
+  for(let z=-549.8;z>=-561.5;z-=2.3)curbBlock(-203.2,z,PI/2)
+  for(let x=-236;x<=-215.5;x+=3.2)curbBlock(x,-558.2,0)
+  for(let x=-198;x<=-182;x+=3.2)curbBlock(x,-558.2,0)
+ }
+ // Forecourt lighting placed cleanly outside the signage sightline and nighttime uplights.
+ for(const lx of [-238.5,-187.5])lamp(lx,-557.5,5.4)
+ uplights.push([-197.4,3.8,-549.3,5.5,8.2,PI,'#ffe1ad'],[-217.6,3.2,-549.4,5.5,6.2,PI,'#ffe1ad'],[-222.5,1.2,-549.5,7.8,2.8,PI,'#ffd188'])
+ seed=savedSeed
 }
-box(-229,2,-544,13,4,7.3,'#827769');box(-229,4.2,-544,14,.36,8,cream)
-box(-229,1.57,-547.72,12.8,1.88,.2,'#262b2e')
-sign('青岛科技大学',-229,1.58,-547.86,9.8,1.41,PI,'#ceb280')
+northGate()
 box(212,4.5,199,63,9,32,'#bcb4a8');box(212,9.2,199,65,.52,34,'#83847f')
 eachLine(geo(3886),1.74,(x,z)=>box(x,.496,z,.22,.32,.22,'#bbbdae'))
 edges(geo(3886),(b,w)=>b(0,.52,0,w,.16,.23,'#bfb8a8'))
@@ -847,6 +1159,19 @@ for(let id of [3887,3888]){
  box(x,.31,z,7.8,.62,7.8,'#98836d')
  for(let i of [-1,1])for(let j of [-1,1])box(x+2.9*i,2.09,z+2.9*j,.32,3.3,.32,bronze)
  box(x,3.92,z,7.95,.48,7.96,'#5a5048')
+ // Warm pavilion ceiling lantern reflected in Mingjing Lake at dusk/night.
+ box(x,3.58,z,.38,.26,.38,'#fff0be',0,bulbs,false)
+ uplights.push([x,3.2,z,4.8,4.2,0,'#ffb85c'])
+}
+// Nighttime architectural uplights for Gaomi signature landmarks.
+for(const sx of [-28,-10,8,26])uplights.push([sx,7.5,-22.2,14,16,0,'#ffc678'])
+uplights.push([-2.9,11.2,8.9,16,10,0,'#ffd294'],[-2.5,1.6,36.6,5.5,3.2,0,'#ffbe68'])
+uplights.push([-280.6,5.2,-382,11,11,PI/2,'#ffc374'],[-438.2,5.6,236.3,18,9,-PI/2,'#ffbe6b'])
+for(const s of [-1,1])uplights.push([-438.2,2.4,236.3+s*10,5.5,6.5,-PI/2,'#ffbe6b'])
+{
+ const [mx,mz]=m1.point(0,3.8)
+ uplights.push([mx,3.2,mz,9.5,5.5,m1.a,'#ffca7e'])
+ uplights.push([kongzi.x+1.3*sin(kongzi.yaw),1.8,kongzi.z+1.3*cos(kongzi.yaw),4.5,4.2,kongzi.yaw,'#ffd08a'])
 }
 
 
@@ -863,8 +1188,13 @@ function canopy(type){
  return m
 }
 const woods=[0,1,2,3,4].map(canopy)
+// Keep the plinth and the approach from the east clear of generated planting.
+const statueApproach=(x,z)=>Math.hypot(clamp(x,kongzi.x,kongzi.x+9)-x,kongzi.z-z)<2.4
 function tree(x,z,h=10,k=0){
  let a=range(0,PI),w=h*(k===4?.45:k===3?.58:range(.72,1)),c=new C().setScalar(range(.94,1.29))
+ if(statueApproach(x,z))return
+ if(z<-537&&x>-249&&x<-176)return
+ if(z<-506&&x>-213.5&&x<-199.5)return
  if(z>=55&&z<215&&x> -33&&x<94&&geo(3897).some(([u,v],i,p)=>i&&segmentDistance(x,z,...p[i-1],u,v)<2.6))return
  if(Math.hypot(x+214.2,z+199.4)<12.4||z>-200&&z< -181&&Math.abs(x+215)<4.35)return
  if(x>160&&x<185&&z>217&&z<246)return
@@ -884,6 +1214,9 @@ function tree(x,z,h=10,k=0){
 }
 function shrub(x,z,w=1.62,c=1){
  const a=rand()*PI,b=rand()*PI
+ if(statueApproach(x,z))return
+ if(z<-537&&x>-249&&x<-176)return
+ if(z<-506&&x>-213.5&&x<-199.5)return
  if(z>52&&z<218&&x> -31&&x<93&&geo(3897).some(([u,v],i,p)=>i&&segmentDistance(x,z,...p[i-1],u,v)<2.38))return
  if(Math.hypot(x+214.2,z+199.4)<12.4)return
  if(entrances.some(([X,Z])=>Math.abs(x-X)<3.46&&Math.abs(z-Z)<3.46))return
@@ -995,7 +1328,7 @@ for(let id of [4093,4097,4098,4099,4100,4096,3853,4084]){
   let a=Math.atan2(-v,u),s=pick([-1,1]),b=local(x-1.75*v*s,z+1.75*u*s,a)
   const paint=pick(['#b3bec6','#e7eceb','#626978','#313d45','#ac9e94'])
   const X=x-1.75*v*s,Z=z+1.75*u*s
-  if(x>80&&x<126&&z<223||x< -66&&x> -121&&z>12&&z<225||x>135&&x<258&&Math.abs(z-222)<3||x< -415||z< -173&&z> -227&&x< -187&&x> -236)return
+  if(x>80&&x<126&&z<223||x< -66&&x> -121&&z>12&&z<225||x>135&&x<258&&Math.abs(z-222)<3||x< -415||z< -173&&z> -227&&x< -187&&x> -236||z< -535&&x> -222&&x< -190)return
   shade(X,Z,3.28,2.38,.58)
   b(0,.69,0,4.29,.66,1.79,paint)
   b(0,.345,0,4.36,.135,1.82,'#292e31')
@@ -1179,7 +1512,124 @@ for(const {p,name,id,kind} of entries.filter(o=>o.name&&o.h)){
  }
 }
 entrance(-281.55,-382,PI/2,'通德会堂')
-entrance(-248,92.5,PI/2,'M1')
+// East entrance of M1, looking across the courtyard at the Confucius statue.
+// The portal takes the place of three window bays on the two lowest storeys.
+{
+ const {x,z,a,point,half,landing,tread,rise,steps,door}=m1
+ const b=local(x,z,a),floor=steps*rise
+ const stone='#d1c6b3',edge='#f0e9d8',red='#97392c',dark='#354451',metal='#aeb7bb',base='#696d70'
+ const trim=(u,y,v,w,h,d,color,mat=lit)=>b(u,y,v,w,h,d,color,mat,false)
+ function label(text,u,y,v,w,h,col){
+  const [X,Z]=point(u,v)
+  sign(text,X,y,Z,w,h,a,col)
+ }
+ function rail(u,y,v,r,h,tilt=0){
+  const [X,Z]=point(u,v)
+  inst(cyl,lit,'#bdc5c5',X,y,Z,r,h,r,a,tilt,0,false)
+ }
+ // Landing, nosings and forecourt paving. The walking surface uses the same dimensions.
+ trim(0,.008,6.69,11.74,.021,5.94,'#b6b0a6')
+ for(let j=-7;j<=7;j++)trim(.76*j,.02,6.69,.014,.003,5.94,'#958e83')
+ for(let j=0;j<7;j++)trim(0,.02,4.51+j*.76,11.7,.003,.015,'#938d81')
+ for(let j=0;j<steps;j++){
+  const end=landing+(steps-j-1)*tread,top=(j+1)*rise
+  b(0,top-rise/2,end/2,half*2,rise,end,j%2?'#aaa69e':'#b9b6ae')
+  trim(0,top-.021,end-.06,2*half,.043,.156,'#d9d5c9')
+  for(const offset of [.065,.1])trim(0,top+.002,end-offset,2*half,.005,.014,base)
+ }
+ for(let j=-5;j<=5;j++)trim(j*.78,floor+.002,1.99,.012,.004,3.33,'#928f85')
+ for(const s of [-1,1]){
+  const u=s*4.27
+  for(let j=0;j<=steps;j++){
+   const v=landing-.15+j*tread,h=floor-j*rise
+   rail(u,h+.455,v,.025,.91)
+   rail(u,h+.034,v,.074,.062)
+  }
+  const slope=Math.atan2(rise,tread)
+  for(const h of [.53,.92]){
+   rail(u,h+floor/2,landing-.15+steps*tread/2,.034,steps*Math.hypot(tread,rise)+.02,PI/2+slope)
+   rail(u,h+floor,landing-.49,.034,.69,PI/2)
+   rail(u,h,landing+steps*tread+.02,.034,.35,PI/2)
+  }
+  // Stone returns, recessed jambs and an architectural frame above the canopy.
+  b(s*5.08,3.79,.4,1.35,7.58,1.05,stone)
+  b(s*5.08,.345,.47,1.45,.69,1.1,base)
+  for(let j=1;j<10;j++)trim(s*5.08,.705*j,.929,1.345,.017,.014,'#9d9280')
+  b(s*5.82,3.8,.21,.29,7.6,.68,red)
+  b(s*4.32,3.7,.32,.23,7.4,.78,dark)
+  b(s*5.1,3.83,2.96,.84,6.9,.79,stone)
+  b(s*5.1,.35,2.96,.99,.7,.94,base)
+  b(s*5.1,6.98,2.96,.99,.19,.96,edge)
+  for(let j=1;j<10;j++)trim(s*5.1,.68*j,2.96,.855,.016,.805,'#958777')
+  b(s*5.1,7.12,1.7,.85,.39,3.45,stone)
+  // Brushed steel and enamel building numbers are visible from the side paths.
+  trim(s*5.1,2.41,3.384,.63,.87,.061,'#283b49')
+  label('M1',s*5.1,2.48,3.421,.48,.334,'#fff7df')
+  trim(s*5.1,2.21,3.421,.42,.025,.012,'#c9a06d')
+  trim(s*5.11,.584,2.96,1.49,.062,3.12,'#ddd7ca')
+  b(s*5.11,.278,2.96,1.43,.556,3.07,'#9c978d')
+  // Handrails return to a short level guard beside the top step.
+  rail(u,floor+.46,landing-.82,.028,.92)
+ }
+ b(0,7.28,1.79,11.51,.46,3.68,stone)
+ b(0,7.56,1.82,11.97,.145,3.94,edge)
+ b(0,7.68,1.8,12.03,.102,4.01,base)
+ trim(0,7.08,3.633,11.48,.067,.05,red)
+ // Full-width second-storey glazing behind the colonnade.
+ b(0,5.56,.24,8.68,3.21,.26,dark)
+ for(let i=0;i<8;i++){
+  const u=(i-3.5)*1.049
+  trim(u,5.57,.385,1.012,2.92,.067,i%2?'#46677a':'#395a70',i%3?windowDay:dimWin)
+  trim(u-.524,5.58,.448,.048,3.01,.09,metal)
+ }
+ for(const y of [4.14,4.84,6.36,7.015])trim(0,y,.454,8.46,.061,.117,metal)
+ // Continuous soffit, recessed downlights and a deep red fascia with raised lettering.
+ b(0,3.824,1.98,11.76,.315,4.1,'#b6b2a6')
+ trim(0,3.648,2.09,9.24,.046,3.64,'#e8e0ce')
+ for(let j=-5;j<=5;j++)trim(j*.84,3.62,2.05,.016,.012,3.6,'#948d80')
+ for(let j=-3;j<=3;j++){
+  const [X,Z]=point(j*1.26,2.82)
+  disc(X,3.611,Z,.124,.023,dark)
+  disc(X,3.595,Z,.093,.017,'#fff1c9',bulbs)
+ }
+ b(0,3.84,3.94,11.99,.742,.31,red)
+ trim(0,4.24,3.91,12.12,.093,.49,edge)
+ trim(0,3.474,3.94,12.06,.056,.355,'#c7a56d')
+ for(const s of [-1,1]){
+  trim(s*4.01,3.855,4.102,2.61,.018,.023,'#d4b382')
+  b(s*5.88,3.84,1.95,.21,.73,4,red)
+ }
+ label('M1 教学楼',0,3.85,4.11,3.85,.552,'#fff1c0')
+ // Three pairs of doors, glazed sidelights, transom panes and push bars.
+ b(0,1.99,door-.17,8.52,3.11,.31,'#1c2f38')
+ for(let j=0;j<8;j++){
+  const u=(j-3.5)*1.033,side=j===0||j===7
+  trim(u,1.666,door,.991,2.328,.064,side?'#2a404c':j%2?'#395664':'#304c5b',side?windowDay:dimWin)
+  trim(u,3.108,door,.991,.493,.069,'#405a68',dimWin)
+  trim(u-.516,1.92,door+.068,.057,2.91,.105,metal)
+  trim(u,.622,door+.056,1.01,.265,.084,base)
+  trim(u,1.53,door+.049,1.012,.095,.034,'#dce4de')
+  trim(u,1.49,door+.07,.99,.021,.016,red)
+  if(!side){
+   const hand=u+(j%2?.391:-.391)
+   trim(hand,1.662,door+.171,.042,.675,.039,'#d3d8d9')
+   for(const y of [1.384,1.94])trim(hand,y,door+.113,.047,.048,.131,metal)
+   trim(u,2.735,door+.09,.32,.06,.087,dark)
+  }
+ }
+ for(const y of [.485,.768,2.84,3.4])trim(0,y,door+.071,8.31,.069,.12,metal)
+ trim(4.133,1.92,door+.068,.057,2.91,.105,metal)
+ trim(0,floor+.009,1.32,6.47,.018,1.19,'#54433b')
+ // A soft contact shadow keeps the covered landing legible in the campus-scale shadow map.
+ const wash=canvas(128)
+ for(let i=0;i<45;i++){
+  wash.fillStyle='rgba(18,29,39,.016)'
+  wash.fillRect(i*.26,0,128-i*.52,128-i*1.65)
+ }
+ const patch=mesh(new T.PlaneGeometry(9.04,3.43).rotateX(-PI/2),new T.MeshBasicMaterial({map:tex(wash),transparent:true,depthWrite:false}),false,false)
+ const [X,Z]=point(0,2.003)
+ patch.position.set(X,floor+.013,Z);patch.rotation.y=a
+}
 entrance(-341.4,-381.4,PI/2,'10号楼')
 for(let s of [-1,1]){
  for(let j=0;j<3;j++){
@@ -1362,6 +1812,9 @@ for(const [x,z,h] of [[-10.2,93,7.8],[-15.8,128.6,8],[-16.3,144.2,7.25],[-4.7,17
   inst(foliageGeo,willowMat,'#cbdab4',x+dx*1.76,h*.519,z+dz*1.76,5.41,h*.91,1,a+PI/2,0,0,j%2===0)
  }
 }
+// M1 courtyard. Coordinates come from the projected sculpture node in plan.json.
+import {addConfucius} from '../shared/confucius.mjs'
+addConfucius({scene,canvas,tex,...kongzi,y:0,warm:true})
 for(const [x,z] of [[-25.2,88.8],[8,43.1]]){
  for(const s of [-1,1]){
   box(x,.21,z+s*1.22,3.08,.42,.56,'#c8bba2')
@@ -1548,7 +2001,30 @@ for(let x=-426;x< -118;x+=6.4){
   for(let i=-3;i<=3;i++)box(x+i*.163,.031,z,.055,.02,.93,'#484a42',0,lit,false)
  }
 }
+// Campus cultural display showcases (bulletin boards) along key walkways, clear of entrances.
+function showcase(x,z,a){
+ const b=local(x,z,a)
+ for(const s of [-1,1])b(s*1.52,1.15,0,.11,2.3,.11,'#3e4b52')
+ b(0,1.45,0,3.14,1.28,.18,'#2c414d')
+ b(0,1.45,.1,2.92,1.08,.04,'#f4f0e4',lit,false)
+ b(-.72,1.48,.13,1.26,.78,.02,'#c8523d',lit,false)
+ b(.72,1.48,.13,1.26,.78,.02,'#286d78',lit,false)
+ b(0,2.24,.06,3.46,.14,.74,'#4d5a60')
+ b(0,2.14,.14,2.7,.04,.06,'#fff4cf',bulbs,false)
+ uplights.push([x+.28*sin(a),1.45,z+.28*cos(a),3.6,2.2,a,'#ffd998'])
+}
+for(const [x,z,a] of [[-29.5,112,PI/2],[-180,101,-PI/2],[-315,227.5,0],[-170,227.5,0],[-256,-364,PI]])showcase(x,z,a)
 ornament=false
+// Athletics field high-mast stadium floodlight towers (4 corners outside track).
+for(const [x,z] of [[182,-206],[276,-206],[182,-93],[276,-93]]){
+ const a=Math.atan2(229.5-x,-149.7-z)
+ const b=local(x,z,a)
+ b(0,9.2,0,.36,18.4,.36,'#b8bec0')
+ b(0,.55,0,.78,1.1,.78,'#7c8284')
+ b(0,18.4,.35,4.2,1.8,.42,'#4c565c')
+ for(let i=-2;i<=2;i++)for(let j of [-.38,.38])b(i*.74,18.4+j,.58,.58,.46,.14,'#fff8df',bulbs,false)
+ lamps.push([x,18.4,z])
+}
 
 // Static walk surfaces and upright colliders in the same metre grid as the scene.
 const collisions=new Map(), cellKey=(x,z)=>Math.floor(x/10)+Math.floor(z/10)*2048
@@ -1568,6 +2044,13 @@ function onDeck(x,z){
  return [3870,3871,3874,3875].some(k=>interior(x,z,geo(k)))
 }
 function walkwayHeight(x,z){
+ if(Math.abs(x-m1.x)<6&&Math.abs(z-m1.z)<6){
+  const u=(x-m1.x)*m1.c-(z-m1.z)*m1.s,v=(x-m1.x)*m1.s+(z-m1.z)*m1.c
+  if(v>=0&&Math.abs(u)<=m1.half){
+   const down=Math.ceil(Math.max(0,v-m1.landing)/m1.tread)
+   return Math.max(0,m1.steps-down)*m1.rise
+  }
+ }
  if(z>=9.05&&z<=23.26&&Math.abs(x+2.78)<3.3+(z-9.05)*.248)
   return clamp((23.26-z)*.331,0,4.69)
  for(const {main,secondary} of dormDoors.values()){
@@ -1599,6 +2082,7 @@ function collectModel(){
  wall(bank,.48)
  wall(rail,.11)
  obstacle(wishX,wishZ,6.5,6.5,0,true)
+ obstacle(kongzi.x,kongzi.z,2.66,2.43,kongzi.yaw)
  for(const [x,z] of [[-25.2,88.8],[8,43.1]])obstacle(x,z,3.12,3.12)
  // Include columns, doors, tree trunks, lamps, vehicles and railings. No hits on overhead beams.
  for(const {g,items} of groups.values()){
@@ -1702,35 +2186,94 @@ grad.addColorStop(0,'#fffce0');grad.addColorStop(.1,'#ffd98bcd');grad.addColorSt
 halo.fillStyle=grad;halo.fillRect(0,0,128,128)
 const glowMap=tex(halo)
 const glowMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+const uplightMat=new T.MeshBasicMaterial({map:glowMap,transparent:true,depthWrite:false,blending:T.AdditiveBlending,side:T.DoubleSide})
 const glowGeo=new T.PlaneGeometry(1,1)
 const pointGeo=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(lamps.flat(),3))
-const glowDots=new T.Points(pointGeo,new T.PointsMaterial({size:6.6,map:glowMap,blending:T.AdditiveBlending,depthWrite:false,transparent:true}))
+const glowDots=new T.Points(pointGeo,new T.PointsMaterial({size:6.8,map:glowMap,blending:T.AdditiveBlending,depthWrite:false,transparent:true}))
 scene.add(glowDots)
 for(const [x,y,z] of lamps)inst(glowGeo,glowMat,'#ffcd80',x,.036,z,y>8?23:13,y>8?23:13,1,0,-PI/2,0,false)
-const groundTex=new T.TextureLoader().load('data:image/webp;base64,__GROUND__',()=>{dirty=true;lastPose=[]})
-groundTex.colorSpace=T.SRGBColorSpace;groundTex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+for(const [x,y,z,w,h,a=0,c='#ffbe6b'] of uplights)inst(glowGeo,uplightMat,c,x,y,z,w,h,1,a,0,0,false)
+const embeddedGround=$('groundData')?.textContent
+const groundUrl=embeddedGround?'data:image/webp;base64,'+embeddedGround:small?'/gaomi/ground-lite.webp':'/gaomi/ground.webp'
+function groundReady(texture){
+ if(small&&texture.image.width>2048){
+  const ctx=canvas(2048)
+  ctx.drawImage(texture.image,0,0,2048,2048)
+  texture.image=ctx.canvas
+ }
+ texture.needsUpdate=true;dirty=true;lastPose=[]
+}
+const groundTex=new T.TextureLoader().load(groundUrl,groundReady,undefined,()=>{
+ // A missing mobile texture must not leave the entire scene behind the loader.
+ if(!embeddedGround&&small){
+  new T.ImageLoader().load('/gaomi/ground.webp',image=>{
+   groundTex.image=image;groundReady(groundTex)
+  },undefined,groundError)
+ }else groundError()
+})
+function groundError(){
+ const loader=$('loader')
+ if(loader)loader.textContent='地面贴图加载失败，请检查网络后刷新页面。'
+}
+groundTex.colorSpace=T.SRGBColorSpace;groundTex.anisotropy=Math.min(small?4:8,renderer.capabilities.getMaxAnisotropy())
 const groundMat=new T.MeshLambertMaterial({map:groundTex})
 textureDetail(groundMat)
 const ground=mesh(new T.PlaneGeometry(1024,1024),groundMat,false,true);ground.rotation.x=-PI/2;ground.position.set(-68,0,-138)
 collectModel()
 batch()
 const looks=[
- ['#fff0da','#cfe1fc','#f5e2d1','#c1d6e5','#468bcb','#fffdfa','#355843',2.42,1.64,[-398,630,498],0],
- ['#ffb664','#ffc0ad','#cea498','#ffcc98','#847acd','#ffecbe','#8b989c',2.06,1.57,[-640,246,135],.12],
- ['#9abcdc','#8baafb','#555d9a','#364e75','#091033','#455279','#0b4256',.87,.57,[-380,544,258],1]
+ [5.5,'#ff9b62','#8eb2dc','#8d7c7c','#cfa99e','#3c558e','#f7c8aa','#2d504a',1.1,1.02,.38,.24,2850,1.02],
+ [6.6,'#ffba78','#a3c6ea','#c8ab96','#ecc9aa','#587dc0','#ffe8cc','#31594e',2.05,1.4,.1,.07,3300,1.05],
+ [9.8,'#fff1db','#cce0f6','#dfd2c0','#b8cedd','#3a82c4','#fff9f0','#335b4c',2.65,1.64,0,0,5000,1.08],
+ [13.5,'#fff5e4','#d1e3fb','#e6d8c7','#bdd4e4','#3983c7','#fffdfa','#355d4c',2.82,1.72,0,0,5550,1.10],
+ [16.2,'#ffdfba','#c6cef0','#d9bda9','#ddbba8','#4e78bf','#fff1dc','#4d645b',2.45,1.56,.04,.06,4350,1.07],
+ [17.75,'#ff9a48','#9a8fd1','#c59283','#f2b68b','#5b5faa','#ffdca9','#797f82',2.25,1.45,.20,.36,2900,1.05],
+ [19.2,'#8da2e2','#4c66b2','#3f4a79','#2f4475','#16295e','#546499','#183c52',.92,.82,.76,.78,7600,1.02],
+ [20.65,'#8eb2e0','#3b5aa4','#2d3a6b','#1f3560','#09153a','#384b7a','#0c3b50',.96,.68,.98,.96,9000,1.03],
+ [22.0,'#82a4d6','#304b8c','#25305a','#162749','#060f2b','#2b3d64','#093145',.90,.58,1,.92,9500,1.01]
 ]
-function timeOfDay(i){
- const [a,b,c,d,e,f,g,k,j,vec,n]=looks[i]
- sun.position.copy(sun.target.position).add(new V(...vec));sun.color.set(a);sun.intensity=k
- hemi.color.set(b);hemi.groundColor.set(c);hemi.intensity=j
- skyU.zenith.value.set(e);skyU.cloud.value.set(f);skyU.night.value=n;skyU.sunDir.value.set(...vec).normalize()
- scene.fog.color.set(d);lakeM.uniforms.water.value.set(g)
- glowDots.visible=glowMat.visible=n>0;glowDots.material.opacity=n;glowMat.opacity=n*.53;
- dimWin.emissive.set('#ffb464').multiplyScalar(n*.23);lightWin.emissive.set('#ffd493').multiplyScalar(n*.88);bulbs.color.set(n>.1?'#ffe7ae':'#cdd2cb')
+const presetHours=[13.5,17.75,20.65]
+const cTmp=new C(),lerpC=(a,b,t,d)=>d.set(a).lerp(cTmp.set(b),t)
+const sstep=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)}
+let currentLook=0,sunState={hour:13.5,night:0,roomGlow:0}
+function setSunHour(hour){
+ hour=clamp(hour,5.5,22)
+ let idx=0
+ while(idx<looks.length-2&&hour>looks[idx+1][0])idx++
+ const A=looks[idx],B=looks[idx+1],t=clamp((hour-A[0])/(B[0]-A[0]||1),0,1)
+ const sol=computeSolarPosition(hour,36.38,14.8)
+ const night=mix(A[10],B[10],t),roomGlow=mix(A[11],B[11],t)
+ const kelvin=Math.round(mix(A[12],B[12],t)),exposure=mix(A[13],B[13],t)
+ const effAlt=sol.alt>.09?sol.alt:mix(.11,.62,sstep(0,-.18,sol.alt))
+ const effAz=sol.alt>-.05?sol.az:mix(sol.az,3.72,sstep(-.05,-.22,sol.alt))
+ const R=860,vx=R*cos(effAlt)*sin(effAz),vy=R*sin(effAlt),vz=-R*cos(effAlt)*cos(effAz)
+ sun.position.copy(sun.target.position).add(new V(vx,vy,vz))
+ lerpC(A[1],B[1],t,sun.color);sun.intensity=mix(A[8],B[8],t)
+ lerpC(A[2],B[2],t,hemi.color);lerpC(A[3],B[3],t,hemi.groundColor);hemi.intensity=mix(A[9],B[9],t)
+ lerpC(A[4],B[4],t,scene.fog.color)
+ lerpC(A[5],B[5],t,skyU.zenith.value);lerpC(A[6],B[6],t,skyU.cloud.value)
+ lerpC(A[7],B[7],t,lakeM.uniforms.water.value)
+ skyU.sunTint.value.copy(sun.color)
+ skyU.night.value=night;skyU.roomGlow.value=roomGlow
+ skyU.sunDir.value.set(vx,vy,vz).normalize()
+ renderer.toneMappingExposure=exposure
+ glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.10
+ glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58);uplightMat.opacity=clamp(roomGlow*.46,0,.48)
+ dimWin.emissive.set('#ffb464').multiplyScalar(roomGlow*.08);lightWin.emissive.set('#ffd493').multiplyScalar(roomGlow*.22);bulbs.color.set(roomGlow>.15?'#ffe7ae':'#cdd2cb')
  reflectionInvalid=true;renderer.shadowMap.needsUpdate=true;dirty=true
- ;[...$('period').children].forEach((el,j)=>{el.classList.toggle('active',i===j);el.setAttribute('aria-pressed',i===j)})
+ currentLook=hour>=19.0?2:hour>=16.4?1:0
+ sunState={hour,night,roomGlow}
+ ;[...$('period').children].forEach((el,j)=>{el.classList.toggle('active',currentLook===j);el.setAttribute('aria-pressed',currentLook===j)})
+ const sl=$('sunSlider'),lb=$('sunLabel'),ph=$('sunPhase'),meta=$('sunMeta')
+ if(sl&&Math.abs(Number(sl.value)-hour)>.03)sl.value=hour.toFixed(2)
+ if(lb)lb.textContent=formatHour(hour)
+ if(ph)ph.textContent=hour<8.8?'清晨':hour<16.4?'晴昼':hour<19.0?'黄昏':'蓝调夜景'
+ const azCard=sol.azDeg<112?'东偏北':sol.azDeg<162?'东南':sol.azDeg<202?'正南':sol.azDeg<252?'西南':'西偏北'
+ if(meta)meta.textContent=(sol.altDeg>=0?'仰角 '+Math.round(sol.altDeg)+'° · '+azCard:'暮光 '+Math.round(sol.altDeg)+'°')+' · '+(roomGlow>.6?'2700K/9000K':kelvin+'K')
 }
+function timeOfDay(i){setSunHour(presetHours[clamp(i,0,2)]??13.5)}
 ;[...$('period').children].forEach((el,i)=>el.onclick=()=>timeOfDay(i))
+if($('sunSlider'))$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
 timeOfDay(0)
 
 const icons={
@@ -1747,6 +2290,7 @@ const icons={
  full:'<path d="M3 9V3h6M15 3h6v6m0 6v6h-6m-6 0H3v-6"/>',
  plus:'<path d="M4 12h16M12 4v16"/>',minus:'<path d="M4 12h16"/>',
  target:'<circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/>',
+ share:'<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4m0-11-6.8 4"/>',
  pin:'<path d="M20 10c0 5.5-8 12-8 12s-8-6.5-8-12a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/>',
  left:'<path d="m15 6-6 6 6 6"/>',right:'<path d="m9 6 6 6-6 6"/>',play:'<path fill="currentColor" d="M6 4 L20 12 6 20Z"/>',pause:'<path stroke-width="4" d="M8 5v14m8-14v14"/>',
  grid:'<rect x="3" y="3" width="7" height="7" rx="1.8"/><rect x="14" y="3" width="7" height="7" rx="1.8"/><rect x="3" y="14" width="7" height="7" rx="1.8"/><rect x="14" y="14" width="7" height="7" rx="1.8"/>',
@@ -1766,7 +2310,7 @@ document.querySelectorAll('button[data-i]').forEach(el=>{el.insertAdjacentHTML('
 const stops=[
  ['明镜湖畔','MINGJING LAKE',[8,7,26,239,.079,.205],['明镜湖',41,1,115,'lake','#21716b']],
  ['图书馆','UNIVERSITY LIBRARY',[-3,18,-5,143,.27,.107],['图书馆',-5,53,-30,'library','#156676']],
- ['二期教学区','ACADEMIC BUILDINGS · M1 – M7',[-191,6,92,238,.72,.585],['M1 教学楼',-227,24,90,'study','#385790']],
+ ['二期教学区','ACADEMIC BUILDINGS · M1 – M7',[-191,6,92,238,.72,.585],['二期教学区',-227,24,90,'study','#385790']],
  ['南苑公寓','SOUTH RESIDENCES',[176,7,69,205,-.68,.47],['南苑公寓',143,22,45,'home','#a66543']],
  ['思源餐厅','SIYUAN DINING HALL',[182,4,269,166,-.95,.48],['思源餐厅',183,12,271,'food','#9d7536']],
  ['田径场','ATHLETICS FIELD',[192,0,-162,249,-.48,.83],['田径场',228,0,-149,'court','#a74b39']],
@@ -1777,6 +2321,8 @@ const stops=[
  ['一期教学区','ACADEMIC BUILDINGS · NORTH',[-321,5,-381,314,1.27,.659],['一期教学区',-335,18,-460,'study','#385790']],
  ['湖岸平视','AT THE WATER’S EDGE',[-3,16,-8,219,.197,-.065]],
  ['许愿树','WISHING TREE',[-214.2,5,-199.4,56,.62,.225],['许愿树',-214.2,15,-199.4,'pin','#42764e']],
+ ['孔子圣像','CONFUCIUS STATUE',[kongzi.x,2.08,kongzi.z,8.7,kongzi.yaw+.18,.025],['孔子圣像',kongzi.x,4.75,kongzi.z,'pin','#7e6240']],
+ ['M1 教学楼正门','M1 · MAIN ENTRANCE',[m1.x+1.2,3.78,m1.z,16.4,m1.a-.12,.052],['M1 正门',m1.x+4,8.4,m1.z,'study','#884535']],
  ['校园全景','GAOMI CAMPUS',[-65,0,-88,1190,-.045,1.095]]
 ]
 
@@ -1795,6 +2341,7 @@ stops.forEach(([name,en,v,p],i)=>{
 function preset(i){
  if(focusView&&i===index&&i!==stops.length-1)return [...focusView]
  let v=[...stops[i][2]]
+ if(stops[i][1]==='CONFUCIUS STATUE')return v
  if(i===stops.length-1){if(innerWidth<innerHeight)v[4]=-.055;v[3]*=clamp(1.05*innerHeight/innerWidth,1,2.68);return v}
  if(innerWidth<innerHeight){
   v[3]*=Math.min(1.75,Math.pow(innerHeight/innerWidth,.72)*1.12)
@@ -1804,7 +2351,21 @@ function preset(i){
  }
  return v
 }
-let state=preset(0),goal=state.slice(),lastPose=[]
+const linkedView={'#confucius':'CONFUCIUS STATUE','#m1':'M1 · MAIN ENTRANCE'}[location.hash]
+const initialStop=Math.max(0,stops.findIndex(s=>s[1]===linkedView))
+const sharedView=(()=>{
+ const m=location.hash.match(/^#v=([-\d.,]+)$/)
+ if(!m)return null
+ const a=m[1].split(',').map(Number)
+ if(a.length<6||a.slice(0,6).some(n=>!Number.isFinite(n)))return null
+ if(Math.abs(a[0])>3000||Math.abs(a[2])>3000||a[3]<3||a[3]>4500||a[5]<-.2||a[5]>1.55)return null
+ if(a.length>=7&&Number.isFinite(a[6])){
+  if(a[6]>=5&&a[6]<=23)setSunHour(a[6])
+  else timeOfDay(clamp(Math.round(a[6]),0,2))
+ }
+ return a.slice(0,6)
+})()
+let state=sharedView||preset(initialStop),goal=state.slice(),lastPose=[]
 function setPlay(active){
  playing=active;elapsed=0
  $('play').innerHTML=active?icon('pause')+'暂停导览':icon('play')+'自动导览'
@@ -1835,7 +2396,8 @@ function select(i,auto=false,init=false){
  $('meter').style.setProperty('--progress',(index+1)*100/stops.length+'%')
  buttons.forEach((el,j)=>el.classList.toggle('active',index===j))
 }
-select(0,false,true)
+select(initialStop,false,true)
+if(sharedView)focusView=sharedView.slice()
 $('play').onclick=()=>{
  if(playing){
   paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
@@ -1851,7 +2413,7 @@ $('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
 $('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=!showPins;lastPose=[]}
 $('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
 $('places').querySelector('button').onclick=()=>{$('places').hidden=true}
-const modalOpen=()=>$('atlas').open||$('about').open||$('project').open
+const modalOpen=()=>$('atlas').open||$('about').open||$('project').open||$('album').open
 function bindModal(id,btn){
  const d=$(id);$(btn).onclick=()=>{if(walk.active)releaseCursor();stop();d.showModal()}
  d.querySelector('button').onclick=()=>d.close()
@@ -1866,8 +2428,10 @@ window.onkeydown=e=>{
  if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
  const key=e.key.toLowerCase()
  if(key===' '&&e.target.closest('#places'))return
- let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','-':'zout'})[key]
+ if(key==='h'&&!e.repeat){$('peopleBtn').click();return}
+ let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','=':'zin','-':'zout'})[key]
  if(action){e.preventDefault();$(action).click()}
+ if(['1','2','3'].includes(key)){e.preventDefault();timeOfDay(Number(key)-1)}
  if(key==='escape')stop()
 }
 const blockers=entries.filter(b=>b.h).map(b=>({...b,...limits(b.p)}))
@@ -1888,7 +2452,7 @@ function occluded(to){
 const tmp=new V()
 let pinWidthsReset=true
 function markers(){
- if(!showPins)return
+ if(!showPins)return photoMarkers([])
  let busy=[]
  const W=innerWidth,H=innerHeight,near=W<620
  if(pinWidthsReset){for(const {el} of pins)pinWidths.set(el,el.offsetWidth||92);pinWidthsReset=false}
@@ -1905,8 +2469,8 @@ function markers(){
   if(ok){el.style.transform='translate3d('+x.toFixed(1)+'px,'+(y-22).toFixed(1)+'px,0) translate(-50%,-100%)';busy.push([x,y,w])}
   el.style.visibility=ok?'visible':'hidden'
  }
+ photoMarkers(busy)
 }
-let quality=1,stableWindows=0
 const viewFloor=(x,z)=>1.7
 function resize(){
  pinWidthsReset=true
@@ -1914,19 +2478,18 @@ function resize(){
  camera.fov=walk.active?(camera.aspect<1?77:clamp(2*Math.atan(1.047/camera.aspect)*180/PI,55,74)):(camera.aspect<1?50:44)
  camera.updateProjectionMatrix()
  reflectionInvalid=true
- const ratio=Math.min(lowRes?1.25:Infinity,Math.min(devicePixelRatio,1.85,Math.sqrt(3400000/(innerWidth*innerHeight)))*quality)
- if(renderer.getPixelRatio()!==ratio||world.width!==Math.floor(innerWidth*ratio)||world.height!==Math.floor(innerHeight*ratio))
-  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+ renderQuality.resetSamples()
+ renderQuality.resize(renderer,world,lowRes)
  lastPose=[]
 }
 window.addEventListener('resize',()=>{cancelView();resize()})
 const frustum=new T.Frustum(),pv=new T.Matrix4()
 let lakeInView=true
-let last=0,measure=0,frames=0,lastDraw=0
+let last=0,lastDraw=0
 function frame(now){
  requestAnimationFrame(frame)
- let dt=Math.min(.25,(now-last)*.001);last=now
- if(document.hidden||modalOpen())return
+ let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
+ if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
  gestureFrame()
  let moved
  if(walk.active)moved=updateWalk(dt,now)
@@ -1945,8 +2508,9 @@ function frame(now){
  }
  moved=state.some((v,i)=>lastPose[i]!==v)
  }
- if(!moved&&!renderer.shadowMap.needsUpdate&&!lakeInView&&!peopleVisible)return
- if(!moved&&!renderer.shadowMap.needsUpdate&&now-lastDraw<(peopleVisible?29:quality<.8?80:37))return
+ const loading=$('loader')
+ if(renderQuality.sample(now,moved&&!loading))renderQuality.resize(renderer,world,lowRes)
+ if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
  if(moved){
   if(!walk.active){
   const [x,y,z,r,a,e]=state
@@ -1959,6 +2523,8 @@ function frame(now){
   markers()
   }
   updateDistanceBands()
+  if(walk.active)updateShadow(true,walk.x,walk.floor,walk.z,0)
+  else updateShadow(false,state[0],state[1],state[2],state[3])
   frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
   lake.updateMatrixWorld();lakeInView=frustum.intersectsObject(lake)
  }
@@ -1966,13 +2532,7 @@ function frame(now){
  lakeM.uniforms.clock.value=now*.001;
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
  renderer.render(scene,camera);lastDraw=now
- if(moved&&dt>0&&dt<.15&&!$('loader')){measure+=dt;frames++
- if(frames>=55){const fps=frames/measure;frames=measure=0
-  stableWindows=fps>=57?stableWindows+1:0
-  const q=fps<36?Math.max(.73,quality-.09):stableWindows>=3?Math.min(1,quality+.045):quality
-  if(q!==quality){quality=q;stableWindows=0;resize()}
- }}
- if($('loader')&&woods.every(m=>m.map.image)&&skyMap.image)$('loader').remove()
+ loading?.remove()
 }
 requestAnimationFrame(frame)
 
@@ -2022,9 +2582,11 @@ for(let {id,name,h,p,kind} of entries.filter(b=>b.name&&b.h)){
  const {x,z,w,d}=limits(p)
  let short=name.replace(/.*公寓/,'').replace('号楼','')
  if(id===4086)n=10
+ if(id===3948)n=stops.findIndex(s=>s[1]==='M1 · MAIN ENTRANCE')
  mapSpots.push({name,short,x,z,n,id,h,w,d})
 }
 for(let [id,n,name,x,z] of [[9001,12,'许愿树',-214.2,-199.4],[3867,1,'图书馆',-3,-10],[4092,0,'明镜湖',40,135],[3779,5,'田径场',229,-150],[0,6,'西门',-419,237]])mapSpots.push({name,short:name,x,z,n,id,h:null,w:0,d:0})
+mapSpots.push({name:'孔子圣像',short:'孔子圣像',x:kongzi.x,z:kongzi.z,n:13,id:9002,h:null,w:0,d:0})
 const mapLabels=svg('g'),mapBtns=svg('g')
 for(let {name,short,x,z,n,id,h,w,d} of mapSpots){
  const wide=short.length>3,dx=wide?82:Math.max(39,short.length*19+9)
@@ -2033,13 +2595,19 @@ for(let {name,short,x,z,n,id,h,w,d} of mapSpots){
  const title=svg('title',{},g)
  title.textContent=name+(h?' · '+h+' 层':'')
  if(id===4082)z+=40
+ if(id===9002){
+  // Offset the label only. Keep the marker and walking destination at the sculpture.
+  svg('circle',{cx:x,cy:z,r:4,fill:'#955a32',stroke:'#fff','stroke-width':1.4},mapLabels)
+  svg('path',{d:'M'+x+' '+z+'l17 -18h10',stroke:'#955a32','stroke-width':2,fill:'none'},mapLabels)
+  x+=68;z-=18
+ }
  svg('rect',{x:x-dx/2,y:z-13,width:dx,height:26,rx:6,fill:[7,3].includes(n)?'#9d583b':'#155853'},g)
  mapText(short,x,z+.4,17,'#fff',g)
  const go=()=>{
   atlas.close()
   if(walk.active){moveToSpot({name,x,z,n,id,h,w,d});return}
   select(n)
-  if(h&&n!==4&&n!==8&&n!==9){
+  if(h&&id!==3948&&n!==4&&n!==8&&n!==9){
    const r=Math.max(79,Math.max(w,d)*1.66)*Math.max(1,Math.min(2.28,.95*innerHeight/innerWidth))
    focusSpot=mapSpots.find(o=>o.id===id)
    focusView=[x,h*1.5,z,r,id===4082?1.28:n===3?-.39:.42,.53]
@@ -2058,8 +2626,9 @@ atlas.onclick=e=>{const r=atlas.getBoundingClientRect();if(e.clientX<r.left||e.c
 // Use the solid shells and sampled ground, never raycast all tree/window instances.
 const pickRay=new T.Raycaster(),pointers=new Map()
 const pickShells=[]
-scene.traverse(o=>{if(o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
-function anchorAt(x,y,view=camera){
+scene.traverse(o=>{if(o.userData.photoSurface||o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
+const minOrbitRadius=()=>stops[index][1]==='CONFUCIUS STATUE'?3:12
+function anchorAt(x,y,view=camera,requireHit=false){
  pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},view)
  const {ray}=pickRay,hit=pickRay.intersectObjects(pickShells,false)[0]
  const max=Math.min(hit?.distance??Infinity,state[3]*2.7),pt=new V()
@@ -2079,6 +2648,7 @@ function anchorAt(x,y,view=camera){
   prev=d
  }
  if(hit&&hit.distance<=max)return hit.point
+ if(requireHit)return null
  // Sky and distant hills use the plane through the orbit centre.
  return ray.at(state[3]/-ray.direction.clone().applyQuaternion(view.quaternion.clone().invert()).z,pt)
 }
@@ -2087,7 +2657,7 @@ function wheelFactor(e){
 }
 function zoom(k,anchor){
  stop()
- const r=clamp(goal[3]*k,12,Math.max(1550,preset(stops.length-1)[3]))
+ const r=clamp(goal[3]*k,minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
  if(anchor){
   const f=r/goal[3]
   for(let i=0;i<3;i++)goal[i]=mix(anchor.getComponent(i),goal[i],f)
@@ -2101,8 +2671,8 @@ orbitToggle.className='glass'
 orbitToggle.textContent='旋转'
 orbitToggle.setAttribute('aria-label','单指旋转视角')
 orbitToggle.setAttribute('aria-pressed','false')
-function toggleOrbit(){
- const enabled=orbitToggle.getAttribute('aria-pressed')!=='true'
+function toggleOrbit(force){
+ const enabled=typeof force==='boolean'?force:orbitToggle.getAttribute('aria-pressed')!=='true'
  orbitToggle.setAttribute('aria-pressed',String(enabled))
  orbitToggle.textContent=enabled?'✓ 旋转':'旋转'
 }
@@ -2150,7 +2720,7 @@ function flushGesture(){
    g.lastAngle=m.angle
    // Ignore tiny twists during a straight pinch, with no jump at the threshold.
    v[4]+=Math.sign(g.turn)*Math.max(0,Math.abs(g.turn)-.019)
-   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),12,Math.max(1550,preset(stops.length-1)[3]))
+   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
   }
   const depth=g.depth*v[3]/g.pose[3]
   // Reconstruct the focus from the screen ray at the new angle and depth.
@@ -2170,7 +2740,7 @@ function gestureFrame(){
  const moving=time<restoreAt
  if(moving!==lowRes){
   lowRes=moving
-  if(devicePixelRatio>1.25&&quality>.68)resize()
+  if(renderQuality.resize(renderer,world,lowRes))lastPose=[]
  }
 }
 function beginView(e){
@@ -2194,12 +2764,17 @@ function moveView(e){
  if(!dragged&&Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)<(p.touch?4:2))return
  dragged=true;pendingMotion=true
 }
+let onSceneTap=null
 function endView(e){
  if(walk.active)return walkPointerEnd(e)
  if(!pointers.has(e.pointerId))return
  flushGesture()
+ const p=pointers.get(e.pointerId)
+ const tap=onSceneTap&&e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
+  pointers.size===1&&!dragged&&(!p.rotate||p.touch)
  pointers.delete(e.pointerId)
  startGesture()
+ if(tap)onSceneTap(e.clientX,e.clientY)
 }
 for(const el of [world,...pins.map(p=>p.el)]){
  el.onwheel=e=>{
@@ -2269,6 +2844,8 @@ const starts=[
  [-320,-459,2.88,.013,'一期教学区'],
  [43,212.8,-.209,.068,'明镜湖 · 南岸步道'],
  [-215,-182,.04,.194,'许愿树'],
+ [kongzi.x+6.2*sin(kongzi.yaw),kongzi.z+6.2*cos(kongzi.yaw),-kongzi.yaw,.08,'孔子圣像'],
+ [...m1.point(0,12.6),-m1.a,.147,'M1 教学楼正门'],
  [-417.2,237,PI/2,.012,'弘毅路']
 ]
 const walk={active:false,x:0,z:0,bearing:0,pitch:0,vx:0,vz:0,floor:0,phase:0,weight:0,home:null,keys:new Set(),
@@ -2285,10 +2862,12 @@ function releaseCursor(){
  clearControls()
  if(locked())document.exitPointerLock()
 }
+let ignoreWarpUntil=0
 function grabCursor(){
  if(!walk.active||walk.touch||locked()||modalOpen())return
  const fallback=()=>{if(walk.active&&!locked())setHint('按住左键拖动环视 · WASD 行走 · P 返回航拍')}
  if(!world.requestPointerLock){fallback();return}
+ ignoreWarpUntil=performance.now()+220
  try{world.requestPointerLock()?.catch(fallback)}catch{fallback()}
 }
 document.addEventListener('pointerlockchange',()=>{
@@ -2296,8 +2875,10 @@ document.addEventListener('pointerlockchange',()=>{
  body.classList.toggle('captured',locked())
  if(!walk.active)return
  walk.drag=null
- if(locked())setHint('WASD 行走　 Shift 跑步　 M 地图　 Esc 释放鼠标　 P 航拍',5500)
- else{
+ if(locked()){
+  ignoreWarpUntil=performance.now()+220
+  setHint('WASD 行走　 Shift 跑步　 M 地图　 Esc 释放鼠标　 P 航拍',5500)
+ }else{
   clearControls()
   if(!modalOpen())setHint('点击画面继续环视 · P 返回航拍')
  }
@@ -2307,7 +2888,10 @@ function aim(dx,dy,k){
  walk.pitchTarget=clamp(walk.pitchTarget-dy*k,-1.4,1.41)
 }
 document.addEventListener('mousemove',e=>{
- if(walk.active&&locked()&&!modalOpen())aim(e.movementX,e.movementY,.00223)
+ if(!walk.active||!locked()||modalOpen())return
+ // Do not rotate when the browser merely warps the pointer on acquisition.
+ if(performance.now()<ignoreWarpUntil&&Math.max(Math.abs(e.movementX),Math.abs(e.movementY))>115)return
+ aim(e.movementX,e.movementY,.00223)
 })
 function spawn(info,spot=null){
  const w=walk
@@ -2320,10 +2904,12 @@ function spawn(info,spot=null){
    ;[x,z]=launch
    yaw=Math.atan2(door.x-x,z-door.z);pitch=.095;place=spot.name
   }
+ }else if(spot?.id===3948){
+  place=spot.name
  }else if(spot?.h&&![3982,4077,4091].includes(spot.id)){
   const {x:bx,z:bz,id}=spot
   const [cx,cz,,depth,angle]=rectInfo(geo(id))
-  const candidates=id===3948?[[-183,91]]:id===4081?[[-333,-380]]:id===4082?[[-389,-421]]:[]
+  const candidates=id===4081?[[-333,-380]]:id===4082?[[-389,-421]]:[]
   const D=depth/2+15
   for(let side of [1,-1])candidates.push([cx+side*sin(angle)*D,cz+side*cos(angle)*D])
   for(const [X,Z] of candidates){
@@ -2345,6 +2931,7 @@ function spawn(info,spot=null){
 function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
+ if(on)cancelPhotoPick()
  stop();cancelView();clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)
@@ -2627,8 +3214,10 @@ function advanceWalker(w,dt,held,smooth){
 }
 
 
-// Synthetic, anonymous passers-by. Positions follow the map polylines and the oval,
-// never the camera. Stride phase derives from distance so feet plant at any fps.
+// Synthetic, anonymous passers-by rendered with stylized anime VRoid campus students.
+// Positions follow the map polylines and the oval, never the camera.
+// Stride phase derives from distance so feet plant cleanly at any fps.
+import {createStudentSystem} from '../shared/students.mjs'
 const walkers=[]
 function walkingPath(points,people){
  const pts=points.map(([x,z])=>new V(x,0,z))
@@ -2649,83 +3238,21 @@ for(let [lane,d,speed] of [[1,23,3.07],[2,21,2.92],[5,63,3.17],[1,149,2.56],[3,2
  const radius=36.94+(lane-.5)*1.22
  walkers.push({radius,d,speed,len:TAU*radius+164})
 }
-const crowd=new T.InstancedMesh(new T.SphereGeometry(1,10,7),new T.MeshLambertMaterial(),walkers.length*36)
-crowd.frustumCulled=false;crowd.receiveShadow=true;crowd.layers.set(1)
-crowd.instanceMatrix.setUsage(T.DynamicDrawUsage)
+const crowd=createStudentSystem({scene,capacity:walkers.length,small,software,skyU,onReady:()=>{dirty=true;lastPose=[];renderer.shadowMap.needsUpdate=true}})
 const feetCtx=canvas(64),footGradient=feetCtx.createRadialGradient(32,32,1,32,32,32)
-footGradient.addColorStop(0,'#171514e8');footGradient.addColorStop(.45,'#211c16a0');footGradient.addColorStop(1,'#15140800')
+footGradient.addColorStop(0,small||software?'#171514a8':'#17151468');footGradient.addColorStop(.48,small||software?'#211c1660':'#211c1638');footGradient.addColorStop(1,'#15140800')
 feetCtx.fillStyle=footGradient;feetCtx.fillRect(0,0,64,64)
-const footShadows=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex(feetCtx),transparent:true,depthWrite:false}),walkers.length*2)
+const footShadows=new T.InstancedMesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:tex(feetCtx),transparent:true,depthWrite:false}),walkers.length)
 footShadows.frustumCulled=false;footShadows.layers.set(1)
-scene.add(crowd,footShadows)
-const shirts=['#f0eee7','#567d91','#dba38b','#263c5c','#a74b37','#5a7561','#e9dec9','#3d454c']
-const trousers=['#2d3742','#3e5670','#837a6c','#292934']
-const peopleColor=new C(),vertical=new V(0,1,0),limbDir=new V(),pOffset=new V(),pTangent=new V()
-let peopleOn=!matchMedia('(prefers-reduced-motion: reduce)').matches,lifeTime=0,peopleVisible=false,personCount=0,shadowCount=0
-const skin=['#d5a481','#ca9475','#efbf9c','#d7ad93']
-function person(i,x,z,yaw,t,runner){
- const c=cos(yaw),s=sin(yaw),h=.93+.085*(.5+.5*sin(i*161.1))
- const coat=shirts[i%shirts.length],pants=trousers[(i*13+2)%4],face=skin[i%4],hair=i%3?'#282326':'#372923'
- const localY=walkwayHeight(x,z)
- function part(color,u,y,v,rx,ry,rz,pitch=0){
-  dummy.position.set(x+h*(c*u+s*v),localY+h*y,z+h*(c*v-s*u))
-  dummy.scale.set(h*rx,h*ry,h*rz);dummy.rotation.set(pitch,yaw,0,'YXZ')
-  dummy.updateMatrix();crowd.setMatrixAt(personCount,dummy.matrix);crowd.setColorAt(personCount++,peopleColor.set(color))
- }
- function limb(color,u,y,v,U,Y,V,r){
-  const du=U-u,dv=V-v
-  limbDir.set(c*du+s*dv,Y-y,c*dv-s*du)
-  const length=limbDir.length()
-  dummy.position.set(x+h*(c*u+s*v+limbDir.x*.5),localY+h*(y+Y)*.5,z+h*(c*v-s*u+limbDir.z*.5))
-  dummy.quaternion.setFromUnitVectors(vertical,limbDir.normalize())
-  dummy.scale.set(h*r,h*(length*.5+r*.63),h*r);dummy.updateMatrix()
-  crowd.setMatrixAt(personCount,dummy.matrix);crowd.setColorAt(personCount++,peopleColor.set(color))
- }
- const phase=t*TAU,hip=.937-(runner?.054:.022)*cos(phase*2),lean=runner?.13:.03,shift=.023*sin(phase)
- part(pants,shift,hip,0,.178,.14,.121)
- part(coat,shift,hip+.244,lean*.45,.208,.343,.137,lean)
- part(coat,shift,hip+.398,lean*.63,.242,.136,.137,lean)
- part(face,shift,hip+.531,lean*.78,.064,.105,.065)
- part(face,shift,hip+.685,lean+.017,.108,.143,.113)
- part(hair,shift,hip+.748,lean-.009,.121,.103,.131)
- part(hair,shift,hip+.662,lean-.061,.107,.106,.07)
- if(i%4===2)part(hair,shift,hip+.589,lean-.144,.048,.145,.052,.2)
- if(!runner&&i%3!==1){
-  part('#313e46',shift,hip+.269,-.147,.171,.221,.099)
-  part('#46515a',shift,hip+.197,-.222,.146,.095,.047)
-  for(const side of [-1,1])limb('#394759',shift+side*.139,hip+.487,.026,shift+side*.153,hip+.234,.106,.019)
- }
- for(let side of [-1,1]){
-  const f=(t+(side<0?.5:0))%1,contact=runner?.32:.58
-  const a=-cos(f*TAU+(runner?.4:-.23)),span=(runner?.694:.812)/h
-  const swing=clamp((f-contact)/(1-contact),0,1)
-  const footZ=f<contact?span*(.5-f/contact):span*(-.5+swing*swing*(3-2*swing))
-  const footY=.095+(runner?.374:.125)*sin(PI*swing)*(1.35-.7*swing)
-  const dx=footZ,dy=footY-hip,L=Math.hypot(dx,dy)
-  const k=Math.sqrt(Math.max(.001,.472**2-.25*L*L))/L
-  const kneeZ=(dx*.5-k*dy),kneeY=(hip+footY)*.5+k*dx
-  const u=side*.098
-  limb(pants,u+shift,hip,0,u,kneeY,kneeZ,.089)
-  limb(runner?face:pants,u,kneeY,kneeZ,u,footY,footZ,.065)
-  part(i%3?'#e4e6e5':'#474445',u,footY-.029,footZ+.058,.065,.064,.143,.19*sin(swing*PI))
-  const shoulder=shift+side*.204,elbow=shift+side*.258
-  const rise=(runner?.86:.47)*a-.17,lower=rise+(runner?1.49:.38)
-  const ey=hip+.389-.306*cos(rise),ez=lean*.7+.306*sin(rise),wy=ey-.266*cos(lower),wz=ez+.266*sin(lower)
-  limb(coat,shoulder,hip+.392,lean*.63,elbow,ey,ez,.064)
-  limb(i%3&&!runner?coat:face,elbow,ey,ez,elbow,wy,wz,.049)
-  part(face,elbow,wy,wz,.045,.066,.048)
- }
- for(let j=0;j<2;j++){
-  dummy.position.set(x+j*.37,localY+.019,z-j*.414)
-  dummy.rotation.set(-PI/2,-.75,0,'YXZ')
-  dummy.scale.set(j?.53:.92,j?1.77:.68,1)
-  dummy.updateMatrix();footShadows.setMatrixAt(shadowCount++,dummy.matrix)
- }
-}
+scene.add(footShadows)
+const pOffset=new V(),pTangent=new V()
+let peopleOn=!matchMedia('(prefers-reduced-motion: reduce)').matches,lifeTime=0,peopleVisible=false,shadowCount=0
 function animatePeople(dt){
  lifeTime+=dt
- personCount=shadowCount=0
+ shadowCount=0
+ crowd.beginFrame()
  if(peopleOn&&camera.position.y<140){
+  const maxDistSq=(small?115:155)**2
   for(let i=0;i<walkers.length;i++){
    const a=walkers[i],r=a.radius,d=a.d+a.speed*lifeTime
    let x,z,angle
@@ -2742,13 +3269,21 @@ function animatePeople(dt){
     angle=Math.atan2(pTangent.x*dir,pTangent.z*dir)
    }
    const dist=(x-camera.position.x)**2+(z-camera.position.z)**2+camera.position.y**2
-   if(dist>160**2||Math.hypot(x-camera.position.x,z-camera.position.z)<.72||!frustum.containsPoint(pOffset.set(x,1,z)))continue
-   person(i,x,z,angle,(Math.abs(a.speed)*lifeTime/(r?2.17:1.4)+i*.39)%1,!!r)
+   if(dist>maxDistSq||Math.hypot(x-camera.position.x,z-camera.position.z)<.78||!frustum.containsPoint(pOffset.set(x,1,z)))continue
+   const localY=walkwayHeight(x,z)
+   const phase=(Math.abs(a.speed)*lifeTime/(r?2.17:1.42)+i*.39)%1
+   crowd.updateWalker(i,x,localY,z,angle,phase,!!r,dist)
+   dummy.position.set(x,localY+.02,z)
+   dummy.rotation.set(-PI/2,angle,0,'YXZ')
+   dummy.scale.set(.56,.64,1)
+   dummy.updateMatrix()
+   footShadows.setMatrixAt(shadowCount++,dummy.matrix)
   }
  }
- crowd.count=personCount;footShadows.count=shadowCount
- if(personCount){crowd.instanceMatrix.needsUpdate=crowd.instanceColor.needsUpdate=footShadows.instanceMatrix.needsUpdate=true}
- peopleVisible=!!personCount
+ crowd.endFrame(!$('loader')&&!fly&&(!lowRes||walk.active))
+ footShadows.count=shadowCount
+ if(shadowCount)footShadows.instanceMatrix.needsUpdate=true
+ peopleVisible=shadowCount>0
 }
 $('peopleBtn').setAttribute('aria-pressed',peopleOn)
 $('peopleBtn').onclick=()=>{
@@ -2758,3 +3293,684 @@ $('peopleBtn').onclick=()=>{
  lastPose=[]
 }
 
+// Shared real-photo layer. It has its own visibility and never changes the tour stops.
+import photoCampuses from '../shared/campuses.json'
+const {photoMarkers,cancelPhotoPick}=(()=>{
+ const campus=document.body.dataset.campus
+ const {name:campusName,example}=photoCampuses[campus]
+ const receiptKey=campus+'.latestSubmission'
+ const reviewLink=location.hash.match(/^#review(?:\/(\w+)\/([a-f0-9-]{36}))?$/)
+ const spotLink=location.hash.match(/^#spot=([a-f0-9-]{36})$/)
+ let filter=Object.hasOwn(photoCampuses,reviewLink?.[1])?reviewLink[1]:'all'
+ let requestedPost=reviewLink?.[2]
+ const dialog=$('album'),host=$('albumBody'),bar=$('pickBar'),layer=$('photoLayer')
+ const online=location.protocol==='http:'||location.protocol==='https:'
+ const cameraIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>'
+ const create=(tag,cls='',text='')=>{
+  const el=document.createElement(tag)
+  el.className=cls;el.textContent=text
+  return el
+ }
+ const button=(text,fn,cls='soft')=>{
+  const el=create('button',cls,text)
+  el.type='button';el.onclick=fn
+  return el
+ }
+ const line=(...els)=>{const row=create('div','photoRow');row.append(...els);return row}
+ const pic=(id,thumb=true)=>{
+  const img=create('img')
+  img.alt=thumb?'照片缩略图':'实景照片'
+  img.loading=thumb?'lazy':'eager'
+  img.src='/api/photos/'+id+(thumb?'/thumb':'')
+  return img
+ }
+ let toastTimer
+ function showToast(text,ms=2800){
+  let el=$('toast')
+  if(!el){el=create('output');el.id='toast';el.setAttribute('role','status')}
+  ;(dialog.open?dialog:document.body).append(el)
+  el.textContent=text
+  el.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>el.classList.remove('show'),ms)
+ }
+ async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);showToast(okMsg);return true}
+  catch{
+   const ta=create('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0'
+   ;(dialog.open?dialog:document.body).append(ta);ta.select()
+   let ok=false
+   try{ok=document.execCommand('copy')}catch{}
+   ta.remove()
+   showToast(ok?okMsg:'请长按或手动复制地址栏链接')
+   return ok
+  }
+ }
+ function askConfirm(message,confirmLabel,onConfirm,anchorEl){
+  host.querySelector('.photoPrompt')?.remove()
+  const box=create('div','photoPrompt')
+  box.append(create('strong','',message),line(
+   button('取消',()=>box.remove()),
+   button(confirmLabel,async()=>{box.remove();await onConfirm()},'danger')
+  ))
+  if(anchorEl)anchorEl.after(box);else host.append(box)
+  box.scrollIntoView({block:'nearest'})
+ }
+ function askReason(message,placeholder,submitLabel,onSubmit,anchorEl){
+  host.querySelector('.photoPrompt')?.remove()
+  const box=create('div','photoPrompt')
+  const area=create('textarea');area.maxLength=180;area.placeholder=placeholder;area.setAttribute('aria-label',message)
+  box.append(create('strong','',message),area,line(
+   button('取消',()=>box.remove()),
+   button(submitLabel,async()=>{
+    const val=area.value.trim()
+    if(!val){error('请先填写说明内容');area.focus();return}
+    error('');box.remove();await onSubmit(val)
+   },'primary')
+  ))
+  if(anchorEl)anchorEl.after(box);else host.append(box)
+  box.scrollIntoView({block:'nearest'});area.focus()
+ }
+ {
+  const home=document.createElement('a')
+  home.href=online?'/':'../index.html';home.id='homeLink';home.title='返回首页';home.setAttribute('aria-label',home.title)
+  home.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/></svg>'
+  $('campus').prepend(home)
+  if(online&&!reviewLink)try{localStorage.setItem('qust.lastCampus',campus)}catch{}
+ }
+ const error=msg=>{$('albumError').textContent=msg}
+ const entry=button('',list,'glass')
+ entry.id='photoBtn';entry.innerHTML=cameraIcon+'<span>实景</span>'
+ entry.title=campusName+'校区实景相册';entry.setAttribute('aria-label','实景相册')
+ $('mapBtn').before(entry)
+ let spots=[],visible=true,active='',draft=null,picking=false,sending=false,sequence=0
+ let pins3d=[],previews=[],returnTo=null
+ const vec=new V()
+ function photoMarkers(busy){
+  const W=innerWidth,H=innerHeight
+  for(const {el,pt,id} of pins3d){
+   vec.copy(pt).project(camera)
+   const x=(1+vec.x)*W/2,y=(1-vec.y)*H/2-24
+   const focus=id===active||!id
+   const ok=(visible||focus)&&vec.z<1&&vec.z>0&&x>18&&x<W-18&&y>18&&y<H-16&&
+    (focus||(y>(W<780?117:105)&&y<H-95&&!(x>W-100&&y>H-480)&&
+    !busy.some(([u,v,r])=>Math.abs(y-v)<43&&Math.abs(x-u)<r/2+24)&&!occluded(pt)))
+   el.hidden=!ok
+   if(ok){
+    el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) translate(-50%,-50%)'
+    busy.push([x,y,34])
+   }
+  }
+ }
+ function paint(){
+  layer.replaceChildren()
+  const items=(draft?[{...draft,title:'当前选点',id:null}]:[]).concat(spots)
+  pins3d=items.map(s=>{
+   const el=button('',()=>detail(s),'cameraPin')
+   el.title=s.title;el.setAttribute('aria-label',s.title+' · 实景');el.innerHTML=cameraIcon
+   if(!s.id){el.disabled=true;el.classList.add('pendingPin')}
+   if(s.id===active)el.classList.add('focusedPin')
+   layer.append(el)
+   return {el,pt:new V(...s.position),id:s.id}
+  })
+  pins3d.sort((a,b)=>Number(!b.id||b.id===active)-Number(!a.id||a.id===active))
+  if(!walk.active)markers()
+ }
+ function clearPreviews(){
+  previews.forEach(url=>URL.revokeObjectURL(url));previews=[]
+ }
+ function close(){
+  if(sending)return
+  sequence++;dialog.close();draft=null;clearPreviews();paint()
+ }
+ $('albumClose').onclick=close
+ dialog.oncancel=e=>{
+  e.preventDefault()
+  if(dialog.classList.contains('expanded')){dialog.classList.remove('expanded');return}
+  close()
+ }
+ function page(title,cls=''){
+  sequence++
+  if($('archCard')&&!$('archCard').hidden)$('archClose').click()
+  clearPreviews()
+  stop();goal=state.slice()
+  $('albumTitle').textContent=title;host.replaceChildren();error('')
+  dialog.className='glass '+cls
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+  return sequence
+ }
+ async function api(path,data){
+  const options=data?{method:'POST',headers:{'X-QUST':campus,'Content-Type':'application/json'},body:JSON.stringify(data)}:{}
+  const res=await fetch('/api/'+path,options)
+  if(res.status===401)throw Object.assign(new Error((await res.json()).error),{login:true})
+  if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('实景服务未连接，请通过项目服务访问')
+  const result=await res.json()
+  if(!res.ok)throw Error(result.error)
+  return result
+ }
+ const getSpots=()=>api('spots?campus='+campus)
+ function cancelPhotoPick(){
+  picking=false;bar.hidden=true
+  document.body.classList.remove('photoPicking')
+  draft=null;returnTo=null;paint()
+ }
+ function pick(fn,back){
+  close();active='';picking=true;returnTo=fn
+  if(typeof toggleOrbit==='function')toggleOrbit(false)
+  document.body.classList.add('photoPicking')
+  bar.hidden=false;bar.firstChild.textContent='点选校内建筑或地面'
+  $('endPick').textContent='取消'
+  $('endPick').onclick=()=>{cancelPhotoPick();back()}
+ }
+ onSceneTap=(x,y)=>{
+  if(!picking)return
+  const pt=anchorAt(x,y,camera,true)
+  if(!pt||!interior(pt.x,pt.z,boundary)){
+   bar.firstChild.textContent='请点选校内建筑或地面';return
+  }
+  const done=returnTo
+  cancelPhotoPick()
+  draft={position:pt.toArray(),view:state.slice()}
+  paint();done(draft)
+  dialog.classList.toggle('albumLeft',x>innerWidth/2)
+ }
+ window.addEventListener('keydown',e=>{
+  if(!bar.hidden&&!dialog.open){
+   if(e.key==='Escape'){$('endPick').click();e.preventDefault()}
+   e.stopImmediatePropagation()
+  }
+ },true)
+ function spotPose(s){
+  // A landscape selection can fall outside the narrower portrait view.
+  const pose=[...s.view],test=camera.clone()
+  viewPose(test,pose)
+  const dest=new V(...s.position),projected=dest.clone().project(test)
+  if(Math.abs(projected.x)>.85||Math.abs(projected.y)>.7||projected.z>1){
+   const offset=test.position.clone().sub(dest)
+   pose.splice(0,6,...s.position,Math.max(12,offset.length()),Math.atan2(offset.x,offset.z),
+    Math.atan2(offset.y,Math.hypot(offset.x,offset.z)))
+  }
+  return pose
+ }
+ function locate(s,back){
+  close();active=s.id||'';visible=true
+  if(back){
+   draft=s;bar.hidden=false;bar.firstChild.textContent='核对投稿位置'
+   $('endPick').textContent='返回审核'
+   $('endPick').onclick=()=>{cancelPhotoPick();back()}
+  }
+  paint();travel(spotPose(s),1.1)
+ }
+ function rowFor(s,open){
+  const b=button('',open,'albumItem')
+  b.append(pic(s.photos[0]),create('strong','',s.title),create('small','',s.photos.length+' 张'))
+  return b
+ }
+ async function list(){
+  cancelPhotoPick()
+  const n=page(campusName+' · 实景相册')
+  if(!online){
+   host.append(create('p','','离线版可继续漫游。请先在项目目录运行 npm start，再进入在线版查看和投稿。'))
+   const link=create('a','','进入本机实景相册 →');link.href='http://127.0.0.1:3310/'+campus+'#photos';host.append(link)
+   return
+  }
+  const msg=create('p','','正在读取实景照片…')
+  host.append(msg)
+  try{
+   const data=await getSpots()
+   if(n!==sequence)return
+   spots=data;paint();msg.remove()
+   const toggle=button('',()=>{visible=!visible;active='';setToggle();paint()})
+   function setToggle(){toggle.textContent=visible?'隐藏图标':'显示图标'}
+   setToggle()
+   host.append(line(button('＋ 新增地点',()=>pick(pos=>compose(pos),list),'primary'),toggle,button('刷新',list)))
+   if(!spots.length){
+    const empty=create('div','emptyAlbum')
+    empty.innerHTML=cameraIcon
+    empty.append(create('strong','','还没有公开的实景照片'),create('p','','点「新增地点」，在校园里标出你拍照的位置。审核通过后，大家就能看到照片。'))
+    host.append(empty)
+   }else{
+    const listBox=create('div','albumList')
+    const draw=q=>{
+     const term=q.trim().toLowerCase()
+     listBox.replaceChildren()
+     const matched=term?spots.filter(s=>(s.title+' '+(s.description||'')).toLowerCase().includes(term)):spots
+     if(!matched.length)listBox.append(create('p','','没有匹配的实景地点'))
+     for(const s of matched)listBox.append(rowFor(s,()=>detail(s)))
+    }
+    if(spots.length>=3){
+     const search=create('input','photoSearch')
+     search.type='search';search.placeholder='搜索地点名称或说明…';search.setAttribute('aria-label','搜索实景地点')
+     search.oninput=()=>draw(search.value)
+     host.append(search)
+    }
+    draw('')
+    host.append(listBox)
+   }
+   host.append(line(button('查询投稿',()=>statusPage(),'link'),button('管理审核',admin,'link')))
+  }catch(e){msg.textContent='请通过 npm start 启动的'+campusName+'校区页面访问实景相册。';host.append(button('重试',list));error(e.message)}
+ }
+ function gallery(ids,start=0,onChange=null){
+  const photo=pic(ids[start],false),count=create('b'),strip=create('div','strip')
+  const box=create('div','photoGallery')
+  let current=start,swipedAt=0
+  function show(i){
+   current=(i+ids.length)%ids.length
+   photo.src='/api/photos/'+ids[current]
+   count.textContent=(current+1)+' / '+ids.length
+   Array.from(strip.children).forEach((el,k)=>el.classList.toggle('chosen',k===current))
+   onChange?.(ids[current],current)
+  }
+  ids.forEach((id,i)=>{const b=button('',()=>show(i));b.append(pic(id));strip.append(b)})
+  show(start)
+  photo.onclick=()=>{if(performance.now()-swipedAt>260)dialog.classList.toggle('expanded')}
+  photo.title='点击放大或还原'
+  let swipeX=null
+  photo.addEventListener('touchstart',e=>{if(e.touches.length===1)swipeX=e.touches[0].clientX;else swipeX=null},{passive:true})
+  photo.addEventListener('touchcancel',()=>{swipeX=null},{passive:true})
+  photo.addEventListener('touchend',e=>{
+   if(swipeX===null||ids.length<2){swipeX=null;return}
+   const dx=e.changedTouches[0].clientX-swipeX;swipeX=null
+   if(Math.abs(dx)>45){swipedAt=performance.now();show(current+(dx<0?1:-1))}
+  },{passive:true})
+  box.dataset.nav='1'
+  box.addEventListener('photo-step',e=>show(current+e.detail))
+  box.append(photo)
+  if(ids.length>1)box.append(line(button('上一张',()=>show(current-1)),count,button('下一张',()=>show(current+1))),strip)
+  host.append(box)
+  return ()=>ids[current]
+ }
+ dialog.addEventListener('keydown',e=>{
+  if(e.target.matches('input,textarea,select'))return
+  const g=host.querySelector('.photoGallery[data-nav]')
+  if(!g)return
+  if(e.key==='ArrowLeft'){e.preventDefault();g.dispatchEvent(new CustomEvent('photo-step',{detail:-1}))}
+  else if(e.key==='ArrowRight'){e.preventDefault();g.dispatchEvent(new CustomEvent('photo-step',{detail:1}))}
+ })
+ function editPublished(s){
+  const draftSpot={id:s.id,campus:s.campus,title:s.title,description:s.description||'',position:s.position.slice(),view:s.view.slice()}
+  let moved=false
+  const render=()=>{
+   page(photoCampuses[s.campus].name+' · 编辑公开地点','moderation')
+   const title=input('公开标题',draftSpot.title,45)
+   title.oninput=()=>draftSpot.title=title.value
+   const note=input('公开说明',draftSpot.description,300,'textarea')
+   note.oninput=()=>draftSpot.description=note.value
+   if(s.campus===campus){
+    host.append(line(
+     create('small','',moved?'已更新校内落点':'当前使用原落点'),
+     button('修正落点',()=>pick(p=>{Object.assign(draftSpot,p);moved=true;render()},render),'link')
+    ))
+   }else{
+    host.append(create('small','','如需修正落点，请切换到'+photoCampuses[s.campus].name+'校区后台操作。'))
+   }
+   host.append(line(
+    button('返回',()=>detail(s,true)),
+    button('保存修改',async()=>{
+     if(!draftSpot.title.trim())return error('请填写公开标题')
+     const payload={id:draftSpot.id,campus:draftSpot.campus,title:draftSpot.title,description:draftSpot.description}
+     if(moved){payload.position=draftSpot.position;payload.view=draftSpot.view}
+     await action('edit-spot',payload)
+    },'primary')
+   ))
+  }
+  render()
+ }
+ function detail(s,manage=false){
+  if(picking||walk.active)return
+  page(manage?photoCampuses[s.campus].name+' · '+s.title:s.title)
+  let coverBtn=null
+  const syncCover=id=>{
+   if(!coverBtn)return
+   const isCover=id===s.photos[0]
+   coverBtn.textContent=isCover?'✓ 当前封面':'设为封面'
+   coverBtn.disabled=isCover
+  }
+  const current=gallery(s.photos,0,manage?syncCover:null)
+  if(s.description)host.append(create('p','',s.description))
+  if(manage){
+   const hide=whole=>askConfirm(
+    whole?'确认下架整个相册并删除全部照片？':'确认下架并删除这一张照片？',
+    whole?'确认下架相册':'确认下架此图',
+    ()=>action('hide',{whole,id:whole?s.id:current()})
+   )
+   coverBtn=button('',()=>action('edit-spot',{id:s.id,campus:s.campus,cover:current()}))
+   syncCover(current())
+   host.append(
+    line(button('返回',admin),button('编辑信息',()=>editPublished(s)),coverBtn),
+    line(button('下架此图',()=>hide(false),'danger'),button('下架相册',()=>hide(true),'danger'))
+   )
+  }else{
+   const shareSpot=()=>{
+    const link=(online?location.origin+'/'+campus:location.href.split('#')[0])+'#spot='+s.id
+    try{history.replaceState(null,'','#spot='+s.id)}catch{}
+    copyText(link,'已复制「'+s.title+'」分享链接')
+   }
+   host.append(line(button('定位视角',()=>locate(s)),button('补充照片',()=>compose(null,s),'primary')),
+    line(button('全部地点',list,'link'),button('分享地点',shareSpot,'link'),button('反馈此图',()=>{
+     askReason('请说明这张照片的问题（180 字以内）','例如：地点不符、含车牌或隐私信息…','提交反馈',async reason=>{
+      try{await api('report',{id:current(),reason});error('已提交反馈，感谢提醒')}catch(e){error(e.message)}
+     })
+    },'link')))
+  }
+ }
+ function input(label,value,max,kind='input'){
+  const container=create('label','photoField',label)
+  const control=create(kind)
+  control.value=value;control.maxLength=max;control.setAttribute('aria-label',label)
+  container.append(control);host.append(container)
+  return control
+ }
+ async function shrinkPhoto(file){
+  if(file.size<360000||typeof createImageBitmap!=='function')return file
+  let bmp
+  try{
+   try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}
+   catch{bmp=await createImageBitmap(file)}
+   const long=Math.max(bmp.width,bmp.height)
+   const scale=long>1920?1920/long:1
+   const w=Math.max(1,Math.round(bmp.width*scale)),h=Math.max(1,Math.round(bmp.height*scale))
+   const cv=document.createElement('canvas');cv.width=w;cv.height=h
+   const ctx=cv.getContext('2d')
+   ctx.drawImage(bmp,0,0,w,h)
+   const encode=type=>new Promise(r=>cv.toBlob(r,type,.85))
+   let out=await encode('image/webp')
+   if(!out||out.type!=='image/webp'){
+    if(file.type==='image/png'||file.type==='image/webp'){
+     ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h)
+    }
+    out=await encode('image/jpeg')
+   }
+   if(out&&out.size>0&&(out.size<file.size*.95||file.size>10485760)){
+    const ext=out.type==='image/webp'?'.webp':'.jpg'
+    return new File([out],file.name.replace(/\.[^.]+$/,'')+ext,{type:out.type})
+   }
+  }catch{}finally{bmp?.close?.()}
+  return file
+ }
+ function upload(form,progress){
+  return new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest()
+   xhr.open('POST','/api/submissions')
+   xhr.setRequestHeader('X-QUST',campus)
+   xhr.responseType='json';xhr.timeout=120000
+   xhr.upload.onprogress=e=>{
+    if(e.lengthComputable)progress.textContent=e.loaded===e.total?'正在处理照片…':'上传中 '+Math.floor(100*e.loaded/e.total)+'%'
+   }
+   xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr.response):reject(Error(xhr.response?.error||'提交失败，请重试'))
+   xhr.onerror=xhr.ontimeout=()=>reject(Error('连接中断，请重试'))
+   xhr.send(form)
+  })
+ }
+ function compose(pos,target,form={title:'',description:'',files:[],consent:false}){
+  page(campusName+' · '+(target?'补充照片':'新建实景标注'))
+  if(pos){
+   draft=pos;paint()
+   host.append(line(create('small','','已选定校内位置'),button('重新选点',()=>pick(p=>compose(p,null,form),()=>compose(pos,null,form)),'link')))
+   const nearby=spots.find(s=>new V(...s.position).distanceTo(new V(...pos.position))<12)
+   if(nearby)host.append(button('附近已有「'+nearby.title+'」，改为补图',()=>{draft=null;paint();compose(null,nearby,form)},'nearby'))
+   const title=input('地点名称',form.title,45)
+   title.placeholder='例如，'+example
+   title.oninput=()=>form.title=title.value
+  }else host.append(create('strong','',target.title))
+  const note=input(target?'给审核员的说明（选填）':'地点说明（选填）',form.description,300,'textarea')
+  note.oninput=()=>form.description=note.value
+  const file=create('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.multiple=true
+  file.hidden=true;file.id='photoFiles'
+  const tray=create('div','strip')
+  const choose=button('＋ 选择照片',()=>file.click(),'fileChoice')
+  function preview(){
+   tray.replaceChildren();clearPreviews()
+   form.files.forEach((f,i)=>{
+    const url=URL.createObjectURL(f);previews.push(url)
+    const b=button('',()=>{form.files.splice(i,1);preview()})
+    const img=create('img');img.src=url;img.alt=f.name
+    b.title='移除 '+f.name;b.append(img,create('span','','×'));tray.append(b)
+   })
+   choose.textContent=form.files.length?'＋ 继续添加（'+form.files.length+'/6）':'＋ 选择照片'
+   choose.disabled=form.files.length>=6
+  }
+  file.onchange=()=>{
+   const all=[...form.files,...file.files]
+   file.value=''
+   if(all.length>6)return error('最多上传 6 张照片')
+   const huge=all.findIndex(f=>f.size>26214400)
+   if(huge>=0)return error('第 '+(huge+1)+' 张原图超过 25 MB，请缩小后重试')
+   error('');form.files=all;preview()
+  }
+  preview()
+  const consent=create('input');consent.type='checkbox';consent.checked=form.consent
+  consent.onchange=()=>form.consent=consent.checked
+  const agree=create('label','agree')
+  agree.append(consent,'我有权公开这些照片，已检查人脸、车牌等隐私信息。')
+  const submit=button('提交审核',async()=>{
+   if(sending)return
+   if(!target&&!form.title.trim())return error('请填写地点名称')
+   if(!form.files.length)return error('请先选择照片')
+   if(!consent.checked)return error('请先确认分享授权')
+   form.key??=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('')
+   sending=true;error('')
+   const controls=[...dialog.querySelectorAll('button:not(:disabled),input,textarea')]
+   controls.forEach(c=>c.disabled=true)
+   try{
+    submit.textContent='正在准备照片…'
+    const prepared=[]
+    for(const f of form.files)prepared.push(await shrinkPhoto(f))
+    const over=prepared.findIndex(f=>f.size>10485760)
+    if(over>=0)throw Error('第 '+(over+1)+' 张照片压缩后仍超过 10 MB，请更换较小的图片')
+    if(prepared.reduce((n,f)=>n+f.size,0)>31457280)throw Error('照片总大小超过 30 MB，请减少张数后重试')
+    const body=new FormData()
+    body.append('receipt',form.key)
+    body.append('meta',JSON.stringify({...pos,target:target?.id,title:form.title,description:form.description,campus,consent:true}))
+    for(const f of prepared)body.append('photos',f)
+    const row=await upload(body,submit)
+    try{localStorage.setItem(receiptKey,form.key)}catch{}
+    draft=null;paint();statusPage(form.key,row)
+   }catch(e){error(e.message);submit.textContent='重试提交'}
+   finally{sending=false;controls.forEach(c=>c.disabled=false)}
+  },'primary')
+  host.append(file,choose,tray,create('small','','JPEG、PNG、WebP · 最多 6 张，每张 10 MB，合计 30 MB'),agree,
+   line(button('取消',list),submit))
+ }
+ function statusPage(key='',row=null){
+  page(row?'投稿状态':'查询投稿')
+  if(!key)try{key=localStorage.getItem(receiptKey)||''}catch{}
+  if(row){
+   host.append(create('strong','statusLabel',{pending:'已提交，等待审核',approved:'已通过审核',withdrawn:'已撤回',rejected:'未通过审核'}[row.status]),
+    create('p','',photoCampuses[row.campus].name+'校区 · '+row.title+(row.reason?' · '+row.reason:'')))
+  }
+  const code=input('私密查询凭证',key,48,'textarea')
+  code.className='receipt';code.onfocus=()=>code.select()
+  host.append(create('p','','请保存凭证，勿与他人分享。此浏览器按校区记住最近一次投稿的凭证。'))
+  const checkStatus=async withdraw=>{
+   try{
+    const k=withdraw?key:code.value.trim()
+    statusPage(k,await api(withdraw?'withdraw':'status',{key:k}))
+   }catch(e){error(e.message)}
+  }
+  const actions=line(button('返回相册',list),button('查询状态',()=>checkStatus(false),'primary'))
+  if(row?.status==='pending')actions.append(button('撤回',()=>askConfirm('确认撤回这次投稿并删除照片？','确认撤回',()=>checkStatus(true)),'danger'))
+  host.append(actions)
+ }
+ async function action(path,data){
+  try{await api('admin/'+path,data);admin()}
+  catch(e){if(e.login)login();error(e.message)}
+ }
+ function login(){
+  page('三校区 · 管理员登录')
+  const key=input('审核口令','',256);key.type='password';key.autocomplete='current-password'
+  const submit=button('登录',async()=>{
+   try{await api('admin/login',{secret:key.value});admin()}catch(e){error(e.message)}
+  },'primary')
+  key.onkeydown=e=>{if(e.key==='Enter')submit.click()}
+  host.append(line(button('返回相册',list),submit))
+ }
+ async function admin(){
+  const n=page('三校区 · 实景审核','moderation')
+  try{
+   const queue=await api('admin/queue')
+   if(n!==sequence)return
+   spots=queue.spots.filter(s=>s.campus===campus);paint()
+   renderQueue(queue)
+   if(requestedPost){
+    const post=queue.posts.find(p=>p.id===requestedPost&&p.campus===campus)
+    requestedPost=null
+    history.replaceState(null,'','#review')
+    if(post)review(post)
+    else error('该投稿已处理或不在当前校区')
+   }
+  }catch(e){if(n===sequence){if(e.login)login();else error(e.message)}}
+ }
+ function renderQueue(queue){
+  host.replaceChildren();error('');dialog.scrollTop=0
+  const tabs=create('div','campusFilters')
+  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','按校区筛选')
+  for(const id of ['all',...Object.keys(photoCampuses)]){
+   const name=id==='all'?'全部':photoCampuses[id].name
+   const count=queue.posts.filter(p=>id==='all'||p.campus===id).length
+   const tab=button(name,()=>{filter=id;renderQueue(queue)},'campusFilter')
+   tab.append(create('b','',count));tab.setAttribute('aria-pressed',id===filter)
+   tab.setAttribute('aria-label',name+'校区');tab.title=count+' 项待审'
+   tabs.append(tab)
+  }
+  const matches=s=>filter==='all'||s.campus===filter
+  const posts=queue.posts.filter(matches),reports=queue.reports.filter(matches),albums=queue.spots.filter(matches)
+  const label=s=>photoCampuses[s.campus].name+'校区'
+  const tagged=(s,open)=>rowFor({...s,title:label(s)+' · '+s.title},open)
+  host.append(tabs,line(create('h3','','待审核 · '+posts.length),button('刷新',admin,'link'),button('退出登录',async()=>{
+   try{await api('admin/logout',{});filter='all';list()}catch(e){error(e.message)}
+  },'link')))
+  for(const post of posts){
+   const row=tagged(post,()=>{
+    if(post.campus===campus)return review(post)
+    // Load the correct model before enabling location edits. The login cookie is shared.
+    location.assign('/'+post.campus+'/'+photoCampuses[post.campus].page+'#review/'+filter+'/'+post.id)
+   })
+   row.title=new Date(post.created).toLocaleString()
+   host.append(row,create('small','reviewMeta',(post.target?'补充照片':'新地点')+' · '+row.title))
+  }
+  if(!posts.length)host.append(create('p','','暂时没有待审投稿。'))
+  host.append(create('h3','','照片反馈 · '+reports.length))
+  for(const report of reports){
+   const actions=line(button('已处理',()=>action('resolve',{id:report.id})),button('下架照片',()=>{
+    askConfirm('确认下架并删除被反馈的照片？','确认下架',()=>action('hide',{id:report.photo}),actions)
+   },'danger'))
+   host.append(create('strong','',label(report)+' · '+report.title),pic(report.photo),create('p','',report.reason),actions)
+  }
+  host.append(create('h3','','已公开 · '+albums.length))
+  const pubBox=create('div','albumList')
+  const drawPub=q=>{
+   const term=q.trim().toLowerCase()
+   pubBox.replaceChildren()
+   const matched=term?albums.filter(s=>(label(s)+' '+s.title+' '+(s.description||'')).toLowerCase().includes(term)):albums
+   if(!matched.length)pubBox.append(create('p','',albums.length?'没有匹配的已公开地点':'暂时没有已公开地点。'))
+   for(const s of matched)pubBox.append(tagged(s,()=>detail(s,true)))
+  }
+  if(albums.length>=3){
+   const search=create('input','photoSearch')
+   search.type='search';search.placeholder='筛选已公开地点…';search.setAttribute('aria-label','筛选已公开地点')
+   search.oninput=()=>drawPub(search.value)
+   host.append(search)
+  }
+  drawPub('')
+  host.append(pubBox)
+ }
+ function review(post,selected=new Set(post.photos)){
+  page(campusName+'校区 · '+(post.target?'审核补图':'审核新地点'))
+  const back=()=>review(post,selected)
+  host.append(line(button('查看落点',()=>locate(post,back)),button('返回队列',admin)))
+  const keep=button('',()=>{
+   const id=current()
+   if(selected.has(id))selected.delete(id);else selected.add(id)
+   sync()
+  })
+  let current=()=>post.photos[0]
+  function sync(){
+   keep.textContent=(selected.has(current())?'✓ 已选此图，点击排除':'选中这张照片')+'（'+selected.size+'/'+post.photos.length+'）'
+   keep.className=selected.has(current())?'picked':'soft'
+  }
+  current=gallery(post.photos,0,()=>sync())
+  sync()
+  host.append(keep)
+  let target
+  if(post.target){
+   host.append(create('h3','',post.title),create('p','',post.description||'投稿人未填写说明'))
+  }else{
+   const title=input('公开标题',post.title,45),note=input('公开说明',post.description,300,'textarea')
+   title.oninput=()=>post.title=title.value;note.oninput=()=>post.description=note.value
+   host.append(button('修正落点',()=>pick(p=>{Object.assign(post,p);back()},back),'link'))
+   target=create('select')
+   target.add(new Option('创建独立相册',''))
+   for(const s of spots)target.add(new Option('合并至 '+s.title,s.id))
+   target.setAttribute('aria-label','发布到');host.append(target)
+  }
+  host.append(create('small','','只公开选中的照片。其余图片将在处理后删除。'))
+  const decisions=line(button('驳回',()=>{
+   askReason('请填写驳回原因（180 字以内）','请填写简明原因，便于投稿人修改','确认驳回',reason=>action('review',{id:post.id,reject:true,reason}))
+  },'danger'),button('通过并公开',()=>{
+   if(!selected.size)return error('请至少选择一张照片')
+   action('review',{...post,target:post.target||target.value,photos:[...selected]})
+  },'primary'))
+  decisions.classList.add('reviewActions')
+  host.append(decisions)
+ }
+ if($('shareView'))$('shareView').onclick=()=>{
+  const look=typeof sunState!=='undefined'?Number(sunState.hour.toFixed(2)):(typeof currentLook!=='undefined'?currentLook:0)
+  const hash='#v='+state.map((n,i)=>Number(n.toFixed(i<4?1:3))).join(',')+','+look
+  const link=(online?location.origin+'/'+campus:location.href.split('#')[0])+hash
+  try{history.replaceState(null,'',hash)}catch{}
+  copyText(link,'已复制当前视角链接，发给校友可直达同款机位')
+ }
+ if(matchMedia('(pointer:coarse)').matches&&!reviewLink&&!spotLink){
+  let seen=false
+  try{seen=Boolean(localStorage.getItem('qust.touchTip'))}catch{}
+  if(!seen){
+   const showTip=()=>{
+    if($('loader'))return requestAnimationFrame(showTip)
+    if(modalOpen()||walk.active)return
+    try{localStorage.setItem('qust.touchTip','1')}catch{}
+    showToast('单指平移，双指缩放或旋转。点「旋转」可单指转向',4500)
+    world.addEventListener('pointerdown',()=>{$('toast')?.classList.remove('show')},{once:true})
+   }
+   requestAnimationFrame(showTip)
+  }
+ }
+ if(online){
+  getSpots().then(data=>{
+   if(!sequence){
+    spots=data;paint()
+    if(spotLink){
+     const found=spots.find(s=>s.id===spotLink[1])
+     if(found){
+      const openSpot=()=>{
+       if($('loader'))return requestAnimationFrame(openSpot)
+       active=found.id;visible=true
+       // Let the regular frame update clipping, shadows, detail levels and markers
+       // before the album dialog pauses rendering.
+       stop()
+       state=spotPose(found);goal=state.slice();lastPose=[]
+       paint()
+       requestAnimationFrame(()=>{if(!sequence)detail(found)})
+      }
+      requestAnimationFrame(openSpot)
+     }else{
+      const miss=()=>{
+       if($('loader'))return requestAnimationFrame(miss)
+       showToast('该实景地点已下架或不存在',3600)
+      }
+      requestAnimationFrame(miss)
+     }
+    }
+   }
+  }).catch(()=>{})
+  if(reviewLink||location.hash==='#photos'){
+   const ready=()=>{
+    if($('loader'))return requestAnimationFrame(ready)
+    if(reviewLink)admin();else list()
+   }
+   requestAnimationFrame(ready)
+  }
+ }
+ return {photoMarkers,cancelPhotoPick}
+})()

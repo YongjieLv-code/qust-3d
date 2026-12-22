@@ -7,7 +7,8 @@ const b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-un
 try{
 for(const d of ['laoshan','gaomi','sifang']){
  const p=await b.newPage({viewport:{width:390,height:844},offline:true,deviceScaleFactor:2,hasTouch:true,isMobile:true})
- p.on('pageerror',e=>console.log(e.message))
+ const errors=[]
+ p.on('pageerror',e=>errors.push(e.message))
  await p.goto(pathToFileURL(d+'/'+fs.readdirSync(d).find(x=>x.endsWith('.html')&&x!=='template.html')).href)
  await p.waitForSelector('#loader',{state:'detached'})
  const cd=await p.context().newCDPSession(p)
@@ -30,7 +31,7 @@ for(const d of ['laoshan','gaomi','sifang']){
  console.log(d,'resolution',full,moving,restored)
  assert.equal(full,restored)
  assert.ok(moving<=full)
- if(d==='gaomi')assert.ok(moving<full)
+ if(full>Math.floor(390*1.25))assert.equal(moving,Math.floor(390*1.25))
  const a=await dial()
  await drag([[80,400],[270,400]],[[100,350],[250,450]])
  const c=await dial();assert.notEqual(a,c)
@@ -41,6 +42,7 @@ for(const d of ['laoshan','gaomi','sifang']){
  await toggle.tap();await p.waitForTimeout(450);console.log(await toggle.getAttribute('aria-pressed'))
  await drag([[80,370]],[[130,370]])
  assert.equal(await dial(),f)
+ assert.deepEqual(errors,[])
  console.log(d,a,c,f,'PASS')
  await p.close()
 }

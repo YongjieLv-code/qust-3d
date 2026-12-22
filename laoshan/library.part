@@ -17,23 +17,9 @@ tileStone.onBeforeCompile=shader=>{
  diffuseColor.rgb*=1.+variation-.245*vis*max(seam.x,seam.y);
  `)
 }
-const lsGlass=new T.MeshLambertMaterial(),lsBrightGlass=new T.MeshLambertMaterial()
-for(const m of [lsGlass,lsBrightGlass]){
- m.onBeforeCompile=shader=>{
-  shader.uniforms.lsEnv=skyU.env;shader.uniforms.lsNight=skyU.night
-  shader.fragmentShader='uniform sampler2D lsEnv;uniform float lsNight;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   vec3 eye=normalize(vViewPosition);
-   vec3 r=inverseTransformDirection(reflect(-eye,normal),viewMatrix);
-   float fresnel=pow(1.-abs(dot(eye,normal)),3.);
-   vec2 uvR=vec2(.19+atan(r.z,r.x)/6.283185,.5+asin(clamp(r.y,-.999,.999))/3.141593);
-   vec3 skyColor=texture2D(lsEnv,uvR).rgb*vec3(.34,.61,.66);
-   float falloff=smoothstep(-.16,.32,r.y);
-   outgoingLight=mix(outgoingLight,skyColor,(.29+.49*fresnel)*falloff*(1.-.88*lsNight));
-   outgoingLight+=diffuseColor.rgb*vec3(1.,.56,.23)*lsNight*${m===lsBrightGlass?'2.4':'.113'};
-   #include <opaque_fragment>`)
- }
- m.customProgramCacheKey=()=>m===lsBrightGlass?'ls-window-lit':'ls-window'
-}
+ tileStone.customProgramCacheKey=()=>'ls_tile_stone'
+const lsGlass=enhanceWindow(new T.MeshLambertMaterial(),skyU,{dim:.16,tint:[.34,.61,.68],reflBase:.28,reflFres:.48,key:'ls_win'})
+const lsBrightGlass=enhanceWindow(new T.MeshLambertMaterial(),skyU,{lit:1.08,tint:[.34,.61,.68],reflBase:.28,reflFres:.48,key:'ls_win_lit'})
 // Local u runs along the facade. v is positive towards the viewer.
 function frameAt(x,z,a){
  return (u,y,v,w,h,d,c,mat=lit,detail=false)=>{
@@ -62,7 +48,7 @@ function wingCurtain(s){
  const n=F.frontBays+1,top=libraryTop
  for(let i=0;i<n;i++){
   const [x,z]=frontAt(i/n,s),[X,Z]=frontAt((i+1)/n,s)
-  const angle=PI/2-s*Math.atan2(X-x,Math.abs(Z-z))
+  const angle=PI/2+s*Math.atan2(X-x,Math.abs(Z-z))
   const w=Math.hypot(X-x,Z-z),f=frameAt((x+X)/2,(z+Z)/2,angle)
   // Recessed ventilating grille in the solid bay adjacent to the bridge.
   if(!i){
@@ -80,9 +66,9 @@ function wingCurtain(s){
    if(i>0&&d===s)continue
    f(d*w*.5,(top+L.baseY)/2,.159,.58,top-L.baseY+.45,.53,'#e3e0d6')
   }
-  f(0,top+.25,.029,w+.07,.51,.39,'#deded4')
+  f(0,top+.25,.029,w,.51,.39,'#deded4')
   // Continuous roof balustrade with vertical pickets.
-  for(let k=0;k<2;k++)f(0,top+.52+k*.65,-.08,w+.09,.068,.078,'#636d69')
+  for(let k=0;k<2;k++)f(0,top+.52+k*.65,-.08,w,.068,.078,'#636d69')
   for(let k=0;k<28;k++)f(w*(k/28-.5),top+.85,-.08,.032,.668,.034,'#677473',lit,true)
  }
 }
@@ -113,20 +99,21 @@ function buildPortico(s){
   eave.push([[x-.26,L.canopyFrontY+L.canopyDrop,z],[x+L.canopyDepth,L.canopyFrontY,z]])
  }
  const podium=bentStrip(ri,ro)
- bodyShape(podium,5.32,13.89,'#ddd8ce').material=tileStone
- const terrace=bodyShape(podium,13.89,14,'#ded8ca')
+ bodyShape(podium,5.32,13.80,'#ddd8ce').material=tileStone
+ const terrace=bodyShape(podium,13.86,14,'#ded8ca')
  terrace.material=plazaStone
+ terrace.castShadow=false
  libraryCourts.push({p:podium})
- // Solar-control glass with opaque rim, sloping down toward the entrance road.
- const glassTop=ribbon(eave,L.glassTint,.087)
+ // Solar-control glass elevated cleanly above the canopy steel purlins to avoid Z-fighting.
+ const glassTop=ribbon(eave.map(([a,b])=>[[a[0],a[1]+.11,a[2]],[b[0],b[1]+.11,b[2]]]),L.glassTint,.07)
  glassTop.material=new T.MeshPhongMaterial({color:L.glassTint,specular:0x97e1da,shininess:50,side:T.DoubleSide,transparent:true,opacity:.77,depthWrite:false})
  for(let j=0;j<steps;j++){
   const [x,z]=ro[j],[X,Z]=ro[j+1],len=Math.hypot(X-x,Z-z)
-  const angle=PI/2-s*Math.atan2(X-x,Math.abs(Z-z))
+  const angle=PI/2+s*Math.atan2(X-x,Math.abs(Z-z))
   const b=frameAt((x+X)*.5,(z+Z)*.5,angle)
   const offset=L.canopyDepth
   glazingBay(b,8.85,len-.026,3.46,2,j+s+3)
-  b(0,12.94,.085,len+.11,.85,.136,'#dddcd1')
+  b(0,12.94,.085,len+.02,.85,.136,'#dddcd1')
   beam(x+offset,z,X+offset,Z,L.canopyFrontY-.36,.19,.734,'#407566',lsGlass)
   for(let k=0;k<=3;k++){
    const d=k/3
@@ -180,10 +167,12 @@ plazaStone.onBeforeCompile=shader=>{
  diffuseColor.rgb*=1.+(hash(floor(p))-.5)*.068-.25*fade*max(joint.x,joint.y);
  `)
 }
+plazaStone.customProgramCacheKey=()=>'ls_plaza_stone'
 plazaBoxes.onBeforeCompile=shader=>{
  plazaStone.onBeforeCompile(shader)
  shader.vertexShader=shader.vertexShader.replace('modelMatrix*vec4(transformed','modelMatrix*instanceMatrix*vec4(transformed')
 }
+plazaBoxes.customProgramCacheKey=()=>'ls_plaza_boxes'
 function stairHeight(x){
  const run=(18-L.landing)*.5,dist=clamp(413-x,0,18)
  return L.baseY+(L.deckY-L.baseY)*.5*(clamp(dist/run,0,1)+clamp((dist-run-L.landing)/run,0,1))
@@ -196,18 +185,18 @@ function stairPair(s){
   for(let j=0;j<n;j++){
    const x=x0-(j+.5)*d,y=L.baseY+(part*n+j+1)*rise
    box(x,y-.164,Z,d+.014,.328,15.94,'#cbbdad')
-   detailBox(x+d*.5-.037,y+.002,Z,.053,.011,15.94,'#887d72')
+   detailBox(x+d*.5-.03,y+.014,Z,.053,.024,15.94,'#a69a8b')
   }
   for(let dz of [7.02,22.95]){
    const z=L.axisZ+s*dz
-   inst(cube,lit,'#d7ccbc',x0-run/2,stairHeight(x0-run/2)+.26,z,Math.hypot(run,rise*n)+.18,1.26,.47,0,0,-Math.atan2(rise*n,run))
+   inst(cube,lit,'#d7ccbc',x0-run/2,stairHeight(x0-run/2)-.34,z,Math.hypot(run,rise*n)+.18,2.46,.47,0,0,-Math.atan2(rise*n,run))
    solidDetails.push([x0-run/2,z,run,.47])
   }
  }
  box(404,10.46,Z,L.landing+.05,.28,15.92,'#d8cebd')
  for(let dz of [7.02,22.95]){
   const z=L.axisZ+s*dz
-  box(404,10.98,z,L.landing+.12,1.45,.47,'#d7ccbc')
+  box(404,9.45,z,L.landing+.12,4.5,.47,'#d7ccbc')
   solidDetails.push([404,z,L.landing,.47])
  }
 }

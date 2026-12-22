@@ -9,7 +9,8 @@ p.on('pageerror',console.error)
 const read=f=>readFileSync(f,'utf8')
 const entry=read('campus.js')+`\n window.qa={walkers,pOffset,pTangent,starts,walk,moveBy,spawn,freePoint,walkwayHeight,mapSpots,moveToSpot,setMode,camera};`
 const js=(await build({stdin:{contents:entry,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})).outputFiles[0].text
-const html=read('template.html').replace('__STYLE__',()=>read('../shared/style.css')+read('style.css')).replace('__WALK__',()=>read('../shared/walk-ui.html')).replace('__LOGO__',readFileSync('../shared/logo.png').toString('base64')).replace('__JS__',()=>js.replaceAll('</script','<\\/script')).replace('__GROUND__',readFileSync('ground.webp').toString('base64')).replace('__SKY__',readFileSync('../shared/sky.webp').toString('base64'))
+const offline=read('高密校区·实景比例版.html').split('<!--gaomi-offline-->')[1].split('<!--/gaomi-offline-->')[0]
+const html=read('template.html').replace('__PHOTOS__',()=>read('../shared/photos-ui.html')).replace('__STYLE__',()=>read('../shared/style.css')+read('../shared/photos.css')+read('style.css')).replace('__WALK__',()=>read('../shared/walk-ui.html')).replace('__LOGO__',readFileSync('../shared/logo.png').toString('base64')).replace('__JS__',()=>js.replaceAll('</script','<\\/script')).replace('__OFFLINE__',()=>offline).replace('__SKY__',readFileSync('../shared/sky.webp').toString('base64'))
 await p.setContent(html)
 await p.waitForSelector('#loader',{state:'detached'})
 const reports=await p.evaluate(()=>{
@@ -51,9 +52,17 @@ const reports=await p.evaluate(()=>{
  const edge={x:43,z:213}
  moveBy(edge,0,-35)
  if(edge.z<210||edge.z>212)reports.push(['bad','shore'])
- const court={x:-195,z:92}
- moveBy(court,-65,0)
- if(court.x> -247||court.x< -250)reports.push(['bad','M1 courtyard'])
+ // The old centre-line route now intersects the real plinth. Check both bypasses too.
+ const approach={x:-195,z:90.6}
+ moveBy(approach,-65,0)
+ if(Math.abs(approach.x+202.025)>.15)reports.push(['bad','M1 statue plinth',approach])
+ // The new north pier occupies the z=87 line. Pass outside its footing and up the southern steps.
+ for(const z of [85,94]){
+  const court={x:-195,z}
+  moveBy(court,-65,0)
+  if(court.x> -247||court.x< -250)reports.push(['bad','M1 courtyard',z])
+  if(z===94&&Math.abs(qa.walkwayHeight(court.x,court.z)-.48)>.001)reports.push(['bad','M1 landing'])
+ }
  return reports
 })
 console.log(reports)

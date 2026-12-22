@@ -143,13 +143,13 @@ try{
  assert.ok(await p.locator('#walkHud').isHidden())
 
  // 3-campus cycle jump: Sifang -> Gaomi -> Laoshan -> Sifang
- await Promise.all([p.waitForNavigation(),p.locator('#campus a').first().click()])
+ await Promise.all([p.waitForNavigation(),p.locator('#campus a:not(#homeLink)').first().click()])
  await p.waitForSelector('#loader',{state:'detached',timeout:35000})
  assert.ok((await p.title()).includes('高密校区'))
- await Promise.all([p.waitForNavigation(),p.locator('#campus a').first().click()])
+ await Promise.all([p.waitForNavigation(),p.locator('#campus a:not(#homeLink)').first().click()])
  await p.waitForSelector('#loader',{state:'detached',timeout:35000})
  assert.ok((await p.title()).includes('崂山校区'))
- await Promise.all([p.waitForNavigation(),p.locator('#campus a').nth(1).click()])
+ await Promise.all([p.waitForNavigation(),p.locator('#campus a:not(#homeLink)').nth(1).click()])
  await p.waitForSelector('#loader',{state:'detached',timeout:35000})
  assert.ok((await p.title()).includes('四方校区'))
  await p.close()

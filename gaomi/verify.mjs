@@ -19,7 +19,7 @@ await go(1);await shot('library')
 await page.locator('#period button').nth(1).click();await shot('sunset')
 await page.locator('#period button').nth(2).click();await shot('night')
 await page.locator('#period button').nth(0).click()
-for(let i of [13,12,11,6,2,3,4,5,7,8,9,10]){await go(i);await shot('scene'+i)}
+for(let i of [15,14,13,12,11,6,2,3,4,5,7,8,9,10]){await go(i);await shot('scene'+i)}
 await page.setViewportSize({width:390,height:844})
 await go(0);await shot('portrait')
 }

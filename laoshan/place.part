@@ -50,50 +50,81 @@ for(let k=0;k<13;k++){
  const a=.36+k*.2,x=32+39.1*cos(a),z=120-37.5*sin(a)
  box(x,artsH+.8,z,.61,1.68,.67,'#deddd2')
 }
-const bronze='#565c55',brownGranite='#9b7a63'
+import {addConfucius} from '../shared/confucius.mjs'
 {
  const {x,z}=kongzi,y=level(x,z)
- disc(x,y+.11,z,2.02,.23,'#ded2bf')
- box(x,y+.299,z,1.78,.235,1.8,'#a28a73')
- box(x,y+.887,z,1.45,1.08,1.42,brownGranite)
- box(x,y+1.455,z,1.54,.122,1.5,'#77746a')
- solidDetails.push([x,z,1.97,1.96])
- // A stylized robe with a narrower head and hands folded below the chest.
- const g=new T.LatheGeometry([[.405,0],[.397,.09],[.311,.48],[.299,.98],[.384,1.27],[.432,1.52],[.336,1.82],[.17,1.93],[.11,1.97]].map(([a,b])=>new T.Vector2(a,b)),22)
- g.scale(.94,1,.77)
- const body=mesh(g,new T.MeshPhongMaterial({color:bronze,shininess:19}),true,true);body.position.set(x,y+1.52,z);body.rotation.y=.14
- for(let s of [-1,1]){
-  inst(ball,lit,bronze,x+s*.33,y+2.86,z+.09,.176,.52,.197,0,0,s*.27)
-  inst(ball,lit,'#6b6858',x+s*.17,y+2.95,z+.24,.186,.105,.14,0,0,s*.62)
+ const a=kongzi.yaw
+ addConfucius({scene,canvas,tex,x,y,z,yaw:a})
+ solidDetails.push([x,z,2.66,2.43,a])
+ // Low clipped hedges frame the front and rear approaches to the circular court.
+ const sections=[[-.38,-.35],[-.38,.28],[-.33,.41],[-.23,.46],[0,.48],[.25,.46],[.36,.38],[.39,.26],[.39,-.35]]
+ const hedge=new T.LatheGeometry(sections.map(([r,h])=>new T.Vector2(4.61+r,h)),58,.57,PI-1.14)
+ const material=new T.MeshLambertMaterial({color:'#6c8c37',side:T.DoubleSide})
+ material.onBeforeCompile=shader=>{
+  shader.vertexShader='varying vec3 sprig;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nsprig=position;')
+  shader.fragmentShader='varying vec3 sprig;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+    vec2 st=sprig.xz+sprig.y*vec2(.72,.55);
+    diffuseColor.rgb*=(.52+.58*noise(8.*st)+.56*noise(62.*st))*(.38+.68*smoothstep(0.,.46,sprig.y));`)
  }
- inst(ball,lit,bronze,x,y+3.57,z,.136,.194,.134)
- inst(ball,lit,'#4c514b',x,y+3.71,z-.027,.156,.074,.137)
- inst(ball,lit,'#41453e',x,y+3.36,z+.096,.093,.182,.104,0,-.2)
- sign('孔子圣像',x,y+1.05,z+.713,1.13,.37,0,'#d8b65a')
- for(let j=0;j<14;j++){
-  const a=j*TAU/14
-  if(sin(a)>.76||sin(a)<-.79)continue
-  const X=x+3.7*cos(a),Z=z+3.7*sin(a)
-  inst(leaf,lit,'#5b7436',X,level(X,Z)+.37,Z,.78,.61,.72)
+ for(const offset of [a,a+PI]){
+  const bush=mesh(hedge,material,false,true)
+  bush.position.set(x,y,z);bush.rotation.y=offset
+  for(let j=0;j<16;j++){
+   const t=offset+.57+(j+.5)*(PI-1.14)/16
+   const X=x+4.61*sin(t),Z=z+4.61*cos(t)
+   solidDetails.push([X,Z,.61,.77,t])
+   box(X,y+.045,Z,.61,.09,.96,'#ac9a7f',t)
+  }
+  for(const t of [offset+.57,offset+PI-.57])box(x+4.61*sin(t),y+.234,z+4.61*cos(t),.04,.44,.68,'#55712e',t)
  }
 }
-{
- const shape=new T.Shape(pondFoot.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
- const g=new T.ShapeGeometry(shape).rotateX(-PI/2).translate(0,pondElevation+.055,0)
- const m=new T.ShaderMaterial({vertexShader:`
-  varying vec2 q;
-  void main(){q=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}`,
+const pondClock={value:0}
+let pondInView=false
+const pondMat=new T.ShaderMaterial({
+ uniforms:{...skyU,clock:pondClock},
+ vertexShader:`
+  varying vec3 wp;
+  void main(){wp=(modelMatrix*vec4(position,1.0)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.0);}`,
  fragmentShader:`
-  varying vec2 q;
+  varying vec3 wp;
+  uniform sampler2D env;uniform vec3 sunDir,sunTint,horizon;uniform float night,clock;
   ${noise}
   void main(){
-   float f=fbm(q*.33)+.15*noise(q*.83);
-   float band=smoothstep(.68,.98,f+.06*sin(q.x*.89+q.y*.53));
-   vec3 c=mix(vec3(.037,.092,.065),vec3(.08,.18,.13),f);
-   c=mix(c,vec3(.19,.24,.20),band*.88);
+   vec2 q=wp.xz;
+   float w1=noise(q*vec2(.75,1.25)+vec2(clock*.34,-clock*.26));
+   float w2=noise(q*vec2(1.9,2.4)+vec2(-clock*.42,clock*.38));
+   float w3=noise(q*4.2-clock*.55);
+   vec3 wn=normalize(vec3((w1-.5)*.085+(w3-.5)*.045,1.,(w2-.5)*.085+(w3-.5)*.045));
+   vec3 eye=normalize(cameraPosition-wp);
+   vec3 R=reflect(-eye,wn);
+   vec2 uvR=vec2(.19+atan(R.z,R.x)/6.283185,.5+asin(clamp(R.y,-.999,.999))/3.141593);
+   vec3 skyCol=texture2D(env,uvR).rgb*vec3(.36,.62,.74)*mix(vec3(1.),sunTint,.38)*(1.-.82*night);
+   skyCol+=vec3(.02,.05,.12)*night;
+   float fres=.18+.72*pow(1.-max(0.,dot(eye,wn)),2.6);
+   float f=fbm(q*.31)+.14*w1;
+   vec3 baseWater=mix(vec3(.036,.105,.095),vec3(.075,.21,.18),f)*mix(1.,.35,night);
+   float sunSpec=pow(max(0.,dot(R,normalize(sunDir))),155.)*(1.-.85*night);
+   float ripple=smoothstep(.64,.95,w1*.55+w2*.45)*(.08+.18*(1.-night));
+   vec3 c=mix(baseWater,skyCol,fres)+sunTint*sunSpec*1.5+vec3(.65,.84,.86)*ripple;
+   c=mix(c,horizon,1.-exp(-.0000007*dot(wp-cameraPosition,wp-cameraPosition)));
    gl_FragColor=vec4(c,1.0);
+   #include <tonemapping_fragment>
    #include <colorspace_fragment>
   }
- `})
- mesh(g,m,false,false)
+ `
+})
+{
+ const shape=new T.Shape(pondFoot.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
+ const g=new T.ShapeGeometry(shape).rotateX(-PI/2).translate(0,pondElevation+.06,0)
+ // Three.js only calls this hook when the pond passes frustum culling.
+ mesh(g,pondMat,false,false).onBeforeRender=()=>{pondInView=true}
+ // Stone shore coping and small waterside viewing deck on the west edge of the pond.
+ for(let j=1;j<pondFoot.length;j++){
+  const [x1,z1]=pondFoot[j-1],[x2,z2]=pondFoot[j]
+  beam(x1,z1,x2,z2,pondElevation+.16,.48,.34,'#9d998d')
+ }
+ box(354.5,pondElevation+.36,363.2,4.4,.28,7.6,'#8d6644',-.18)
+ for(const dz of [-3.2,0,3.2])box(356.3,pondElevation+.78,363.2+dz,.1,.88,.1,'#5e432c',-.18)
+ // Nighttime ground uplight around Confucius statue.
+ uplights.push([kongzi.x+1.3*sin(kongzi.yaw),level(kongzi.x,kongzi.z)+1.8,kongzi.z+1.3*cos(kongzi.yaw),4.5,4.2,kongzi.yaw,'#ffd08a'])
 }

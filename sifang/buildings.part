@@ -5,7 +5,7 @@ const buildingSolids=[],solidDetails=[]
 function bodyShape(p,base,top,mat,host=activeGroup){
  const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
- const m=typeof mat==='string'?new T.MeshLambertMaterial({color:mat}):mat
+ const m=typeof mat==='string'?enhanceSurface(new T.MeshLambertMaterial({color:mat}),skyU,{grain:.04,ao:0,eaveAO:.14,sheen:.06,key:'sf_wall',software}):mat
  return mesh(g,m,true,true,host)
 }
 function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
@@ -41,6 +41,26 @@ function pitchedRoof(x,z,w,d,y,h,a=ANG,tileMat=MAT.redRoof,trimColor='#eee7d7'){
   box(x,y-.08,z,W+.88,.28,D+.88,trimColor,ang)
   box(x,y-.28,z,W+.46,.22,D+.46,'#dcd2be',ang)
   box(x,y+h+.08,z,2*q1+.2,.26,.36,'#7e2f24',ang)
+  // 青岛老校红瓦坡顶经典细节：对称老虎窗与红砖烟囱（仅对高坡历史建筑启用）
+  if(h>=2.4&&W>=18&&D>=9){
+   const ca=cos(ang),sa=sin(ang),nDorm=Math.min(5,Math.max(2,Math.floor((W-8)/11)))
+   for(let i=0;i<nDorm;i++){
+    const u=((i+.5)/nDorm-.5)*(W-8)
+    for(const side of [-1,1]){
+     const v=side*(D*.26),dx=x+ca*u+sa*v,dz=z-sa*u+ca*v
+     const dy=y+h*.44
+     box(dx,dy,dz,1.48,1.26,1.65,'#ebe4d6',ang)
+     box(dx+sa*side*.84,dy+.04,dz+ca*side*.84,.98,.78,.09,'#355365',ang,windowDay,false)
+     box(dx,dy+.74,dz,1.72,.26,1.95,'#983a2c',ang)
+    }
+   }
+   for(const s of [-1,1]){
+    const cu=s*Math.min(q1*.72,W*.26),cv=-D*.12
+    const cx=x+ca*cu+sa*cv,cz=z-sa*cu+ca*cv
+    box(cx,y+h+.42,cz,.95,1.45,.95,'#8d3d35',ang)
+    box(cx,y+h+1.18,cz,1.15,.16,1.15,'#ede6d8',ang)
+   }
+  }
  })
 }
 function uPitchedRoofs(p,y,h,tileMat=MAT.warmRoof){
@@ -123,7 +143,7 @@ function shell(p,base,floors,dh,mat,opt={}){
  })
  // 2. 主体墙身与窗洞构件写入 facadeGroup
  withGroup(facadeGroup,()=>{
-  bodyShape(p,base+plinthH-.05,roof,mat,facadeGroup)
+  bodyShape(p,base+plinthH-.05,roof-.06,mat,facadeGroup)
   let signed=0
   for(let j=1;j<p.length;j++)signed+=p[j-1][0]*p[j][1]-p[j][0]*p[j-1][1]
   for(let j=1;j<p.length;j++){
@@ -131,9 +151,9 @@ function shell(p,base,floors,dh,mat,opt={}){
    wallPanels(x,z,X,Z,base,floors,dh,{...opt,flip:signed>0})
   }
  })
- // 3. 屋面写入 roofGroup
+ // 3. 屋面写入 roofGroup（与墙顶留出安全间距避免远景 Z-fighting）
  withGroup(roofGroup,()=>{
-  bodyShape(p,roof+.01,roof+.2,opt.roof||'#8c9698',roofGroup)
+  bodyShape(p,roof+.06,roof+.24,opt.roof||'#8c9698',roofGroup)
  })
  const b=limits(p)
  buildingSolids.push({p,...b,roof,kind:opt.kind||'study',name:opt.name||''})
@@ -169,7 +189,7 @@ for(const b of buildings){
   const top=shell(b.p,base,b.h,dh,MAT.redBrick,{
    historic:true,blueFrame:true,bay:3.8,plinth:1.25,plinthMat:MAT.grayStone,
    beltY:4.85,beltCol:'#ebe0be',capCol:'#ede4c8',pilaster:'#8b3837',
-   roof:'#9a3c2e',kind:'historic',name:b.name,
+   roof:MAT.warmRoof,kind:'historic',name:b.name,
    skip:(u,v,k)=>k===0&&Math.hypot(u+290.5,v-128.2)<12.5
   })
   uPitchedRoofs(b.p,top+.18,2.55,MAT.warmRoof)
@@ -201,7 +221,7 @@ for(const b of buildings){
    const arcGeo=new T.ExtrudeGeometry(arcShape,{depth:arcDepth,bevelEnabled:false,curveSegments:18})
    arcGeo.translate(0,0,-arcDepth/2)
    const [apx,apz]=at(0,2.45)
-   const arcMesh=mesh(arcGeo,new T.MeshLambertMaterial({color:'#dce2e4'}),true,true,facadeGroup)
+   const arcMesh=mesh(arcGeo,enhanceSurface(new T.MeshLambertMaterial({color:'#dce2e4'}),skyU,{grain:.038,ao:0,eaveAO:.15,sheen:.06,key:'sf_arch',software}),true,true,facadeGroup)
    arcMesh.position.set(apx,base,apz);arcMesh.rotation.y=ANG
    // 石拱券顶部挑檐线脚与 6 根石墩柱础
    const [topx,topz]=at(0,2.52)

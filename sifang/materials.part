@@ -1,7 +1,20 @@
-// 程序化建筑材质库：依据四方校区实景照片生成红砖、青岛花岗岩蘑菇石、红瓦、棕褐面砖与反光玻璃幕墙材质
+// 程序化建筑材质库：依据四方校区实景照片生成红砖、青岛花岗岩蘑菇石、红瓦、棕褐面砖与反光玻璃幕墙材质（含法线/凹凸贴图与物理粗糙度）
+function dataTex(ctx,repeat=true){
+ const t=new T.CanvasTexture(ctx.canvas)
+ t.anisotropy=Math.min(small?4:8,renderer.capabilities.getMaxAnisotropy())
+ if(repeat){t.wrapS=t.wrapT=T.RepeatWrapping}
+ return t
+}
+function pbrWall(map,bumpMap,bumpScale,roughness=.88,side=T.FrontSide,key='sf_pbr'){
+ if(software)return new T.MeshLambertMaterial({map,side})
+ const m=new T.MeshStandardMaterial({map,bumpMap,bumpScale,roughness,metalness:.03,side})
+ return enhanceSurface(m,skyU,{grain:.022,ao:0,eaveAO:.14,sheen:0,key,software})
+}
+
 function makeBrickMaterial(baseHex,mortarHex,tileScale=.26){
- const ctx=canvas(256,256),baseC=new C(baseHex)
+ const ctx=canvas(256,256),bctx=canvas(256,256),baseC=new C(baseHex)
  ctx.fillStyle=mortarHex;ctx.fillRect(0,0,256,256)
+ bctx.fillStyle='#2c2c2c';bctx.fillRect(0,0,256,256)
  const rows=16,cols=8,rh=256/rows,cw=256/cols
  for(let r=0;r<rows;r++){
   const off=(r%2)*cw*.5
@@ -12,16 +25,21 @@ function makeBrickMaterial(baseHex,mortarHex,tileScale=.26){
    ctx.fillRect(c*cw+off+1.6,r*rh+1.8,cw-3.2,rh-3.4)
    ctx.fillStyle='rgba(255,245,235,0.06)'
    ctx.fillRect(c*cw+off+1.6,r*rh+1.8,cw-3.2,2.4)
+   const bv=Math.round(186+rand()*42)
+   bctx.fillStyle=`rgb(${bv},${bv},${bv})`
+   bctx.fillRect(c*cw+off+1.8,r*rh+2.0,cw-3.6,rh-3.8)
   }
  }
  const map=tex(ctx,true);map.repeat.set(tileScale,tileScale)
- return new T.MeshLambertMaterial({map})
+ const bump=dataTex(bctx,true);bump.repeat.set(tileScale,tileScale)
+ return pbrWall(map,bump,.048,.88,T.FrontSide,'sf_brick')
 }
 
 function makeMushroomStoneMaterial(baseHex,mortarHex,tileScale=.36){
- // 青岛特色花岗岩粗凿蘑菇石：带明暗棱面与白灰勾缝
- const ctx=canvas(256,256),baseC=new C(baseHex)
+ // 青岛特色花岗岩粗凿蘑菇石：带明暗棱面、白灰勾缝与高浮雕凹凸贴图
+ const ctx=canvas(256,256),bctx=canvas(256,256),baseC=new C(baseHex)
  ctx.fillStyle=mortarHex;ctx.fillRect(0,0,256,256)
+ bctx.fillStyle='#1c1c1c';bctx.fillRect(0,0,256,256)
  const rows=8,rh=256/rows
  for(let r=0;r<rows;r++){
   let x=-(r%2)*24
@@ -30,50 +48,74 @@ function makeMushroomStoneMaterial(baseHex,mortarHex,tileScale=.36){
    const col=baseC.clone().offsetHSL(0,(rand()-.5)*.03,(rand()-.5)*.12)
    ctx.fillStyle='#'+col.getHexString()
    ctx.fillRect(x+2.2,r*rh+2.2,w-4.4,rh-4.4)
-   // 顶部受光棱面与底部投影，模拟粗凿蘑菇石凸起质感
    ctx.fillStyle='rgba(255,255,255,0.22)'
    ctx.fillRect(x+4,r*rh+3.5,w-8,rh*.28)
    ctx.fillStyle='rgba(15,20,25,0.26)'
    ctx.fillRect(x+4,r*rh+rh*.68,w-8,rh*.22)
+   // 凹凸图：外圈剁斧平槽，中央自然劈裂凸起脊面
+   const cx=x+w*.5,cy=r*rh+rh*.5
+   const gr=bctx.createRadialGradient(cx,cy,2,cx,cy,Math.max(w,rh)*.56)
+   gr.addColorStop(0,'#fafafa');gr.addColorStop(.58,'#c8c8c8');gr.addColorStop(1,'#626262')
+   bctx.fillStyle=gr
+   bctx.fillRect(x+2.4,r*rh+2.4,w-4.8,rh-4.8)
    x+=w
   }
  }
  const map=tex(ctx,true);map.repeat.set(tileScale,tileScale)
- return new T.MeshLambertMaterial({map})
+ const bump=dataTex(bctx,true);bump.repeat.set(tileScale,tileScale)
+ return pbrWall(map,bump,.085,.82,T.FrontSide,'sf_stone')
 }
 
 function makeRoofTileMaterial(baseHex='#a64435'){
- // 青岛机制红瓦屋面：纵向瓦垄与横向搭接阴影
- const ctx=canvas(256,256),baseC=new C(baseHex)
+ // 青岛机制红瓦屋面：纵向瓦垄波浪凹凸与横向搭接阴影
+ const ctx=canvas(256,256),bctx=canvas(256,256),baseC=new C(baseHex)
  ctx.fillStyle=baseHex;ctx.fillRect(0,0,256,256)
+ bctx.fillStyle='#808080';bctx.fillRect(0,0,256,256)
  for(let x=0;x<256;x+=16){
   const col=baseC.clone().offsetHSL((rand()-.5)*.008,0,(rand()-.5)*.06)
   ctx.fillStyle='#'+col.getHexString();ctx.fillRect(x,0,15,256)
   const g=ctx.createLinearGradient(x,0,x+16,0)
   g.addColorStop(0,'rgba(40,12,8,0.32)');g.addColorStop(.35,'rgba(255,220,200,0.16)');g.addColorStop(.85,'rgba(60,18,12,0.28)')
   ctx.fillStyle=g;ctx.fillRect(x,0,16,256)
+  const bg=bctx.createLinearGradient(x,0,x+16,0)
+  bg.addColorStop(0,'#303030');bg.addColorStop(.45,'#eaeaea');bg.addColorStop(1,'#343434')
+  bctx.fillStyle=bg;bctx.fillRect(x,0,16,256)
  }
  for(let y=0;y<256;y+=22){
   ctx.fillStyle='rgba(45,14,10,0.25)';ctx.fillRect(0,y,256,2.2)
   ctx.fillStyle='rgba(255,230,210,0.09)';ctx.fillRect(0,y+2.2,256,1.6)
+  bctx.fillStyle='rgba(15,15,15,0.65)';bctx.fillRect(0,y,256,2.8)
  }
  const map=tex(ctx,true);map.repeat.set(1.4,1.4)
- return new T.MeshLambertMaterial({map,side:T.DoubleSide})
+ const bump=dataTex(bctx,true);bump.repeat.set(1.4,1.4)
+ return pbrWall(map,bump,.062,.76,T.DoubleSide,'sf_roof')
 }
 
 function makePlasterMaterial(baseHex,lineHex='#00000014',scale=.22){
- // 细腻外墙真石漆/瓷砖肌理，避免纯色火柴盒感
- const ctx=canvas(256,256)
+ // 细腻外墙真石漆/瓷砖肌理，带轻量颗粒凹凸与分格缝
+ const ctx=canvas(256,256),bctx=canvas(256,256)
  ctx.fillStyle=baseHex;ctx.fillRect(0,0,256,256)
+ bctx.fillStyle='#a8a8a8';bctx.fillRect(0,0,256,256)
  for(let i=0;i<2400;i++){
-  ctx.fillStyle=rand()>.5?'rgba(255,255,255,0.045)':'rgba(40,35,30,0.045)'
-  ctx.fillRect(rand()*256,rand()*256,3,3)
+  const hi=rand()>.5,px=rand()*256,py=rand()*256
+  ctx.fillStyle=hi?'rgba(255,255,255,0.045)':'rgba(40,35,30,0.045)'
+  ctx.fillRect(px,py,3,3)
+  bctx.fillStyle=hi?'rgba(255,255,255,0.14)':'rgba(0,0,0,0.14)'
+  bctx.fillRect(px,py,3,3)
  }
  ctx.strokeStyle=lineHex;ctx.lineWidth=1.2
- for(let y=0;y<256;y+=32){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(256,y);ctx.stroke()}
- for(let x=0;x<256;x+=64){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,256);ctx.stroke()}
+ bctx.strokeStyle='#484848';bctx.lineWidth=1.4
+ for(let y=0;y<256;y+=32){
+  ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(256,y);ctx.stroke()
+  bctx.beginPath();bctx.moveTo(0,y);bctx.lineTo(256,y);bctx.stroke()
+ }
+ for(let x=0;x<256;x+=64){
+  ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,256);ctx.stroke()
+  bctx.beginPath();bctx.moveTo(x,0);bctx.lineTo(x,256);bctx.stroke()
+ }
  const map=tex(ctx,true);map.repeat.set(scale,scale)
- return new T.MeshLambertMaterial({map})
+ const bump=dataTex(bctx,true);bump.repeat.set(scale,scale)
+ return pbrWall(map,bump,.026,.89,T.FrontSide,'sf_plaster')
 }
 
 // 天空反射玻璃幕墙材质（用于高分子楼圆柱玻璃塔楼及现代建筑幕墙）
@@ -99,13 +141,15 @@ function makeReflectiveGlass(tint='#1e5884',cellsU=16,cellsV=14){
   c=mix(baseTint,c,.58+fres*.36)*(.84+.16*hash(id));
   c+=pow(max(0.,dot(R,sunDir)),210.)*sunTint*1.45*(1.-night*.7);
   float litRoom=step(.34,hash(id*1.37))*(.55+.45*hash(id+7.1));
-  vec3 interiorCol=mix(vec3(.04,.09,.18),vec3(1.,.74,.38),litRoom*(.35+.65*(1.-fract(cells.y)*.45)));
+  vec3 roomHue=mix(vec3(1.,.74,.38),vec3(.82,.92,1.),step(.66,hash(id+11.3)));
+  vec3 interiorCol=mix(vec3(.04,.09,.18),roomHue,litRoom*(.35+.65*(1.-fract(cells.y)*.45)));
   c=mix(c,interiorCol,clamp(roomGlow*.86,0.,.9));
   vec2 seam=(.5-abs(fract(cells)-.5))/max(fwidth(cells),vec2(.001));
   float grid=1.-smoothstep(.05,.82,min(seam.x,seam.y));
   c=mix(c,vec3(.78,.84,.88)*(1.-night*.72),grid*.46);
   c=mix(c,horizon,1.-exp(-.0000009*dot(wp-cameraPosition,wp-cameraPosition)));
   gl_FragColor=vec4(c,1.);
+  #include <tonemapping_fragment>
   #include <colorspace_fragment>
  }`})
 }
@@ -128,21 +172,7 @@ const MAT={
  towerGlass:makeReflectiveGlass('#1b527c',14,12),             // 高分子楼圆柱玻璃幕墙
  modernGlass:makeReflectiveGlass('#265b78',18,10),            // 现代大厅幕墙玻璃
 }
-// 实景窗户玻璃带上天空环境微反射（参考高密校区处理）
-const windowDay=new T.MeshLambertMaterial()
-for(const m of [windowDay,dimWin,lightWin]){
- m.onBeforeCompile=shader=>{
-  shader.uniforms.envSky=skyU.env
-  shader.uniforms.nightAmount=skyU.night
-  shader.fragmentShader='uniform sampler2D envSky;uniform float nightAmount;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
-   vec3 dir=reflect(-normalize(vViewPosition),normal);
-   dir=inverseTransformDirection(dir,viewMatrix);
-   float incidence=1.-abs(dot(normalize(vViewPosition),normal));
-   vec2 uvEnv=vec2(atan(dir.z,dir.x)/6.283185+.19,.5+asin(clamp(dir.y,-.999,.999))/3.141592);
-   vec3 tint=texture2D(envSky,uvEnv).rgb*vec3(.42,.62,.8);
-   float sheen=(.15+.32*pow(incidence,3.))*(1.-.9*nightAmount)*smoothstep(-.12,.3,dir.y);
-   outgoingLight=mix(outgoingLight,tint,sheen);
-   #include <opaque_fragment>`)
- }
- m.customProgramCacheKey=()=>'sifang_window_glass'
-}
+// 实景窗户玻璃带天空环境反射、太阳高光与多色温室内夜灯
+const windowDay=enhanceWindow(new T.MeshLambertMaterial(),skyU,{tint:[.42,.62,.8],reflBase:.16,reflFres:.34,key:'sf_win_day'})
+enhanceWindow(dimWin,skyU,{dim:.28,tint:[.42,.62,.8],reflBase:.16,reflFres:.34,key:'sf_win_dim'})
+enhanceWindow(lightWin,skyU,{lit:.94,tint:[.42,.62,.8],reflBase:.16,reflFres:.34,key:'sf_win_lit'})

@@ -41,32 +41,68 @@ withGroup(gateGroup,()=>{
  box(gx,gy+gateH+1.22,gz,gateW+1.05,.24,thick+.65,'#e2dccf',ANG)
  box(gx,gy+gateH-.12,gz,gateW+.55,.26,thick+.38,'#ebe5d8',ANG)
 
- // 四个砖墩底部深红褐粗凿蘑菇石勒脚 + 内侧墨绿墙裙 + 碰撞体（仅墩位阻挡，门洞可自由穿行）
+ // 四个砖墩底部青灰花岗岩蘑菇石勒脚 + 拱脚线脚/拱心石/浅色壁柱装饰 + 碰撞体（按百度街景 郑州路南一门）
  for(const [u,pw] of [[-8.0,1.45],[-3.35,1.45],[3.35,1.45],[8.0,1.45]]){
   const [px,pz]=at(u,0)
-  const pl=mesh(new T.BoxGeometry(pw+.28,1.15,thick+.28),MAT.redStone,true,true,gateGroup)
-  pl.position.set(px,gy+.58,pz);pl.rotation.y=ANG
+  box(px,gy+.58,pz,pw+.28,1.16,thick+.28,'#8f9498',ANG)
+  box(px,gy+1.22,pz,pw+.34,.12,thick+.34,'#e4dfd3',ANG,lit,false)
+  box(px,gy+3.02,pz,pw+.26,.16,thick+.26,'#efeae0',ANG,lit,false)
+  box(px,gy+3.85,pz,.26,5.1,thick+.12,'#ebe5d8',ANG,lit,false)
   solidDetails.push([px,pz,pw+.25,thick+.25,ANG])
  }
- // 敞开的黑色铁艺双开校门扇（位于主拱两侧）
+ for(const [cu,rad,sy] of arches){
+  const [kx,kz]=at(cu,0)
+  box(kx,gy+sy+rad+.22,kz,.46,.56,thick+.3,'#f2eee5',ANG,lit,false)
+ }
+ // 三孔均配黑色铁艺双开校门扇（主拱敞开，两侧副拱设铁艺门框）
  for(const dir of [-1,1]){
   const [dx,dz]=at(dir*2.45,-1.15)
   box(dx,gy+1.55,dz,.08,2.9,2.2,'#34393d',ANG+dir*.28)
   for(let k=-.85;k<=.85;k+=.34)box(dx-sin(ANG+dir*.28)*k,gy+1.55,dz-cos(ANG+dir*.28)*k,.05,2.75,.05,'#484f54',ANG)
+  const [sx,sz]=at(dir*5.7,-.3)
+  for(const y of [.4,2.45])box(sx,gy+y,sz,2.9,.07,.07,'#2c3237',ANG,lit,false)
+  for(let k=-1.2;k<=1.2;k+=.3){const [px,pz]=at(dir*5.7+k,-.3);box(px,gy+1.42,pz,.04,2.08,.04,'#343b41',ANG,lit,false)}
  }
- // 左侧红砖墩正面白底黑字竖挂「青岛科技大学」校牌（sf-1037.jpg 经典位置）
+ // 左侧红砖墩正面白底黑字竖挂「青岛科技大学」校牌，右侧外墩挂深铜色铭牌
  const [plx,plz]=at(-7.95,thick/2+.16)
  sign('青岛科技大学',plx,gy+3.45,plz,.74,2.85,ANG,'#1b2126','#f7f5ef',true)
- // 两侧红砖低矮门房配白框竖窗与白围栏
+ const [prx,prz]=at(7.95,thick/2+.14)
+ box(prx,gy+3.65,prz,.58,.82,.05,'#574234',ANG,lit,false)
+ box(prx,gy+2.65,prz,.58,.62,.05,'#574234',ANG,lit,false)
+ // 门前广场路缘黄黑警示圆柱（不阻挡主通道）
+ for(const u of [-14,-11.5,-9.2,9.2,11.5,14]){
+  const [bx,bz]=at(u,7.6)
+  disc(bx,gy+.36,bz,.11,.72,'#2c3034')
+  disc(bx,gy+.52,bz,.118,.14,'#e8be38')
+  disc(bx,gy+.22,bz,.118,.14,'#e8be38')
+ }
+ // 三孔拱顶复古暖黄门洞吊灯 + 门内左侧电动红白道闸（不设碰撞体以保持通行）
+ for(const [cu,rad,sy] of arches){
+  const [lx,lz]=at(cu,0),ly=gy+sy+rad-.42
+  box(lx,ly,lz,.26,.32,.26,'#fff0bd',ANG,bulbs,false)
+  uplights.push([lx,ly-.65,lz,rad*2.5,rad*2.2,ANG,'#ffbe68'])
+ }
+ uplights.push([plx+sa*.42,gy+3.4,plz+ca*.42,2.4,3.4,ANG,'#9e7b49'])
+ {
+  const [bx,bz]=at(-3.2,-3.2)
+  box(bx,gy+.52,bz,.38,1.04,.34,'#c73a2c',ANG)
+  box(bx,gy+1.06,bz,.42,.08,.38,'#f1ede4',ANG)
+  for(let k=0;k<6;k++){
+   const [rx,rz]=at(-2.65+k*.52,-3.2)
+   box(rx,gy+.86,rz,.48,.09,.06,k%2?'#f4f2ea':'#cf3527',ANG,lit,false)
+  }
+ }
+ // 两侧红砖低矮门房配青灰花岗岩勒脚、白框竖窗、白色檐顶与门前修剪绿篱
  for(const dir of [-1,1]){
   const [hx,hz]=at(dir*13.2,-1.1)
   const wing=mesh(new T.BoxGeometry(8.6,3.8,4.6),MAT.gateBrick,true,true,gateGroup)
   wing.position.set(hx,gy+1.9,hz);wing.rotation.y=ANG
   solidDetails.push([hx,hz,8.6,4.6,ANG])
   box(hx,gy+3.95,hz,9.0,.32,5.0,'#ebe5d8',ANG)
-  const pl=mesh(new T.BoxGeometry(8.8,.95,4.8),MAT.redStone,true,true,gateGroup)
-  pl.position.set(hx,gy+.48,hz);pl.rotation.y=ANG
+  box(hx,gy+.48,hz,8.8,.96,4.8,'#8f9498',ANG)
   for(const k of [-2.4,0,2.4])windowBand(hx+ca*k+sa*2.32,gy+2.25,hz-sa*k+ca*2.32,1.35,1.65,ANG,{historic:true})
+  const [gx2,gz2]=at(dir*13.2,2.1)
+  box(gx2,gy+.36,gz2,8.4,.72,.82,'#466a2e',ANG,lit,false)
  }
  // 门内旗台（南一门与一号行政楼中轴之间）
  const [fx,fz]=at(2.8,-19.5),fy=level(fx,fz)
@@ -77,81 +113,176 @@ withGroup(gateGroup,()=>{
  })
 })
 
-// 2. 南二门（小五四广场南入口，精准衔接郑州路沿街围墙）
+// 2. 南二门（按百度街景还原：无顶敞开式、西侧青灰基座红砖柱 + 中央圆柱不锈钢玻璃岗亭道闸 + 东侧转角窗红砖门房）
 withGroup(gateGroup,()=>{
  const gx=-127.5,gz=247.5,gy=level(gx,gz),ca=cos(ANG),sa=sin(ANG)
- for(const s of [-1,1]){
-  const px=gx+ca*s*9.5,pz=gz-sa*s*9.5
-  const pier=mesh(new T.BoxGeometry(2.1,5.4,1.85),MAT.gateBrick,true,true,gateGroup)
-  pier.position.set(px,gy+2.7,pz);pier.rotation.y=ANG
-  solidDetails.push([px,pz,2.1,1.85,ANG])
-  const pl=mesh(new T.BoxGeometry(2.35,1.0,2.1),MAT.redStone,true,true,gateGroup)
-  pl.position.set(px,gy+.5,pz);pl.rotation.y=ANG
-  box(px,gy+5.55,pz,2.6,.36,2.2,'#efeae0',ANG)
+ const at=(u,v)=>[gx+ca*u+sa*v,gz-sa*u+ca*v]
+ // 西侧厚重红砖柱墩（青灰花岗岩底包边 + 白色压顶）
+ {
+  const [px,pz]=at(-9.6,0)
+  box(px,gy+.65,pz,2.2,1.3,2.0,'#8d9296',ANG)
+  const pier=mesh(new T.BoxGeometry(1.95,2.2,1.75),MAT.gateBrick,true,true,gateGroup)
+  pier.position.set(px,gy+2.2,pz);pier.rotation.y=ANG
+  box(px,gy+3.4,pz,2.25,.24,2.05,'#ebe5d8',ANG)
+  solidDetails.push([px,pz,2.2,2.0,ANG])
  }
- sign('青岛科技大学',gx-ca*9.5+sa*1.04,gy+3.35,gz+sa*9.5+ca*1.04,.6,2.35,ANG,'#1b2126','#f7f5ef',true)
+ // 中央安全岛圆柱形不锈钢玻璃岗亭 + 红黄警示墩 + 双侧道闸与左侧人行闸机护栏
+ {
+  const [cx,cz]=at(0,-.8)
+  box(cx,gy+.1,cz,2.2,.2,4.4,'#cfd2d5',ANG,lit,false)
+  disc(cx,gy+.52,cz,.96,.92,'#b8bfc4')
+  disc(cx,gy+1.65,cz,.92,1.38,'#2a4250')
+  disc(cx,gy+2.52,cz,1.25,.28,'#dce0e3')
+  solidDetails.push([cx,cz,2.0,2.0,0,true])
+  for(const s of [-1,1]){
+   const [bx,bz]=at(s*1.2,1.4)
+   disc(bx,gy+.38,bz,.22,.76,'#d83a2c')
+   disc(bx,gy+.38,bz,.23,.24,'#f0c43c')
+   const [dx,dz]=at(s*1.3,-.8)
+   box(dx,gy+.52,dz,.32,1.04,.28,'#e4e7ea',ANG,lit,false)
+   for(let k=0;k<5;k++){
+    const [rx,rz]=at(s*(1.85+k*.55),-.8)
+    box(rx,gy+.88,rz,.48,.07,.06,k%2?'#f4f2ea':'#cf3527',ANG,lit,false)
+   }
+  }
+  for(const u of [-7.6,-6.4,-5.2]){
+   const [tx,tz]=at(u,-.6)
+   box(tx,gy+.55,tz,.1,1.1,.9,'#bcc3c8',ANG,lit,false)
+  }
+ }
+ // 东侧单层红砖门房（青灰花岗岩基座 + 白框转角观察窗 + 白色悬挑厚屋檐）
+ {
+  const [hx,hz]=at(10.8,-.8)
+  box(hx,gy+.48,hz,7.2,.96,4.8,'#8d9296',ANG)
+  const house=mesh(new T.BoxGeometry(6.9,3.1,4.5),MAT.gateBrick,true,true,gateGroup)
+  house.position.set(hx,gy+2.15,hz);house.rotation.y=ANG
+  box(hx,gy+3.85,hz,8.0,.36,5.6,'#f1ede4',ANG)
+  windowBand(hx-ca*1.8+sa*2.28,gy+2.25,hz+sa*1.8+ca*2.28,2.6,1.65,ANG,{historic:true})
+  windowBand(hx-ca*3.48+sa*.6,gy+2.25,hz+sa*3.48+ca*.6,2.2,1.65,ANG-PI/2,{historic:true})
+  windowBand(hx+ca*1.9+sa*2.28,gy+2.25,hz-sa*1.9+ca*2.28,1.3,1.65,ANG,{historic:true})
+  solidDetails.push([hx,hz,7.2,4.8,ANG])
+ }
 })
 
-// 3. 舞阳路西门
+// 3. 舞阳路西门（按百度街景还原：米黄石材双柱 + 右侧竖挂白底黑字校牌 + 中央圆柱岗亭 + 右侧四柱四角坡顶人行雨棚与红砖门房）
 withGroup(gateGroup,()=>{
  const gx=-382,gz=-79,gy=level(gx,gz),wa=ANG+PI/2,ca=cos(wa),sa=sin(wa)
+ // +u 为北（面对校门左手），-u 为南（面对校门右手）；-v 为朝舞阳路外侧，+v 为校内
+ const at=(u,v)=>[gx+ca*u+sa*v,gz-sa*u+ca*v]
  for(const s of [-1,1]){
-  const px=gx+ca*s*7.5,pz=gz-sa*s*7.5
-  const pier=mesh(new T.BoxGeometry(2.1,5.2,2.1),MAT.gateBrick,true,true,gateGroup)
-  pier.position.set(px,gy+2.6,pz);pier.rotation.y=wa
-  solidDetails.push([px,pz,2.1,2.1,wa])
-  box(px,gy+5.35,pz,2.55,.34,2.55,'#efeae0',wa)
+  const [px,pz]=at(s*7.4,0)
+  box(px,gy+.45,pz,2.15,.9,2.15,'#bfb6a4',wa)
+  box(px,gy+2.2,pz,1.9,3.5,1.9,'#d8d0be',wa)
+  box(px,gy+4.06,pz,2.25,.24,2.25,'#ece6d8',wa)
+  box(px,gy+4.26,pz,1.95,.16,1.95,'#e2dacb',wa)
+  solidDetails.push([px,pz,2.15,2.15,wa])
+ }
+ // 右侧（南柱 s=-1）面向舞阳路外侧竖挂白底黑框「青岛科技大学」校牌，左侧（北柱）挂蓝底门牌
+ {
+  const [sx,sz]=at(-7.4,-1.04)
+  sign('青岛科技大学',sx,gy+2.25,sz,.64,2.55,wa+PI,'#1b2126','#f7f5ef',true)
+  const [nx,nz]=at(7.4,-1.0)
+  box(nx,gy+3.15,nz,.42,.32,.05,'#235298',wa+PI,lit,false)
+ }
+ // 中央安全岛圆柱形不锈钢玻璃岗亭 + 蓝白门牌 + 左侧黄黑折叠道闸与右侧直杆道闸
+ {
+  const [cx,cz]=at(0,.8)
+  box(cx,gy+.1,cz,2.0,.2,4.2,'#cfd2d5',wa,lit,false)
+  disc(cx,gy+.52,cz,.92,.92,'#b8bfc4')
+  disc(cx,gy+1.62,cz,.88,1.34,'#2a4250')
+  disc(cx,gy+2.48,cz,1.2,.26,'#dce0e3')
+  solidDetails.push([cx,cz,1.9,1.9,0,true])
+  const [nx,nz]=at(0,-1.4)
+  box(nx,gy+.72,nz,1.15,1.15,.08,'#2358a4',wa+PI,lit,false)
+  for(let k=0;k<6;k++){
+   const [rx,rz]=at(1.4+k*.75,-.2)
+   box(rx,gy+.88,rz,.66,.08,.06,k%2?'#2c3034':'#e8be38',wa,lit,false)
+  }
+  for(let k=0;k<5;k++){
+   const [rx,rz]=at(-1.4-k*.62,-.2)
+   box(rx,gy+.88,rz,.56,.07,.06,k%2?'#f4f2ea':'#cf3527',wa,lit,false)
+  }
+ }
+ // 右侧（南侧）门内四柱深灰四角坡顶人行雨棚 + 不锈钢护栏 + 后方单层红砖门房
+ {
+  const [kx,kz]=at(-5.2,3.4)
+  for(const du of [-1.45,1.45])for(const dv of [-1.45,1.45]){
+   const [px,pz]=at(-5.2+du,3.4+dv)
+   box(px,gy+1.45,pz,.12,2.9,.12,'#464e54',wa,lit,false)
+  }
+  const pyr=mesh(new T.ConeGeometry(2.55,1.05,4).rotateY(PI/4),new T.MeshLambertMaterial({color:'#4a5258'}),true,true,gateGroup)
+  pyr.position.set(kx,gy+3.42,kz);pyr.rotation.y=wa
+  const [hx,hz]=at(-8.4,6.4)
+  const lodge=mesh(new T.BoxGeometry(5.6,3.4,4.4),MAT.gateBrick,true,true,gateGroup)
+  lodge.position.set(hx,gy+1.7,hz);lodge.rotation.y=wa
+  box(hx,gy+3.52,hz,6.1,.28,4.9,'#e8e2d6',wa)
+  solidDetails.push([hx,hz,5.6,4.4,wa])
  }
 })
 
-// 3B. 四方校区环校红砖铁艺围墙（沿校界多边形 544273716，精确留出南一门/南二门/西门通行口并写入步行碰撞）
+// 3B. 四方校区环校围墙（按百度街景区分：郑州路青灰蘑菇石+红砖铁艺、舞阳路浅灰抹灰+镂空花格墙、背街实体红砖墙）
 withGroup(gateGroup,()=>{
- const gateGaps=[[-298,164,16.8],[-127.5,247.5,10.2],[-382,-79,8.2]]
+ const gateGaps=[[-298,164,17.2],[-127.5,247.5,14.8],[-382,-79,8.4]]
  const inGateGap=(x,z)=>gateGaps.some(([gx,gz,r])=>Math.hypot(x-gx,z-gz)<r)
  const ironMat=lit
- // 临街段（郑州路、舞阳路、东侧路）做通透红砖柱墩 + 蘑菇石矮墙 + 铁艺栏杆；背街邻区段做红砖实体围墙
- const streetEdges=new Set([0,1,4,5,6,20])
+ const streetEdges=new Set([0,1,4,5,6])
  for(let i=0;i<boundary.length-1;i++){
   const [x1,z1]=boundary[i],[x2,z2]=boundary[i+1]
   const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz)
   if(len<2)continue
   const ang=Math.atan2(-dz,dx),ux=dx/len,uz=dz/len
-  const isStreet=streetEdges.has(i),bayStep=isStreet?6.2:6.8
+  const isWuyang=i===20,isStreet=streetEdges.has(i),bayStep=isStreet||isWuyang?6.2:6.8
   const n=Math.max(1,Math.round(len/bayStep)),step=len/n
   for(let k=0;k<n;k++){
    const t0=k/n,t1=(k+1)/n,tm=(t0+t1)*.5
    const mx=x1+dx*tm,mz=z1+dz*tm
    if(inGateGap(mx,mz))continue
    const y=level(mx,mz)
-   // 底座深红褐蘑菇石勒脚 + 红砖矮墙 + 白色压顶
-   box(mx,y+.34,mz,step-.28,.68,.38,'#653331',ang)
-   if(isStreet){
+   if(isWuyang){
+    // 舞阳路特色围墙：较高浅灰米色抹灰矮墙 + 顶部镂空几何花格砌块带 + 平压顶
+    box(mx,y+.72,mz,step-.28,1.44,.36,'#cfc9bc',ang)
+    box(mx,y+1.48,mz,step-.24,.09,.42,'#e5e0d4',ang,lit,false)
+    box(mx,y+2.08,mz,step-.22,.12,.44,'#e5e0d4',ang,lit,false)
+    const cells=Math.max(5,Math.floor((step-.6)/.55))
+    for(let p=0;p<cells;p++){
+     const off=((p+.5)/cells-.5)*(step-.6)
+     box(mx+ux*off,y+1.78,mz+uz*off,.12,.52,.22,'#b7b1a4',ang,lit,false)
+    }
+   }else if(isStreet){
+    // 郑州路等临街段：青灰蘑菇石基座 + 红砖矮墙 + 米白压顶 + 黑色带顶圈花饰铁艺栅栏
+    box(mx,y+.34,mz,step-.28,.68,.38,'#8b9094',ang)
     box(mx,y+.88,mz,step-.3,.42,.34,'#7d3533',ang)
     box(mx,y+1.14,mz,step-.24,.11,.42,'#ebe5d8',ang)
-    // 通透深铁灰铁艺栅栏（上下横梁 + 竖向尖头铁艺杆）
-    box(mx,y+2.14,mz,step-.45,.07,.07,'#2e353b',ang,ironMat,false)
-    box(mx,y+1.94,mz,step-.45,.05,.06,'#2e353b',ang,ironMat,false)
-    box(mx,y+1.26,mz,step-.45,.06,.06,'#2e353b',ang,ironMat,false)
+    box(mx,y+2.16,mz,step-.45,.07,.07,'#262c31',ang,ironMat,false)
+    box(mx,y+1.94,mz,step-.45,.05,.06,'#262c31',ang,ironMat,false)
+    box(mx,y+1.26,mz,step-.45,.06,.06,'#262c31',ang,ironMat,false)
     const pickets=Math.max(5,Math.floor((step-.7)/.52))
     for(let p=0;p<pickets;p++){
      const off=((p+.5)/pickets-.5)*(step-.68)
-     box(mx+ux*off,y+1.72,mz+uz*off,.045,1.02,.045,'#353d44',ang,ironMat,false)
+     box(mx+ux*off,y+1.72,mz+uz*off,.045,1.02,.045,'#2f373e',ang,ironMat,false)
     }
    }else{
     // 背街实体红砖围墙（邻接科技园/橡胶谷）
+    box(mx,y+.34,mz,step-.28,.68,.38,'#868b8f',ang)
     box(mx,y+1.42,mz,step-.28,1.52,.32,'#88423d',ang)
     box(mx,y+2.24,mz,step-.22,.13,.42,'#e8e2d4',ang)
    }
    solidDetails.push([mx,mz,step,.65,ang])
   }
-  // 每隔一跨立红砖柱墩（蘑菇石底座 + 白色柱帽）
+  // 每隔一跨立柱墩（郑州路红砖柱配米黄棱线与白帽；舞阳路米黄石材柱）
   for(let k=0;k<=n;k++){
    const px=x1+dx*(k/n),pz=z1+dz*(k/n)
    if(inGateGap(px,pz))continue
    const y=level(px,pz)
-   box(px,y+.38,pz,.66,.76,.66,'#622e2d',ang)
-   box(px,y+1.52,pz,.54,1.62,.54,'#773230',ang)
-   box(px,y+2.4,pz,.68,.15,.68,'#efeae0',ang)
+   if(isWuyang){
+    box(px,y+1.12,pz,.58,2.24,.58,'#d6cebd',ang)
+    box(px,y+2.31,pz,.7,.14,.7,'#ebe5d8',ang,lit,false)
+   }else{
+    box(px,y+.38,pz,.66,.76,.66,'#8b9094',ang)
+    box(px,y+1.52,pz,.54,1.62,.54,'#773230',ang)
+    box(px,y+1.52,pz,.58,1.58,.14,'#e4ddc9',ang,lit,false)
+    box(px,y+2.4,pz,.68,.15,.68,'#efeae0',ang,lit,false)
+   }
   }
  }
 })
@@ -173,8 +304,8 @@ withGroup(siteGroup,()=>{
   box(rx,sy+1.06,rz,.76,.56,.96,'#a3a9ae',ANG)
   inst(ball,lit,'#adb3b8',rx,sy+1.44,rz,.34,.36,.36)
  }
- // 中央抛光黑石司南铜勺（碗体 Lathe + 优雅翘柄 Tube，勺柄指向南方郑州路）
- const blackStone=new T.MeshPhongMaterial({color:'#1d2126',shininess:55,specular:'#6b7580'})
+ // 中央抛光黑石司南铜勺（抛光黑花岗岩 PBR 材质 + 四角夜间地埋投光灯）
+ const blackStone=software?new T.MeshPhongMaterial({color:'#1d2126',shininess:55,specular:'#6b7580'}):new T.MeshStandardMaterial({color:'#1b2026',roughness:.24,metalness:.22})
  const bowlPts=[[0,0],[.52,.06],[.95,.34],[1.14,.84],[1.06,1.25],[.82,1.25],[.76,.65],[0,.45]].map(([r,y])=>new T.Vector2(r,y))
  const bowl=mesh(new T.LatheGeometry(bowlPts,24),blackStone,true,true,siteGroup)
  bowl.position.set(sx,sy+1.54,sz)
@@ -183,6 +314,7 @@ withGroup(siteGroup,()=>{
  ])
  const handle=mesh(new T.TubeGeometry(handleCurve,18,.21,12,false),blackStone,true,true,siteGroup)
  handle.position.set(sx,sy+1.54,sz);handle.rotation.y=ANG
+ uplights.push([sx,sy+2.3,sz,6.8,4.6,ANG,'#ffd08e'],[sx,sy+2.3,sz,6.8,4.6,ANG+PI/2,'#ffd08e'])
  // 环绕司南广场的修剪冬青绿篱
  for(const [u,v,w,d] of [[0,-8.5,17,.9],[0,8.5,17,.9],[-8.5,0,.9,17],[8.5,0,.9,17]]){
   if(v>5)continue // 南侧留入口
@@ -212,6 +344,16 @@ withGroup(siteGroup,()=>{
  const pavRoof=mesh(new T.LatheGeometry(roofProfile,6),MAT.redRoof,true,true,siteGroup)
  pavRoof.position.set(px,py+3.72,pz)
  inst(ball,lit,'#c98c3a',px,py+7.05,pz,.22,.34,.22)
+ // 亭内中式古风暖黄宫灯 + 青灰花岗岩圆石桌与四石凳
+ disc(px,py+3.28,pz,.24,.42,'#ffe7a3',bulbs)
+ disc(px,py+3.52,pz,.31,.07,'#8e2c23')
+ disc(px,py+.96,pz,.62,.14,'#b9b5ab')
+ disc(px,py+.72,pz,.26,.44,'#98958c')
+ for(let k=0;k<4;k++){
+  const sa2=k*PI/2+PI/4,dx=px+1.22*cos(sa2),dz=pz+1.22*sin(sa2)
+  disc(dx,py+.74,dz,.24,.36,'#b3afa5')
+ }
+ uplights.push([px,py+2.6,pz,6.5,4.2,ANG,'#ffbe64'],[px,py+2.6,pz,6.5,4.2,ANG+PI/2,'#ffbe64'])
  // 冰裂纹石板小径两侧修剪整齐的球形深绿灌木夹道（sf-1050.jpg 核心构图）
  for(const u of [-21,-17,-13,-9,9,13,17,21])for(const s of [-1,1]){
   const bx=px+ca*u+sa*(s*2.65),bz=pz-sa*u+ca*(s*2.65),by=level(bx,bz)
@@ -233,6 +375,7 @@ withGroup(siteGroup,()=>{
  const topOrb=mesh(new T.SphereGeometry(.46,18,14),whiteMarble,true,true,siteGroup)
  topOrb.position.set(mx+ca*.25,my+5.55,mz-sa*.25)
  sign('小五四广场',mx+sa*1.36,my+1.55,mz+ca*1.36,2.3,.54,ANG,'#e8d59b')
+ uplights.push([mx+sa*2.1,my+3.4,mz+ca*2.1,7.5,6.8,ANG,'#ffd69b'])
  // 广场两侧与一号楼草坪边木质休闲长椅（人视尺度点缀）
  for(const v of [-52,-16,16,52])for(const s of [-1,1]){
   const bx=mx+ca*(s*9.4)+sa*v,bz=mz-sa*(s*9.4)+ca*v,by=level(bx,bz)
@@ -242,6 +385,34 @@ withGroup(siteGroup,()=>{
   for(const l of [-.8,.8])box(bx+cos(ba)*l,by+.24,bz-sin(ba)*l,.08,.48,.48,'#3d4347',ba)
   solidDetails.push([bx,bz,2.2,.65,ba])
  }
+ // 小五四广场文化宣传橱窗栏
+ for(const [v,s] of [[-34,-1],[34,1]]){
+  const sx=mx+ca*(s*10.4)+sa*v,sz=mz-sa*(s*10.4)+ca*v,sy=level(sx,sz),sa2=ANG+(s===1?-PI/2:PI/2)
+  const sc=cos(sa2),ss=sin(sa2)
+  for(const u of [-1.45,1.45])box(sx+sc*u,sy+1.15,sz-ss*u,.1,2.3,.1,'#3f4a51',sa2)
+  box(sx,sy+1.45,sz,3.0,1.25,.16,'#2d424d',sa2)
+  box(sx+ss*.1,sy+1.45,sz+sc*.1,2.78,1.04,.04,'#f4f0e4',sa2,lit,false)
+  box(sx+ss*.05,sy+2.2,sz+sc*.05,3.34,.13,.68,'#4b585f',sa2)
+  box(sx+ss*.12,sy+2.11,sz+sc*.12,2.5,.04,.06,'#fff4cf',sa2,bulbs,false)
+  uplights.push([sx+ss*.28,sy+1.45,sz+sc*.28,3.4,2.0,sa2,'#ffd898'])
+ }
+ // 东山操场四角高杆体育场泛光灯塔 + 地标建筑夜间洗墙暖光（一号楼五连拱廊、高分子圆柱塔楼、第一教学楼）
+ for(const [u,v] of [[-46,-74],[46,-74],[-46,74],[46,74]]){
+  const tx=366+ca*u+sa*v,tz=-109-sa*u+ca*v,ty=level(tx,tz)
+  const ta=Math.atan2(366-tx,-109-tz)
+  box(tx,ty+9.2,tz,.34,18.4,.34,'#b6bcc0',ta)
+  box(tx,ty+.55,tz,.76,1.1,.76,'#7a8084',ta)
+  box(tx+sin(ta)*.32,ty+18.4,tz+cos(ta)*.32,4.0,1.7,.42,'#4b565d',ta)
+  for(let i=-2;i<=2;i++)for(const dy of [-.36,.36]){
+   box(tx+cos(ta)*i*.72+sin(ta)*.55,ty+18.4+dy,tz-sin(ta)*i*.72+cos(ta)*.55,.56,.44,.14,'#fff8e0',ta,bulbs,false)
+  }
+  lamps.push([tx,ty+18.4,tz])
+ }
+ uplights.push(
+  [-286,level(-286,126)+4.2,126,18,7.2,ANG,'#ffc77a'],
+  [-206,level(-206,-44)+6.5,-44,14,12,ANG,'#ffd08e'],
+  [26,level(26,56)+5.8,56,15,9.5,ANG+PI/2,'#ffc374']
+ )
 })
 
 // 7. 对面街道风貌与周边街区（郑州路沿街底商与老居民楼、舞阳路社区、橡胶谷、国家大学科技园、东侧街区、公交站亭与城市车流）

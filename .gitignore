@@ -14,3 +14,9 @@ sifang/study/references/
 .DS_Store
 Thumbs.db
 *.log
+
+# 本机审核口令、数据库和访客照片
+/photo-data/
+
+# 原始高体积 3D 源文件（仅保留压缩后的 optimized GLB）
+shared/models/raw/

@@ -2,6 +2,15 @@
 const geo=k=>plan[k].p, entries=Object.entries(plan).map(([k,v])=>({id:+k,...v}))
 const ofKind=(...types)=>entries.filter(o=>types.includes(o.kind))
 const lakePts=geo(4092)
+const [[statueX,statueZ]]=geo(13141951124)
+const kongzi={x:statueX,z:statueZ,yaw:PI/2}
+// The ninth M1 edge is the long wall facing the courtyard. Local +v points out.
+const m1=(()=>{
+ const edge=9,p=geo(3948),[x0,z0]=p[edge-1],[x1,z1]=p[edge]
+ const x=(x0+x1)/2,z=(z0+z1)/2,a=Math.atan2(z1-z0,x0-x1),c=cos(a),s=sin(a)
+ const point=(u,v)=>[x+u*c+v*s,z-u*s+v*c]
+ return {edge,x,z,a,c,s,point,door:.56,landing:3.78,tread:.415,rise:.16,steps:3,half:4.55}
+})()
 function poly(p,col){
  G.beginPath();p.forEach(([x,z],i)=>i?G.lineTo(x,z):G.moveTo(x,z));G.closePath();G.fillStyle=col;G.fill()
 }
@@ -42,6 +51,8 @@ poly([[67,-24],[241,-27],[260,12],[274,300],[112,300],[105,92]],'#cbc2b2')
 poly([[-49,-62],[31,-61],[52,-49],[78,0],[50,41],[22,52],[-18,53],[-56,33],[-76,-1]],'#cfc6b6')
 rect(-103,-393,52,88,'#cfc5b4')
 rect(-441,236,64,63,paver)
+rect(-212,-558,74,26,'#d8d5cc')
+rect(-207.6,-544,24,18,'#d0ccc2')
 for(let k of [3964,1431394947]){let p=geo(k);poly(p,'#777b79');let {w,d,l,t}=limits(p);for(let i=0;i<w;i+=2.8)line([[l+i,t],[l+i,t+5]],.18,'#d8d4c7')}
 for(const {p,kind} of ofKind('wood','grass','greenfield'))lawn(p,kind==='wood'?'#657744':grass)
 for(const {p} of ofKind('square'))poly(p,'#c9b394')
@@ -59,6 +70,13 @@ for(const {id,kind,p} of ofKind('service','footway')){
   line(pts,w+.4,'#a69b86');line(pts,w,kind==='footway'?'#d4c7af':'#d2cbbc')
   if(w>8)eachLine(pts,6,(x,z,u,v)=>line([[x-v*w/2,z+u*w/2],[x+v*w/2,z-u*w/2]],.135,'#b8b5b0'))
  }
+}
+// Yellow no-parking crosshatch markings on Xingtan West Street directly in front of the North Gate.
+{
+ const xl=-217,xr=-198,zt=-575.5,zb=-569.5
+ line([[xl,zt],[xr,zt],[xr,zb],[xl,zb]],.28,'#e5be48',true)
+ for(let x=xl;x<=xr;x+=3.2)line([[x,zt],[Math.min(xr,x+6),zb]],.22,'#e5be48')
+ for(let x=xl;x<=xr;x+=3.2)line([[Math.min(xr,x+6),zt],[x,zb]],.22,'#e5be48')
 }
 circle(-214.2,-199.4,10.55,'#b6a58d')
 circle(-214.2,-199.4,10.25,'#d0c3b3')
@@ -136,7 +154,7 @@ function lamp(x,z,h=5.1){
 for(let id of [4093,4096,4097,4100,3897,4098,4099,4084]){
  let p=geo(id)
  if(id===4097)p=p.slice(14)
- eachLine(p,24,(x,z,u,v)=>{let w=id===3897?2.54:id===4096?7.62:id===4100?-7.62:4.4;lamp(x-v*w,z+u*w,id===3897?3.8:5.5)})
+ eachLine(p,24,(x,z,u,v)=>{if(id===4084&&z<-540||(id===4098||id===4099)&&x<-425)return;let w=id===3897?2.54:id===4096?7.62:id===4100?-7.62:4.4;lamp(x-v*w,z+u*w,id===3897?3.8:5.5)})
 }
 for(let j of [-1,1])for(let z of [-216,-149,-81]){
  let x=229.5+j*50;box(x,8,z,.31,16,.31,'#a5a9a7')
@@ -144,11 +162,47 @@ for(let j of [-1,1])for(let z of [-216,-149,-81]){
  for(let b of [14.85,15.95])for(let k of [-1,0,1])box(x-j*.21,b,z+k*1.43,.11,.88,1.19,'#f1e7d6',0,bulbs)
  lamps.push([x,15,z])
 }
-for(let id of [3856,3857,3983,3855]){
- let p=geo(id);if(id===3856)p=p.slice(0,12)
- for(let j=1;j<p.length;j++){
-  let [x,z]=p[j-1],[X,Z]=p[j]
-  for(let h of [.32,1.86])beam(x,z,X,Z,h,.24,h<1?.64:.14,'#737375')
+// Complete perimeter campus wall (granite plinth, limestone piers and wrought-iron railing) with gate openings.
+{
+ const wallGaps=[[-436.2,236.3,20.5],[-287,252.5,7.5],[-112,252.9,6],[102.9,253.3,6],[271,301,6.5]]
+ const inWallGap=(x,z)=>wallGaps.some(([gx,gz,r])=>Math.hypot(x-gx,z-gz)<r)
+ const buildWall=(pts)=>{
+  for(let j=1;j<pts.length;j++){
+   const [x1,z1]=pts[j-1],[x2,z2]=pts[j],dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz)
+   if(len<1.2)continue
+   const ang=Math.atan2(-dz,dx),ux=dx/len,uz=dz/len
+   const n=Math.max(1,Math.round(len/5.4)),step=len/n
+   for(let k=0;k<n;k++){
+    const tm=(k+.5)/n,mx=x1+dx*tm,mz=z1+dz*tm
+    if(inWallGap(mx,mz))continue
+    // Street-view palette: light-grey plastered dwarf wall + dark-grey/black wrought-iron vertical fence.
+    box(mx,.52,mz,step-.24,1.04,.34,'#b5b9be',ang)
+    box(mx,1.09,mz,step-.18,.09,.44,'#d8dcdf',ang,lit,false)
+    for(const y of [1.22,2.08,2.24])box(mx,y,mz,step-.38,.055,.06,'#272d33',ang,lit,false)
+    const prev=ornament;ornament=true
+    const pickets=Math.max(4,Math.floor((step-.6)/.44))
+    for(let p=0;p<pickets;p++){
+     const off=((p+.5)/pickets-.5)*(step-.58)
+     box(mx+ux*off,1.73,mz+uz*off,.028,1.04,.028,'#2c3339',ang,lit,false)
+    }
+    ornament=prev
+   }
+   for(let k=0;k<=n;k++){
+    const px=x1+dx*(k/n),pz=z1+dz*(k/n)
+    if(inWallGap(px,pz))continue
+    box(px,1.18,pz,.54,2.36,.54,'#ecebe6',ang)
+    box(px,2.22,pz,.58,.08,.58,'#6a7076',ang,lit,false)
+    box(px,2.42,pz,.68,.14,.68,'#5b6167',ang,lit,false)
+   }
+  }
  }
- eachLine(p,3,(x,z)=>box(x,1,z,.31,2.12,.31,'#9b9588',0,lit,false))
+ buildWall(geo(3856).slice(0,12))
+ buildWall([[-436.3,216.2],...geo(3857)])
+ buildWall([[-436,259.9],[-436.1,256.4]])
+ buildWall(geo(3983))
+ buildWall([[117.2,253.3],[117.3,301.1],[248.6,301]])
+ buildWall(geo(3855))
+ buildWall([[-249.8,-548],[-236.2,-547.9]])
+ buildWall([[-189.6,-548.3],[-175.9,-548.4]])
+ buildWall(geo(4079))
 }

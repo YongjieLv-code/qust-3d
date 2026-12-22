@@ -1,9 +1,9 @@
 // 场地与真实高程地形（Mapzen / SRTM，中心 120.38393E, 36.14936N，郑州路 53 号）
 const smooth=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)}
 function gridSample(data,x,z){
- const {rows,step}=data
- const u=clamp((x-data.x)/step,0,rows[0].length-1.00001),v=clamp((z-data.z)/step,0,rows.length-1.00001),i=Math.floor(u),j=Math.floor(v)
- return mix(mix(rows[j][i],rows[j][i+1],u-i),mix(rows[j+1][i],rows[j+1][i+1],u-i),v-j)
+ const {data:d,w,h,step}=data
+ const u=clamp((x-data.x)/step,0,w-1.00001),v=clamp((z-data.z)/step,0,h-1.00001),i=Math.floor(u),j=Math.floor(v),k=j*w+i
+ return mix(mix(d[k],d[k+1],u-i),mix(d[k+w],d[k+w+1],u-i),v-j)
 }
 function dem(x,z){
  const rad=Math.max(Math.abs(x),Math.abs(z)),wide=gridSample(elevations.wide,x,z)
@@ -32,7 +32,7 @@ function grade(x,z){
  return alt
 }
 
-const segments=software?176:384,cell=side/segments
+const segments=software?160:small?224:384,cell=side/segments
 const groundGeometry=new T.PlaneGeometry(side,side,segments,segments).rotateX(-PI/2)
 const gp=groundGeometry.attributes.position
 for(let i=0;i<gp.count;i++)gp.setY(i,grade(gp.getX(i),gp.getZ(i)))
@@ -49,7 +49,7 @@ function outskirts(){
  const radii=[640,655,685,735,810,910]
  for(let r=1040;r<=2600;r+=120)radii.push(r)
  for(let r=2800;r<=4600;r+=200)radii.push(r)
- const pos=[],rgb=[],index=[],N=software?480:1280,around=N/4
+ const pos=[],rgb=[],index=[],N=software?440:small?640:1280,around=N/4
  const c=new C(),urban=new C('#848e74'),park=new C('#5d764e'),slate=new C('#989b92')
  for(let r of radii)for(let j=0;j<N;j++){
   const s=j%around/around,face=Math.floor(j/around)
@@ -73,7 +73,8 @@ outskirts()
 
 const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
 rect(0,0,side,side,'#848e74')
-for(let i=0;i<22000;i++)circle(range(-640,640),range(-640,640),range(1.5,14),pick(['#4a4f4418','#33522c1f','#d6cca91a','#9aa38820']))
+const gScale=small?.18:1, gRad=small?1.5:1
+for(let i=0;i<22000*gScale;i++)circle(range(-640,640),range(-640,640),range(1.5,14)*gRad,pick(['#4a4f4418','#33522c1f','#d6cca91a','#9aa38820']))
 // 先绘校外对面街区铺装底板（严格置于校界绿地之下，确保零渗入校园围墙内）
 for(const [x,z,w,d,a,col] of [
  [-385,235,130,68,ANG,'#cbc7bc'],[-210,318,145,68,ANG,'#cbc7bc'],
@@ -89,7 +90,7 @@ for(const [x,z,w,d,a,col] of [
 }
 poly(boundary,'#90a669')
 for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#617d45':'#84a056')
-for(let i=0;i<14000;i++)circle(range(-520,520),range(-340,340),range(1,7),pick(['#2d421a16','#7d974b1e','#dfd0891c']))
+for(let i=0;i<14000*gScale;i++)circle(range(-520,520),range(-340,340),range(1,7)*gRad,pick(['#2d421a16','#7d974b1e','#dfd0891c']))
 
 // 周边城市干道（郑州路、舞阳路、四流南路、科大支路）及对面街巷支路
 {

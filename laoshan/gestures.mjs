@@ -7,12 +7,12 @@ import assert from 'node:assert/strict'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 
 const read=p=>fs.readFileSync(p,'utf8'), b64=p=>fs.readFileSync(p).toString('base64')
-const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','../shared/gestures','walk','../shared/walk-controls']
+const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','../shared/gestures','walk','../shared/walk-controls','../shared/photos']
  .map(x=>read(x+'.part')).join('\n').replace('__CROWNS__', JSON.stringify(Array.from({length:5},(_,i)=>'data:image/webp;base64,'+b64('../shared/crown'+i+'.webp'))))
 
 const code=source+'\nwindow.modelStudy={anchorAt,camera,scene,renderer,walkwayHeight,freePoint,moveBy,starts,spawn,walk,updateDistanceBands,skyMap,buildingSolids,pondFoot,interior};'
 const js=(await build({stdin:{contents:code,resolveDir:process.cwd()},bundle:true,format:'iife',write:false})).outputFiles[0].text
-const page=read('template.html').replace('__WALK__',()=>read('../shared/walk-ui.html')).replace('__STYLE__',()=>read('../shared/style.css')+read('laoshan.css')).replace('__LOGO__',b64('../shared/logo.png')).replace('__JS__',()=>js.replace(/<\/script/gi,'<\\/script')).replace('__SKY__',b64('../shared/sky.webp'))
+const page=read('template.html').replace('__PHOTOS__',()=>read('../shared/photos-ui.html')).replace('__WALK__',()=>read('../shared/walk-ui.html')).replace('__STYLE__',()=>read('../shared/style.css')+read('../shared/photos.css')+read('laoshan.css')).replace('__LOGO__',b64('../shared/logo.png')).replace('__JS__',()=>js.replace(/<\/script/gi,'<\\/script')).replace('__SKY__',b64('../shared/sky.webp'))
 const b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
  const p=await b.newPage({viewport:{width:1200,height:800},hasTouch:true,offline:true})

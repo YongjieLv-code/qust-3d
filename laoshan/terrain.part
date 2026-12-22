@@ -1,9 +1,9 @@
 // Visible terrain uses two reprojections of Mapzen/Terrarium elevation. WGS84 origin in export-elevation.py.
 const smooth=(a,b,t)=>{const f=clamp((t-a)/(b-a),0,1);return f*f*(3-2*f)}
 function gridSample(data,x,z){
- const {rows,step}=data
- const u=clamp((x-data.x)/step,0,rows[0].length-1.00001),v=clamp((z-data.z)/step,0,rows.length-1.00001),i=Math.floor(u),j=Math.floor(v)
- return mix(mix(rows[j][i],rows[j][i+1],u-i),mix(rows[j+1][i],rows[j+1][i+1],u-i),v-j)
+ const {data:d,w,h,step}=data
+ const u=clamp((x-data.x)/step,0,w-1.00001),v=clamp((z-data.z)/step,0,h-1.00001),i=Math.floor(u),j=Math.floor(v),k=j*w+i
+ return mix(mix(d[k],d[k+1],u-i),mix(d[k+w],d[k+w+1],u-i),v-j)
 }
 function dem(x,z){
  const rad=Math.max(Math.abs(x),Math.abs(z)),wide=gridSample(elevations.wide,x,z)
@@ -15,7 +15,8 @@ for(const b of terrainPads)b.alt=dem(b.x,b.z)
 // Shoreline and pedestal coordinates interpreted from the south close-up reference.
 const pondFoot=[[353.1,372.8],[354.5,363.2],[360.4,352.7],[366,343.7],[372.2,330.8],[383.2,318.6],[392.6,311],[404.9,308.7],[419.9,308.3],[431.7,311.7],[435.5,319.6],[434.4,328.5],[426.6,340.4],[414.8,351.7],[402,363.2],[390.2,373.2],[377.8,379.1],[364.4,381.8],[357.4,378.8],[353.1,372.8]]
 const pondElevation=dem(392,351)-.63
-const kongzi={x:318.8,z:242.5}
+const kongzi={x:318.8,z:242.5,yaw:.29}
+const statueGrade=dem(kongzi.x,kongzi.z)
 const annexFoot=[[241,291],[257,291],[257,297],[282,296],[282,292],[296,292],[296,296],[319,296],[326.2,292.8],[329.6,297],[327.4,315],[296.5,314],[296.5,317],[280,317],[280,313.7],[258.4,313.7],[257.1,321.0],[241.1,320.4],[241,291]]
 function pondDistance(x,z){
  let best=Infinity
@@ -32,7 +33,9 @@ function grade(x,z){
  lerpPad(-10,281,190,349,12,4.05)
  lerpPad(335,23,413,220,22,6.0)
  lerpPad(408,89,539,150,14,7.2)
- lerpPad(246,84,405,152,16,14-6.8*smooth(394,410,x))
+ // Keep Mingde court at y=14, drop terrain cleanly under the library plaza, wing terraces and stairs, and level the east foyer at y=7.2.
+ lerpPad(246,84,405,152,16,14-.55*smooth(329.5,333.5,x)-6.25*smooth(392,412,x))
+ lerpPad(402,111,416,127,3,7.2)
  lerpPad(-110,191,208,262,8,12-.085*(z-191))
  for(const b of terrainPads){
   if(x<b.l-17||x>b.r+17||z<b.t-17||z>b.b+17)continue
@@ -44,10 +47,12 @@ function grade(x,z){
   alt=mix(alt,pondElevation+(inside?-Math.min(d*.39,2.0):Math.min(.024*d*d,3.2)),inside?1:1-smooth(0,12,d))
  }
  lerpPad(239,288,331,323,8,dem(289,305)-.58)
+ const radius=Math.hypot(x-kongzi.x,z-kongzi.z)
+ if(radius<12)alt=mix(statueGrade,alt,smooth(6.5,12,radius))
  return alt
 }
 // Exact samples on the triangle grid keep feet, walls, trees and lamp bases on the surface.
-const segments=software?176:400,cell=side/segments
+const segments=software?160:small?224:400,cell=side/segments
 const groundGeometry=new T.PlaneGeometry(side,side,segments,segments).rotateX(-PI/2)
 const gp=groundGeometry.attributes.position
 for(let i=0;i<gp.count;i++)gp.setY(i,grade(gp.getX(i),gp.getZ(i)))
@@ -64,7 +69,7 @@ function outskirts(){
  const radii=[640,650,670,697,735,790,855,930]
  for(let r=1030;r<=2420;r+=75)radii.push(r)
  for(let r=2500;r<=4500;r+=125)radii.push(r)
- const pos=[],rgb=[],index=[],N=software?512:1600,around=N/4
+ const pos=[],rgb=[],index=[],N=software?480:small?640:1600,around=N/4
  const c=new C(),green=new C('#64784c'),treeShade=new C('#405d43'),warmRock=new C('#b9a894'),soil=new C('#9d9171')
  function variation(x,z){
   return (.52+.20*sin(x*.013+z*.028+sin(z*.016))+.134*cos(x*.028-z*.039)+.089*sin(x*.083+z*.081))
@@ -86,16 +91,18 @@ function outskirts(){
  }
  const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(pos,3)).setAttribute('color',new T.Float32BufferAttribute(rgb,3))
  g.setIndex(index);g.computeVertexNormals()
- mesh(g,new T.MeshLambertMaterial({vertexColors:true}),false,true)
+ const hillMat=enhanceSurface(new T.MeshLambertMaterial({vertexColors:true}),skyU,{grain:.065,ao:0,eaveAO:0,sheen:.03,key:'ls_hills',software})
+ mesh(g,hillMat,false,true)
 }
 outskirts()
 const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
 const paver='#d1c9bd', ivory='#eae2d5'
 rect(0,0,side,side,'#758657')
-for(let i=0;i<26000;i++)circle(range(-640,640),range(-640,640),range(1,15),pick(['#412f1517','#1e562324','#ffdd6517','#c5c54721']))
+const gScale=small?.18:1, gRad=small?1.5:1
+for(let i=0;i<26000*gScale;i++)circle(range(-640,640),range(-640,640),range(1,15)*gRad,pick(['#412f1517','#1e562324','#ffdd6517','#c5c54721']))
 poly(boundary,'#9cab71')
 for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#647e47':'#8fa45b')
-for(let i=0;i<13000;i++)circle(range(-640,640),range(-640,640),range(1,8),pick(['#33431a15','#80994c1c','#e1c87520']))
+for(let i=0;i<13000*gScale;i++)circle(range(-640,640),range(-640,640),range(1,8)*gRad,pick(['#33431a15','#80994c1c','#e1c87520']))
 for(let o of ofKind('outer'))road(o.p,13,true)
  road([[207,359],[215,336],[220,309],[216,286],[227,270]],8,false)
 for(let b of buildings){

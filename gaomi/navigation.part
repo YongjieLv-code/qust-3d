@@ -16,6 +16,13 @@ function onDeck(x,z){
  return [3870,3871,3874,3875].some(k=>interior(x,z,geo(k)))
 }
 function walkwayHeight(x,z){
+ if(Math.abs(x-m1.x)<6&&Math.abs(z-m1.z)<6){
+  const u=(x-m1.x)*m1.c-(z-m1.z)*m1.s,v=(x-m1.x)*m1.s+(z-m1.z)*m1.c
+  if(v>=0&&Math.abs(u)<=m1.half){
+   const down=Math.ceil(Math.max(0,v-m1.landing)/m1.tread)
+   return Math.max(0,m1.steps-down)*m1.rise
+  }
+ }
  if(z>=9.05&&z<=23.26&&Math.abs(x+2.78)<3.3+(z-9.05)*.248)
   return clamp((23.26-z)*.331,0,4.69)
  for(const {main,secondary} of dormDoors.values()){
@@ -47,6 +54,7 @@ function collectModel(){
  wall(bank,.48)
  wall(rail,.11)
  obstacle(wishX,wishZ,6.5,6.5,0,true)
+ obstacle(kongzi.x,kongzi.z,2.66,2.43,kongzi.yaw)
  for(const [x,z] of [[-25.2,88.8],[8,43.1]])obstacle(x,z,3.12,3.12)
  // Include columns, doors, tree trunks, lamps, vehicles and railings. No hits on overhead beams.
  for(const {g,items} of groups.values()){

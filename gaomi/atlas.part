@@ -44,9 +44,11 @@ for(let {id,name,h,p,kind} of entries.filter(b=>b.name&&b.h)){
  const {x,z,w,d}=limits(p)
  let short=name.replace(/.*公寓/,'').replace('号楼','')
  if(id===4086)n=10
+ if(id===3948)n=stops.findIndex(s=>s[1]==='M1 · MAIN ENTRANCE')
  mapSpots.push({name,short,x,z,n,id,h,w,d})
 }
 for(let [id,n,name,x,z] of [[9001,12,'许愿树',-214.2,-199.4],[3867,1,'图书馆',-3,-10],[4092,0,'明镜湖',40,135],[3779,5,'田径场',229,-150],[0,6,'西门',-419,237]])mapSpots.push({name,short:name,x,z,n,id,h:null,w:0,d:0})
+mapSpots.push({name:'孔子圣像',short:'孔子圣像',x:kongzi.x,z:kongzi.z,n:13,id:9002,h:null,w:0,d:0})
 const mapLabels=svg('g'),mapBtns=svg('g')
 for(let {name,short,x,z,n,id,h,w,d} of mapSpots){
  const wide=short.length>3,dx=wide?82:Math.max(39,short.length*19+9)
@@ -55,13 +57,19 @@ for(let {name,short,x,z,n,id,h,w,d} of mapSpots){
  const title=svg('title',{},g)
  title.textContent=name+(h?' · '+h+' 层':'')
  if(id===4082)z+=40
+ if(id===9002){
+  // Offset the label only. Keep the marker and walking destination at the sculpture.
+  svg('circle',{cx:x,cy:z,r:4,fill:'#955a32',stroke:'#fff','stroke-width':1.4},mapLabels)
+  svg('path',{d:'M'+x+' '+z+'l17 -18h10',stroke:'#955a32','stroke-width':2,fill:'none'},mapLabels)
+  x+=68;z-=18
+ }
  svg('rect',{x:x-dx/2,y:z-13,width:dx,height:26,rx:6,fill:[7,3].includes(n)?'#9d583b':'#155853'},g)
  mapText(short,x,z+.4,17,'#fff',g)
  const go=()=>{
   atlas.close()
   if(walk.active){moveToSpot({name,x,z,n,id,h,w,d});return}
   select(n)
-  if(h&&n!==4&&n!==8&&n!==9){
+  if(h&&id!==3948&&n!==4&&n!==8&&n!==9){
    const r=Math.max(79,Math.max(w,d)*1.66)*Math.max(1,Math.min(2.28,.95*innerHeight/innerWidth))
    focusSpot=mapSpots.find(o=>o.id===id)
    focusView=[x,h*1.5,z,r,id===4082?1.28:n===3?-.39:.42,.53]

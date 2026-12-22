@@ -1,5 +1,4 @@
 // 东山操场（东区田径场）、16 片室外篮球场（含体育馆前天蓝单臂篮球架）、4 片网球场、双排球场、法桐/黑松林荫与路灯（全部归入 siteGroup）
-const lamps=[]
 withGroup(siteGroup,()=>{
  const ca=cos(ANG),sa=sin(ANG),col='#eeeade'
  // 1. 东山操场 / 东区田径场（OSM 1518359977，中心 366, -108.7）
@@ -181,7 +180,7 @@ for(const o of ofKind('service'))for(const s of [-1,1]){
  })
  eachLine(o.p,30,(x,z,u,v)=>{
   const a=x+s*v*(o.w/2+.85),b=z-s*u*(o.w/2+.85)
-  if(interior(a,b,boundary)&&clearLand(a,b,.6))placeLight(a,b)
+  if(interior(a,b,boundary)&&clearLand(a,b,.6)&&Math.hypot(a+127.5,b-247.5)>16)placeLight(a,b)
  })
 }
 

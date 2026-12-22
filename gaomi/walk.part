@@ -14,6 +14,8 @@ const starts=[
  [-320,-459,2.88,.013,'一期教学区'],
  [43,212.8,-.209,.068,'明镜湖 · 南岸步道'],
  [-215,-182,.04,.194,'许愿树'],
+ [kongzi.x+6.2*sin(kongzi.yaw),kongzi.z+6.2*cos(kongzi.yaw),-kongzi.yaw,.08,'孔子圣像'],
+ [...m1.point(0,12.6),-m1.a,.147,'M1 教学楼正门'],
  [-417.2,237,PI/2,.012,'弘毅路']
 ]
 const walk={active:false,x:0,z:0,bearing:0,pitch:0,vx:0,vz:0,floor:0,phase:0,weight:0,home:null,keys:new Set(),
@@ -30,10 +32,12 @@ function releaseCursor(){
  clearControls()
  if(locked())document.exitPointerLock()
 }
+let ignoreWarpUntil=0
 function grabCursor(){
  if(!walk.active||walk.touch||locked()||modalOpen())return
  const fallback=()=>{if(walk.active&&!locked())setHint('按住左键拖动环视 · WASD 行走 · P 返回航拍')}
  if(!world.requestPointerLock){fallback();return}
+ ignoreWarpUntil=performance.now()+220
  try{world.requestPointerLock()?.catch(fallback)}catch{fallback()}
 }
 document.addEventListener('pointerlockchange',()=>{
@@ -41,8 +45,10 @@ document.addEventListener('pointerlockchange',()=>{
  body.classList.toggle('captured',locked())
  if(!walk.active)return
  walk.drag=null
- if(locked())setHint('WASD 行走　 Shift 跑步　 M 地图　 Esc 释放鼠标　 P 航拍',5500)
- else{
+ if(locked()){
+  ignoreWarpUntil=performance.now()+220
+  setHint('WASD 行走　 Shift 跑步　 M 地图　 Esc 释放鼠标　 P 航拍',5500)
+ }else{
   clearControls()
   if(!modalOpen())setHint('点击画面继续环视 · P 返回航拍')
  }
@@ -52,7 +58,10 @@ function aim(dx,dy,k){
  walk.pitchTarget=clamp(walk.pitchTarget-dy*k,-1.4,1.41)
 }
 document.addEventListener('mousemove',e=>{
- if(walk.active&&locked()&&!modalOpen())aim(e.movementX,e.movementY,.00223)
+ if(!walk.active||!locked()||modalOpen())return
+ // Do not rotate when the browser merely warps the pointer on acquisition.
+ if(performance.now()<ignoreWarpUntil&&Math.max(Math.abs(e.movementX),Math.abs(e.movementY))>115)return
+ aim(e.movementX,e.movementY,.00223)
 })
 function spawn(info,spot=null){
  const w=walk
@@ -65,10 +74,12 @@ function spawn(info,spot=null){
    ;[x,z]=launch
    yaw=Math.atan2(door.x-x,z-door.z);pitch=.095;place=spot.name
   }
+ }else if(spot?.id===3948){
+  place=spot.name
  }else if(spot?.h&&![3982,4077,4091].includes(spot.id)){
   const {x:bx,z:bz,id}=spot
   const [cx,cz,,depth,angle]=rectInfo(geo(id))
-  const candidates=id===3948?[[-183,91]]:id===4081?[[-333,-380]]:id===4082?[[-389,-421]]:[]
+  const candidates=id===4081?[[-333,-380]]:id===4082?[[-389,-421]]:[]
   const D=depth/2+15
   for(let side of [1,-1])candidates.push([cx+side*sin(angle)*D,cz+side*cos(angle)*D])
   for(const [X,Z] of candidates){
@@ -90,6 +101,7 @@ function spawn(info,spot=null){
 function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
+ if(on)cancelPhotoPick()
  stop();cancelView();clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)

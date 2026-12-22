@@ -8,13 +8,13 @@ function cappedBox(x,y,z,w,h,d,col,a=0){
 }
 function curtainAlongZ(x,y,z,w,h,opaque=false){
  const rows=Math.max(2,Math.round(h/1.25)),n=Math.max(2,Math.round(w/1.45))
- box(x,y,z,.16,h,w,opaque?'#418082':'#628997',0,dimWin,false)
- for(let row=0;row<=rows;row++)box(x+.112,y+(row/rows-.5)*h,z,.074,.065,w,'#a0aaab',0,lit,false)
+ box(x,y,z,.12,h,w,opaque?'#418082':'#628997',0,dimWin,false)
+ for(let row=0;row<=rows;row++)box(x+.135,y+(row/rows-.5)*h,z,.074,.065,w,'#a0aaab',0,lit,false)
  for(let i=0;i<=n;i++){
-  box(x+.13,y,z+(i/n-.5)*w,.082,h,.075,'#a9b7b9',0,lit,false)
+  box(x+.15,y,z+(i/n-.5)*w,.082,h,.075,'#a9b7b9',0,lit,false)
   for(let row=0;row<rows;row++)if(i<n&&rand()<.34){
    const col=pick(['#34505c','#628898','#76969c','#4e7481','#718f92'])
-   detailBox(x+.102,y+((row+.5)/rows-.5)*h,z+((i+.5)/n-.5)*w,.026,h/rows-.081,w/n-.081,col,0,dimWin)
+   detailBox(x+.115,y+((row+.5)/rows-.5)*h,z+((i+.5)/n-.5)*w,.036,h/rows-.11,w/n-.11,col,0,dimWin)
   }
  }
 }
@@ -52,9 +52,9 @@ function hallBridge(x,z,length,width,y,h){
  for(let k=-4;k<=4;k++)box(x,y-h/2-.27,z+k*3.75,width,.075,.28,'#8e8e81')
  for(let j=0;j<=22;j++){
   const Z=z+length*(j/22-.5)
-  box(x+width*.55,y+.25,Z,.19,h+.43,.12,'#bdc5c1')
-  box(x-width*.5,y+.15,Z,.14,h-.32,.12,'#b7bfbc')
-  if(j<22)box(x-width*.5,y+.11,Z+length/44,.087,h-.5,length/22-.04,'#64827e',0,lsGlass,false)
+  box(x+width*.54+.27,y+.25,Z,.14,h+.43,.12,'#bdc5c1')
+  box(x-width*.5-.16,y+.15,Z,.14,h-.32,.12,'#b7bfbc')
+  if(j<22)box(x-width*.5-.11,y+.11,Z+length/44,.08,h-.5,length/22-.12,'#64827e',0,lsGlass,false)
  }
 }
 function crownPoint(t,s,xInset=0,yOffset=0){
@@ -78,7 +78,7 @@ function wing(s){
   const t=j/28,[x,y,z]=crownPoint(t,s)
   box(x+12,y-.16,z,28.3,.36,j%2?.38:.53,stoneWhite)
   for(let u of [2,22.6]){
-   if(j%2===0)box(x+u,(h+.27+y)/2,z,.42,y-h-.27,.47,'#d9d8d0')
+   if(j%2===0)box(x+u,(h+.24+y)/2,z,.42,y-h-.24,.47,'#d9d8d0')
   }
   if(j<28&&j%3===0)box(x+8.7,h+.51,z,6,.54,2.2,'#9b9d95')
  }
@@ -92,24 +92,32 @@ function wing(s){
  buildPortico(s)
 }
 for(let j=0;j<F.wings;j++)wing(j===0?-1:1)
-box(363.1,13.75,119,64,.5,44,'#e2d9cc',0,plazaBoxes)
-disc(367,14.055,119,6.65,.12,'#b0b2a2')
-disc(367,14.126,119,6.33,.065,'#789f92')
+box(362.8,13.68,119,64.6,.64,44,'#e2d9cc',0,plazaBoxes,false)
+disc(367,14.06,119,6.65,.12,'#b0b2a2')
+{
+ // Clean vertical clearance between stone rim (14.12), water surface (14.20), and rings (14.24).
+ const poolGeo=new T.CircleGeometry(6.28,48).rotateX(-PI/2)
+ const pool=mesh(poolGeo,new T.MeshPhongMaterial({color:'#437975',specular:'#b6ece4',shininess:95}),false,false)
+ pool.position.set(367,14.20,119)
+ disc(367,14.38,119,.42,.36,'#8f9794')
+ disc(367,14.92,119,.11,1.08,'#d4e6e6')
+}
 for(let r of [1.3,2.84,4.33,5.81]){
  const tor=mesh(new T.TorusGeometry(r,.025,5,60),new T.MeshLambertMaterial({color:'#8eafa1'}),false,false)
- tor.rotation.x=-PI/2;tor.position.set(367,14.16,119)
+ tor.rotation.x=-PI/2;tor.position.set(367,14.24,119)
 }
+uplights.push([367,14.8,119,12,5,PI/2,'#b8e4e0'],[404.1,11.2,119,16,8.5,PI/2,'#ffd18e'],[354.5,18.2,119,14,6,PI/2,'#ffc77c'])
 cappedBox(399,10.52,119,8,6.64,13.8,'#e0dbcd')
 curtainAlongZ(403.12,9.16,119,10.27,3.78,true)
 box(403.13,12.14,119,.246,.76,11.78,'#ddd1be')
 sign('图书馆',403.32,12.16,119,7.6,1.58,PI/2,'#b18727')
 for(let s of [-1,1])stairPair(s)
-box(400,14.19,119,10.4,.54,17.4,'#f3efe2')
+box(400,14.24,119,10.4,.44,17.4,'#f3efe2')
 box(403.4,13.24,119,.38,.5,14.42,'#99866c')
 for(let j=-4;j<=4;j++)box(403.326,9.17,119+j*1.19,.149,3.8,.065,'#526261')
 for(let s of [-1,1]){
  box(403.25,9.16,119+s*5.77,.63,4.08,.74,'#cec8b8')
- box(402.86,13.78,119+s*6.7,2.05,1.34,.46,'#e4ded3')
+ box(402.86,13.55,119+s*6.7,2.05,.9,.46,'#e4ded3')
 }
 hallBridge(349,119,36.7,8.5,19.39,3.9)
 for(let j=0;j<F.bridgeSupports;j++){
@@ -266,6 +274,127 @@ sign('青岛科技大学',gateX+.727,gateY+1.14,gateZ,14.91,1.68,PI/2,'#ab271e')
 for(let j=-8;j<=8;j++){
  for(let dz of [-.21,.24])inst(leaf,lit,j%3?'#3d652d':'#4d7638',gateX+1.13,gateY+.39,gateZ+j*.91+dz,.7,.54,.723)
 }
+// Circular beige stone planters with red blooms in front of the East Gate plaque + north directory board (Baidu Street View).
+for(const s of [-1,1])for(const dz of [2.6,5.5]){
+ const px=gateX+3.37,pz=gateZ+s*dz
+ disc(px,gateY+.24,pz,.67,.48,'#bcb7ab')
+ disc(px,gateY+.51,pz,.56,.14,'#a83b44')
+ solidDetails.push([px,pz,1.34,1.34,0,true])
+}
+{
+ const bx=gateX+3.1,bz=gateZ-33.8
+ for(const s of [-1,1])box(bx,gateY+1.15,bz+s*.85,.08,2.3,.08,'#b5bcbf',0,lit,false)
+ box(bx,gateY+1.65,bz,.1,1.35,1.9,'#235298',0,lit,false)
+}
+const songlingShrubs=[]
+// Continuous terrain-following campus perimeter wall along boundary (372416289) with gate & road openings.
+{
+ const wallGaps=[[136.9,-494.7,7],[207,359.2,18.3],[237.1,-265.8,5.5],[254,-263.2,5.5],[-415.5,506.9,4.2],[320.4,-233.4,4.2],[214.2,-269.3,4.2],[-27.1,108.9,4.2],[81.9,107,4.2],[111.8,106.6,4.2]]
+ const inWallGap=(x,z)=>(x>494&&z>88.2&&z<150.0)||wallGaps.some(([gx,gz,r])=>Math.hypot(x-gx,z-gz)<r)
+ const streetEdge=i=>i<=5||i>=11&&i<=25||i>=57
+ const songlingEdge=i=>i<=5||i===11||i===12
+ const wallRun=(x1,z1,x2,z2,isStreet,checkGap=true,skipFirstPier=false,isSongling=false)=>{
+  const dx=x2-x1,dz=z2-z1,len=Math.hypot(dx,dz)
+  if(len<1.5)return
+  const ang=Math.atan2(-dz,dx),ux=dx/len,uz=dz/len
+  const elevSpan=Math.abs(level(x2,z2)-level(x1,z1))
+  const bayLen=elevSpan/len>.09?3.6:(isStreet?6.2:7.6)
+  const n=Math.max(1,Math.round(len/bayLen)),step=len/n
+  for(let k=0;k<n;k++){
+   const ax=x1+dx*(k/n),az=z1+dz*(k/n),bx=x1+dx*((k+1)/n),bz=z1+dz*((k+1)/n)
+   const mx=(ax+bx)*.5,mz=(az+bz)*.5
+   if(checkGap&&inWallGap(mx,mz))continue
+   const y0=level(ax,az),y1=level(bx,bz),yLo=Math.min(y0,y1)-.45,yHi=Math.max(y0,y1)
+   if(isStreet){
+    // Low warm-beige stone plinth (~0.55m) + tall black wrought-iron railing matching Songling Rd Street View.
+    const bh=(yHi+.55)-yLo
+    box(mx,yLo+bh*.5,mz,step-.24,bh,.36,'#cec8bc',ang)
+    box(mx,yHi+.6,mz,step-.18,.1,.46,'#e8e2d7',ang,lit,false)
+    for(const ry of [.74,1.92,2.14])box(mx,yHi+ry,mz,step-.42,.055,.06,'#252c32',ang,lit,false)
+    const prev=ornament;ornament=true
+    const pickets=Math.max(4,Math.floor((step-.65)/.46))
+    for(let p=0;p<pickets;p++){
+     const off=((p+.5)/pickets-.5)*(step-.6)
+     box(mx+ux*off,yHi+1.44,mz+uz*off,.04,1.42,.04,'#283036',ang,lit,false)
+    }
+    // Signature Songling Rd roadside greenbelt: clipped boxwood hedge + rounded red-leaf photinia shrubs outside wall.
+    if(isSongling){
+     const ox=mx+2.1,oz=mz,oy=level(ox,oz)
+     box(ox,oy+.32,oz,step*.92,.64,.95,'#3d622b',ang,lit,false)
+     if(k%2===0)songlingShrubs.push([ox-.4,oy,oz,ang,k])
+    }
+    ornament=prev
+   }else{
+    const wh=(yHi+2.1)-yLo
+    box(mx,yLo+wh*.5,mz,step-.22,wh,.36,'#d6d1c5',ang)
+    box(mx,yHi+2.16,mz,step-.16,.12,.46,'#9c988e',ang,lit,false)
+   }
+  }
+  for(let k=skipFirstPier?1:0;k<=n;k++){
+   const px=x1+dx*(k/n),pz=z1+dz*(k/n)
+   if(checkGap&&inWallGap(px,pz))continue
+   const py=level(px,pz),hTop=isStreet?2.36:2.28,ph=hTop+.5
+   box(px,py-.5+ph*.5,pz,.54,ph,.54,isStreet?'#dfd9cd':'#cbc6ba',ang)
+   box(px,py+hTop+.07,pz,.66,.14,.66,isStreet?'#eee9df':'#b5b0a5',ang,lit,false)
+  }
+ }
+ for(let i=0;i<boundary.length-1;i++){
+  const [x1,z1]=boundary[i],[x2,z2]=boundary[i+1]
+  wallRun(x1,z1,x2,z2,streetEdge(i),true,false,songlingEdge(i))
+ }
+ // Tie Songling Road perimeter wall cleanly into the north and south flanks of the East Gate kiosks.
+ wallRun(506.2,87.6,518.0,88.2,true,false,true,false)
+ wallRun(506.2,150.4,517.0,150.0,true,false,true,false)
+ // North Gate (辽阳东路北门) with stepped beige piers, top globe lanterns, blue notice plaques & sliding metal gate.
+ {
+  const gx=136.9,gz=-494.7
+  for(const s of [-1,1]){
+   const px=gx+s*6.4,pz=gz,py=level(px,pz)
+   cappedBox(px,py+2.1,pz,1.65,4.2,1.65,'#dfd8cb',0)
+   box(px,py+.42,pz,1.9,.84,1.9,'#b8b1a5',0)
+   box(px,py+4.32,pz,2.0,.24,2.0,'#f1ede4',0)
+   inst(ball,bulbs,'#fff5d6',px,py+4.74,pz,.28,.28,.28,0,0,0,false)
+   box(px,py+2.4,pz-.86,.86,1.1,.05,'#23549e',0,lit,false)
+  }
+  const gy=level(gx,gz)
+  for(const ry of [.35,1.75])box(gx,gy+ry,gz,10.6,.08,.16,'#adb5ba',0,lit,false)
+  const prev=ornament;ornament=true
+  for(let u=-5.0;u<=5.0;u+=.5)box(gx+u,gy+1.05,gz,.05,1.4,.05,'#bcc3c8',0,lit,false)
+  ornament=prev
+ }
+ // South Gate (科大路南门) with pinkish-tan stone piers, vertical school nameplate, swing gates & twin blue motto murals.
+ {
+  const gx=207,gz=359.2,a=-.24,ca=cos(a),sa=sin(a)
+  const at=(u,v)=>[gx+ca*u+sa*v,gz-sa*u+ca*v]
+  for(const s of [-1,1]){
+   const [px,pz]=at(s*6.4,0),py=level(px,pz)
+   cappedBox(px,py+2.2,pz,1.75,4.4,1.75,'#d2c0ad',a)
+   box(px,py+.45,pz,2.0,.9,2.0,'#b3a291',a)
+   box(px,py+4.52,pz,2.1,.24,2.1,'#ece5da',a)
+   inst(ball,bulbs,'#fff5d6',px,py+4.94,pz,.3,.3,.3,0,0,0,false)
+  }
+  // Vertical white stone "青岛科技大学" plaque on the west (left) pier facing south.
+  const [sx,sz]=at(-6.4,.93),sy=level(sx,sz)
+  box(sx,sy+2.3,sz,.64,2.55,.08,'#f3efe7',a,lit,false)
+  ;[...'青岛科技大学'].forEach((ch,i)=>sign(ch,sx+.06*sa,sy+3.28-i*.39,sz+.06*ca,.42,.36,a,'#1e2328'))
+  // Twin iconic blue campus-spirit mural panels flanking the South Gate (Baidu Street View).
+  for(const [u,text] of [[-12.8,'吃苦耐劳 坚韧不拔'],[12.8,'团结自强 艰苦奋斗']]){
+   const [mx,mz]=at(u,.12),my=level(mx,mz)
+   box(mx,my+1.35,mz,10.6,2.55,.42,'#2253a0',a)
+   box(mx,my+2.68,mz,10.8,.14,.52,'#e5dfd4',a,lit,false)
+   sign(text,mx+.24*sa,my+1.45,mz+.24*ca,8.6,1.15,a,'#f4f7fc')
+  }
+  // Silver-grey metal double swing gates spanning the South Gate opening.
+  const [mx,mz]=at(0,0),my=level(mx,mz)
+  for(const ry of [.35,1.85])box(mx,my+ry,mz,10.6,.07,.12,'#c4cbd0',a,lit,false)
+  const prev=ornament;ornament=true
+  for(let u=-4.8;u<=4.8;u+=.48){
+   const [bx,bz]=at(u,0)
+   box(bx,my+1.1,bz,.045,1.5,.045,'#cbd2d6',a,lit,false)
+  }
+  ornament=prev
+ }
+}
 const flagX=425.6,flagZ=119
 disc(flagX,gateY+9.27,flagZ,.082,18.53,'#c8c9c1')
 box(flagX,gateY+.178,flagZ,1.71,.36,1.71,'#cbc1b0')
@@ -288,7 +417,8 @@ for(let i=0;i<ba.count;i++){
  ba.setXYZ(i,x,ba.getY(i)-x*.059,.36*sin(x*2.4)*(x/5.1))
 }
 banner.computeVertexNormals()
-const bannerMesh=mesh(banner,new T.MeshBasicMaterial({map:tex(flagCanvas),side:T.DoubleSide}),false,false)
+const flagTex=tex(flagCanvas)
+const bannerMesh=mesh(banner,new T.MeshLambertMaterial({map:flagTex,emissiveMap:flagTex,emissive:'#ffffff',emissiveIntensity:.16,side:T.DoubleSide}),false,false)
 bannerMesh.position.set(flagX,gateY+16.9,flagZ);bannerMesh.rotation.y=1.24
 
 for(let s of [-1,1]){
@@ -303,4 +433,25 @@ for(let s of [-1,1]){
    inst(leaf,lit,'#80974e',x+3.39*cos(a),gateY+.34,119+2.59*sin(a),.86,.47,.72)
   }
  }
+ // East gate vehicle barrier housings and striped arms (non-colliding so pedestrians pass freely).
+ const bx=gateX-1.6,bz=gateZ+s*18.6
+ box(bx,gateY+.52,bz,.38,1.04,.32,'#c93d2d')
+ box(bx,gateY+1.06,bz,.42,.08,.36,'#ece9e0')
+ for(let k=0;k<7;k++)box(bx,gateY+.86,bz-s*(.45+k*.56),.06,.09,.52,k%2?'#f4f2eb':'#d13627',0,lit,false)
 }
+// Cultural showcases along the east avenue and Hongyi square approach.
+for(const [x,z,a] of [[446,139.5,0],[468,98.5,PI],[64,218,-PI/2],[26,218,PI/2]]){
+ const y=level(x,z),f=frameAt(x,z,a)
+ for(const s of [-1,1])f(s*1.5,y+1.15,0,.1,2.3,.1,'#3d4950')
+ f(0,y+1.45,0,3.1,1.26,.16,'#2b404b')
+ f(0,y+1.45,.1,2.88,1.06,.04,'#f3efe3',lit,true)
+ f(-.7,y+1.48,.13,1.22,.76,.02,'#c24d39',lit,true)
+ f(.7,y+1.48,.13,1.22,.76,.02,'#266b76',lit,true)
+ f(0,y+2.22,.05,3.42,.13,.7,'#4a585e')
+ f(0,y+2.13,.13,2.6,.04,.06,'#fff4cf',bulbs,true)
+ uplights.push([x+.28*sin(a),y+1.45,z+.28*cos(a),3.5,2.1,a,'#ffd896'])
+}
+// Nighttime architectural uplights for East Gate plaque, Mingde, and Hongyi.
+uplights.push([gateX+1.4,gateY+1.4,gateZ,15,4.2,PI/2,'#ffc878'])
+uplights.push([242.6,23.5,119,16,18,PI/2,'#ffc374'],[323.5,26,83,12,20,PI/2,'#ffb86b'],[323.5,26,155,12,20,PI/2,'#ffb86b'])
+uplights.push([45,25,185.4,24,14,0,'#ffc97d'],[45,18.2,185.4,20,7,0,'#ffd79a'])

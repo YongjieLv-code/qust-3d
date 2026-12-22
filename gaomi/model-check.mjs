@@ -7,7 +7,7 @@ const test=read('walk-inspect.mjs')
 let src=read('campus.js')
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)))
 src=section('import * as T','const world=')+
-`const small=${process.argv.includes("--small")}, renderer={shadowMap:{},capabilities:{getMaxAnisotropy:()=>4}},world=null
+`const small=${process.argv.includes("--small")}, software=false, renderer={shadowMap:{},capabilities:{getMaxAnisotropy:()=>4}},world=null
 const stub=()=>{},ctx=new Proxy({canvas:{},createRadialGradient:()=>({addColorStop:stub})},{get:(o,k)=>o[k]||stub})
 const document={createElement:()=>({getContext:()=>ctx}),getElementById:()=>({style:{},classList:{remove:stub}}),body:{classList:{remove:stub}}}
 T.TextureLoader.prototype.load=()=>new T.Texture()
@@ -17,7 +17,7 @@ section('const scene=new','let renderer')+section('renderer.shadowMap.enabled','
 section('const stops=[','let focusSpot=')+
 section('const mapSpots=[]','const mapLabels=')+
 section('const starts=[','const body=document.body')+
-section('function clearControls','function releaseCursor')+
+section('const stickPad=', 'function walkPointerDown')+
 section('function spawn(info','function setMode')+
 section('function segmentDistance','// A short surface-dependent')+
 section('const walkers=[]','const crowd=')+
@@ -27,6 +27,18 @@ const qa={walkers,starts,walk,moveBy,spawn,freePoint,walkwayHeight,mapSpots,move
 const run=()=>{`+test.split('const reports=await p.evaluate(()=>{')[1].split('return reports')[0]+
 `return reports}
 const result=run()
+if(!interior(kongzi.x,kongzi.z,geo(3939))||interior(kongzi.x,kongzi.z,geo(3948)))
+ throw Error('Confucius statue must be in the M1 courtyard, outside the building')
+if(freePoint(kongzi.x,kongzi.z))throw Error('Missing statue collision')
+for(const [v,height] of [[5,0],[4.4,.16],[4,.32],[3.7,.48],[1.3,.48]]){
+ const [x,z]=m1.point(0,v)
+ if(!freePoint(x,z)||Math.abs(walkwayHeight(x,z)-height)>.001)throw Error('M1 step at '+v)
+}
+for(const [u,v] of [[0,m1.door],[-5.1,2.96],[5.1,2.96]]){
+ if(freePoint(...m1.point(u,v)))throw Error('M1 missing collision at '+[u,v])
+}
+const portalPoint=mapSpots.find(o=>o.id===3948)
+if(stops[portalPoint.n][1]!=='M1 · MAIN ENTRANCE'||starts.length!==stops.length)throw Error('M1 tour mapping')
 if(dormDoors.size!==12)throw Error("Expected 12 dormitories")
 for(const [id,{main,secondary}] of dormDoors){
  const spot=mapSpots.find(o=>o.id===id)

@@ -82,9 +82,17 @@ function canopy(type){
  t.colorSpace=T.SRGBColorSpace;t.anisotropy=2
  const m=new T.MeshLambertMaterial({map:t,side:T.DoubleSide,alphaTest:.38,shadowSide:T.DoubleSide})
  m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(-.16,.92,.04));')}
+ m.customProgramCacheKey=()=>'ls_canopy'
  return m
 }
 const woods=[0,1,2,3,4].map(canopy)
+for(const [ox,oy,oz,ang,k] of songlingShrubs){
+ const prev=ornament;ornament=true
+ const col=k%4?'#843934':'#6e2e2a'
+ inst(ball,lit,col,ox,oy+.62,oz,1.05,.62,.95,ang,0,0,false)
+ inst(ball,lit,'#974740',ox-.25,oy+.76,oz+.28,.72,.48,.68,ang,0,0,false)
+ ornament=prev
+}
 function tree(x,z,h=10,k=0){
  let a=range(0,PI),w=h*(k===4?.45:k===3?.58:range(.72,1)),c=new C().setScalar(range(.94,1.29))
  if(h<8)foliageKeepOut.push([x,z,w*.5+.68])
@@ -150,7 +158,7 @@ for(let s of [-1,1]){
   for(let k of [0,1,2])shrub(x+k*1.37,z+3.97*s,range(1.18,1.89),k?1:0)
  }
 }
-for(let [a,b] of [[422,78],[416,158],[401,54],[388,195],[480,66],[483,173]])tree(a,b,range(9.6,13.1),pick([0,2,4]))
+for(let [a,b] of [[422,78],[416,158],[409,52],[404,196],[480,66],[483,173]])tree(a,b,range(9.6,13.1),pick([0,2,4]))
 for(let [a,b,h] of [[26.5,194,14.7],[21.3,202.8,14.9],[63.5,198.4,16.1],[66.7,208.5,12.6]]){
  tree(a,b,h,4);tree(a+2.5,b+3.3,h*.59,3)
 }
@@ -212,6 +220,7 @@ function groundFinish(){
  s.vertexShader='varying vec2 geologyXZ;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n geologyXZ=transformed.xz;')
  s.fragmentShader='varying vec2 geologyXZ;\n'+noise+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n vec2 P=geologyXZ;\n float closeMask=1.-smoothstep(.13,1.4,max(length(dFdx(P)),length(dFdy(P))));\n float midNoise=.5+noise(P*12.)*.54+noise(P*2.8)*.13;\n diffuseColor.rgb*=mix(1.,midNoise,closeMask*.33);')
  }
+ m.customProgramCacheKey=()=>'ls_ground'
  return m
 }
 const ground=mesh(groundGeometry,groundFinish(),false,true)

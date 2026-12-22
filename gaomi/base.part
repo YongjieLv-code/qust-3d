@@ -1,31 +1,46 @@
 import * as T from "three"
+import {deviceProfile,createRenderQuality} from '../shared/render-quality.mjs'
 import {Reflector} from 'three/addons/objects/Reflector.js'
+import {enhanceSurface,enhanceWindow,createShadowFocuser,computeSolarPosition,formatHour} from '../shared/shading.mjs'
 const $=id=>document.getElementById(id), V=T.Vector3, C=T.Color, PI=Math.PI, TAU=2*PI, sin=Math.sin,cos=Math.cos, clamp=T.MathUtils.clamp, mix=T.MathUtils.lerp
-const world=$('world'), mobile=innerWidth<750, small=mobile || (navigator.deviceMemory||8)<5
+const world=$('world')
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(44,1,.65,6500)
-let renderer
+let renderer,contextLost=false
 try {renderer=new T.WebGLRenderer({canvas:world,antialias:true,alpha:false,powerPreference:'high-performance'})}
 catch(e){$('loader').innerText='请使用支持 WebGL 2 的浏览器，并开启图形加速。';throw e}
+const {small,software}=deviceProfile(renderer)
+world.addEventListener('webglcontextlost',e=>{
+ e.preventDefault();contextLost=true
+ let tip=$('glLost');if(!tip){tip=document.createElement('div');tip.id='glLost';tip.style.cssText='position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(12,33,52,.86);color:#fff;font:500 15px/1.6 system-ui,sans-serif;text-align:center;padding:24px';tip.innerHTML='<div>三维画面因切换应用暂时挂起，正在尝试恢复…</div><button type="button" style="padding:8px 18px;border:0;border-radius:999px;background:#fff;color:#0c2134;font-weight:600;cursor:pointer">重新加载场景</button>';tip.querySelector('button').onclick=()=>location.reload();document.body.append(tip)}
+},false)
+world.addEventListener('webglcontextrestored',()=>{
+ contextLost=false;$('glLost')?.remove()
+ renderer.shadowMap.needsUpdate=true;dirty=true;reflectionInvalid=true;lastPose=[]
+},false)
 renderer.shadowMap.enabled=true
+const renderQuality=createRenderQuality({small,software})
 renderer.shadowMap.type=T.PCFSoftShadowMap
 renderer.shadowMap.autoUpdate=false
+renderer.toneMapping=T.ACESFilmicToneMapping
+renderer.toneMappingExposure=1.08
 const sun=new T.DirectionalLight(),hemi=new T.HemisphereLight()
 scene.add(sun,hemi,sun.target);sun.castShadow=true
 sun.target.position.set(-68,0,-127)
-const size=small?2048:4096
+const size=renderQuality.shadowSize
 sun.shadow.mapSize.set(size,size);Object.assign(sun.shadow.camera,{left:-586,right:586,top:561,bottom:-561,near:5,far:2000})
 sun.shadow.bias=-.00009;sun.shadow.normalBias=.31
+const updateShadow=createShadowFocuser(sun,{cx:-68,cy:0,cz:-127,left:-586,right:586,top:561,bottom:-561},size,renderer,small)
 scene.fog=new T.FogExp2(0xc5ebfa,.00145)
 let seed=127821, rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296),range=(lo,hi)=>mix(lo,hi,rand()),pick=a=>a[Math.floor(rand()*a.length)]
 const canvas=(w,h=w)=>{let c=document.createElement('canvas');c.width=w;c.height=h;return c.getContext('2d')}
-const tex=ctx=>{let t=new T.CanvasTexture(ctx.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());return t}
+const tex=ctx=>{let t=new T.CanvasTexture(ctx.canvas);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(small?4:8,renderer.capabilities.getMaxAnisotropy());return t}
 const mesh=(g,m,casts=true,receive=true)=>{const o=new T.Mesh(g,m);scene.add(o);o.castShadow=casts;o.receiveShadow=receive;return o}
 const dimWin=new T.MeshLambertMaterial()
 const lit=new T.MeshLambertMaterial(),lightWin=new T.MeshLambertMaterial(), bulbs=new T.MeshBasicMaterial()
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,28,16), rock=new T.DodecahedronGeometry(1),cyl=new T.CylinderGeometry(1,1,1,36),pine=new T.ConeGeometry(1,1,8),leaf=new T.IcosahedronGeometry(1,0)
 const groups=new Map(), dummy=new T.Object3D()
 camera.layers.enable(1)
-const detailTiles=[]
+const detailTiles=[],uplights=[]
 let ornament=false
 function updateDistanceBands(){
  const p=camera.position
@@ -80,7 +95,8 @@ float fbm(vec2 p){float v=.0;float a=.52;for(int i=0;i<5;i++){v+=a*noise(p);p=ma
 import plan from './plan.json'
 const skyMap=new T.TextureLoader().load('data:image/webp;base64,__SKY__',()=>{dirty=true;lastPose=[]})
 skyMap.colorSpace=T.SRGBColorSpace;skyMap.wrapS=T.RepeatWrapping
-const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},sunDir:{value:new V()}}
+const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},roomGlow:{value:0},sunTint:{value:new C('#fff2dc')},sunDir:{value:new V()}}
+enhanceSurface(lit,skyU,{grain:.04,ao:.13,eaveAO:.15,aoY:0,aoSpan:2.1,sheen:.08,key:'gm_lit',software})
 const sky=mesh(new T.SphereGeometry(5400,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:`
 varying vec3 dir;
 void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
@@ -97,8 +113,10 @@ void main(){
  vec3 photo=texture2D(env,vec2(atan(v.z,v.x)/6.283185+.19,.5+asin(h)/3.141592)).rgb;
  photo=mix(horizon,photo*vec3(.97,1.24,1.48),smoothstep(-.04,.10,h));
  col=mix(col,photo,.88*(1.-smoothstep(0.,.13,night)));
- col+=night*step(.998,hash(floor(v.xy*600.)))*smoothstep(.08,.45,h)*.85;
+ vec2 sUV=vec2(atan(v.z,v.x)*190.,asin(h)*190.);
+ col+=night*step(.993,hash(floor(sUV)))*smoothstep(.22,.04,length(fract(sUV)-.5))*smoothstep(.08,.42,h)*.95;
  gl_FragColor=vec4(col,1.);
+ #include <tonemapping_fragment>
  #include <colorspace_fragment>
 }`}),false,false);sky.frustumCulled=false;sky.renderOrder=8
 // Static ground artwork is baked once, including contact shadows.
@@ -113,7 +131,7 @@ function line(points,width,color,closed=false){
 function curve(points,n=60,loop=false){return new T.CatmullRomCurve3(points.map(([x,z])=>new V(x,0,z)),loop).getPoints(n).map(v=>[v.x,v.z])}
 G.lineJoin='round';G.lineCap='round'
 rect(-68,-138,1024,1024,'#8b975d')
-for(let i=0;i<13000;i++)circle(range(-580,444),range(-650,374),range(1,18),pick(['#59892d12','#35652c14','#f1d76516','#c6de5524']))
+if(bakeGround){for(let i=0;i<13000;i++)circle(range(-580,444),range(-650,374),range(1,18),pick(['#59892d12','#35652c14','#f1d76516','#c6de5524']))}else{seed=545743213}
 function path(pts,w=5,color='#e9dfc7'){line(pts,w+1.3,'#8e9a75');line(pts,w+.64,'#faf2dd');line(pts,w,color)}
 function road(pts,w=10,dash=false){
  line(pts,w+4.4,'#e0d9c6');line(pts,w+1,'#f4ecd5');line(pts,w,'#929b9f')

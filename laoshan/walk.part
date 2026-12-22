@@ -60,6 +60,7 @@ function spawn(info,spot=null){
 function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
+ if(on)cancelPhotoPick()
  stop();cancelView();clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)

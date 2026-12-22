@@ -13,6 +13,7 @@ stops.forEach(([name,en,v,p],i)=>{
 function preset(i){
  if(focusView&&i===index&&i!==stops.length-1)return [...focusView]
  let v=[...stops[i][2]]
+ if(stops[i][1]==='CONFUCIUS STATUE')return v
  if(i===stops.length-1){if(innerWidth<innerHeight)v[4]=-.055;v[3]*=clamp(1.05*innerHeight/innerWidth,1,2.68);return v}
  if(innerWidth<innerHeight){
   v[3]*=Math.min(1.75,Math.pow(innerHeight/innerWidth,.72)*1.12)
@@ -21,7 +22,20 @@ function preset(i){
  }
  return v
 }
-let state=preset(0),goal=state.slice(),lastPose=[]
+const initialStop=location.hash==='#confucius'?stops.findIndex(s=>s[1]==='CONFUCIUS STATUE'):0
+const sharedView=(()=>{
+ const m=location.hash.match(/^#v=([-\d.,]+)$/)
+ if(!m)return null
+ const a=m[1].split(',').map(Number)
+ if(a.length<6||a.slice(0,6).some(n=>!Number.isFinite(n)))return null
+ if(Math.abs(a[0])>3000||Math.abs(a[2])>3000||a[3]<3||a[3]>4500||a[5]<-.2||a[5]>1.55)return null
+ if(a.length>=7&&Number.isFinite(a[6])){
+  if(a[6]>=5&&a[6]<=23)setSunHour(a[6])
+  else timeOfDay(clamp(Math.round(a[6]),0,2))
+ }
+ return a.slice(0,6)
+})()
+let state=sharedView||preset(initialStop),goal=state.slice(),lastPose=[]
 function setPlay(active){
  playing=active;elapsed=0
  $('play').innerHTML=active?icon('pause')+'暂停导览':icon('play')+'自动导览'
@@ -52,7 +66,8 @@ function select(i,auto=false,init=false){
  $('meter').style.setProperty('--progress',(index+1)*100/stops.length+'%')
  buttons.forEach((el,j)=>el.classList.toggle('active',index===j))
 }
-select(0,false,true)
+select(initialStop,false,true)
+if(sharedView)focusView=sharedView.slice()
 $('play').onclick=()=>{
  if(playing){
   paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
@@ -68,7 +83,7 @@ $('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
 $('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=!showPins;lastPose=[]}
 $('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
 $('places').querySelector('button').onclick=()=>{$('places').hidden=true}
-const modalOpen=()=>$('atlas').open||$('about').open||$('project').open
+const modalOpen=()=>$('atlas').open||$('about').open||$('project').open||$('album').open
 function bindModal(id,btn){
  const d=$(id);$(btn).onclick=()=>{if(walk.active)releaseCursor();stop();d.showModal()}
  d.querySelector('button').onclick=()=>d.close()
@@ -83,8 +98,9 @@ window.onkeydown=e=>{
  if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
  const key=e.key.toLowerCase()
  if(key===' '&&e.target.closest('#places'))return
- let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','-':'zout'})[key]
+ let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','=':'zin','-':'zout'})[key]
  if(action){e.preventDefault();$(action).click()}
+ if(['1','2','3'].includes(key)){e.preventDefault();timeOfDay(Number(key)-1)}
  if(key==='escape')stop()
 }
 const blockers=buildingSolids
@@ -105,7 +121,7 @@ function occluded(to){
 const tmp=new V()
 let pinWidthsReset=true
 function markers(){
- if(!showPins)return
+ if(!showPins)return photoMarkers([])
  let busy=[]
  const W=innerWidth,H=innerHeight,near=W<620
  if(pinWidthsReset){for(const {el} of pins)pinWidths.set(el,el.offsetWidth||92);pinWidthsReset=false}
@@ -122,8 +138,8 @@ function markers(){
   if(ok){el.style.transform='translate3d('+x.toFixed(1)+'px,'+(y-22).toFixed(1)+'px,0) translate(-50%,-100%)';busy.push([x,y,w])}
   el.style.visibility=ok?'visible':'hidden'
  }
+ photoMarkers(busy)
 }
-let quality=software?.53:1,stableWindows=0
 const viewFloor=(x,z)=>level(x,z)+2
 function resize(){
  pinWidthsReset=true
@@ -131,18 +147,17 @@ function resize(){
  camera.fov=walk.active?(camera.aspect<1?77:clamp(2*Math.atan(1.047/camera.aspect)*180/PI,55,74)):(camera.aspect<1?50:44)
  camera.updateProjectionMatrix()
 
- const ratio=Math.min(lowRes?1.25:Infinity,Math.min(devicePixelRatio,software?1:1.85,Math.sqrt(3400000/(innerWidth*innerHeight)))*quality)
- if(renderer.getPixelRatio()!==ratio||world.width!==Math.floor(innerWidth*ratio)||world.height!==Math.floor(innerHeight*ratio))
-  renderer.setDrawingBufferSize(innerWidth,innerHeight,ratio)
+ renderQuality.resetSamples()
+ renderQuality.resize(renderer,world,lowRes)
  lastPose=[]
 }
 window.addEventListener('resize',()=>{cancelView();resize()})
 
-let last=0,measure=0,frames=0,lastDraw=0
+let last=0,lastDraw=0
 function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
- if(document.hidden||modalOpen())return
+ if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
  gestureFrame()
  let moved
  if(walk.active)moved=updateWalk(dt,now)
@@ -161,8 +176,9 @@ function frame(now){
  }
  moved=state.some((v,i)=>lastPose[i]!==v)
  }
- if(!moved&&!renderer.shadowMap.needsUpdate&&!$('loader'))return
- if(!moved&&(!dirty||!renderer.shadowMap.needsUpdate)&&now-lastDraw<(quality<.8?80:37))return
+ const loading=$('loader')
+ if(renderQuality.sample(now,moved&&!loading))renderQuality.resize(renderer,world,lowRes)
+ if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!renderQuality.animationDue(now-lastDraw,pondInView))return
  if(moved){
   if(!walk.active){
   const [x,y,z,r,a,e]=state
@@ -175,16 +191,13 @@ function frame(now){
   markers()
   }
   updateDistanceBands()
+  if(walk.active)updateShadow(true,walk.x,walk.floor,walk.z,0)
+  else updateShadow(false,state[0],state[1],state[2],state[3])
  }
-
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
+ pondInView=false
+ pondClock.value=now*.001
  renderer.render(scene,camera);lastDraw=now
- if(!software&&moved&&dt>0&&dt<.15&&!$('loader')){measure+=dt;frames++
- if(frames>=55){const fps=frames/measure;frames=measure=0
-  stableWindows=fps>=57?stableWindows+1:0
-  const q=fps<36?Math.max(.73,quality-.09):stableWindows>=3?Math.min(1,quality+.045):quality
-  if(q!==quality){quality=q;stableWindows=0;resize()}
- }}
- if($('loader')&&woods.every(m=>m.map.image)&&skyMap.image)$('loader').remove()
+ loading?.remove()
 }
 requestAnimationFrame(frame)

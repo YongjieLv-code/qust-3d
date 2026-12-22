@@ -1,0 +1,681 @@
+// Shared real-photo layer. It has its own visibility and never changes the tour stops.
+import photoCampuses from '../shared/campuses.json'
+const {photoMarkers,cancelPhotoPick}=(()=>{
+ const campus=document.body.dataset.campus
+ const {name:campusName,example}=photoCampuses[campus]
+ const receiptKey=campus+'.latestSubmission'
+ const reviewLink=location.hash.match(/^#review(?:\/(\w+)\/([a-f0-9-]{36}))?$/)
+ const spotLink=location.hash.match(/^#spot=([a-f0-9-]{36})$/)
+ let filter=Object.hasOwn(photoCampuses,reviewLink?.[1])?reviewLink[1]:'all'
+ let requestedPost=reviewLink?.[2]
+ const dialog=$('album'),host=$('albumBody'),bar=$('pickBar'),layer=$('photoLayer')
+ const online=location.protocol==='http:'||location.protocol==='https:'
+ const cameraIcon='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>'
+ const create=(tag,cls='',text='')=>{
+  const el=document.createElement(tag)
+  el.className=cls;el.textContent=text
+  return el
+ }
+ const button=(text,fn,cls='soft')=>{
+  const el=create('button',cls,text)
+  el.type='button';el.onclick=fn
+  return el
+ }
+ const line=(...els)=>{const row=create('div','photoRow');row.append(...els);return row}
+ const pic=(id,thumb=true)=>{
+  const img=create('img')
+  img.alt=thumb?'照片缩略图':'实景照片'
+  img.loading=thumb?'lazy':'eager'
+  img.src='/api/photos/'+id+(thumb?'/thumb':'')
+  return img
+ }
+ let toastTimer
+ function showToast(text,ms=2800){
+  let el=$('toast')
+  if(!el){el=create('output');el.id='toast';el.setAttribute('role','status')}
+  ;(dialog.open?dialog:document.body).append(el)
+  el.textContent=text
+  el.classList.add('show')
+  clearTimeout(toastTimer)
+  toastTimer=setTimeout(()=>el.classList.remove('show'),ms)
+ }
+ async function copyText(text,okMsg){
+  try{await navigator.clipboard.writeText(text);showToast(okMsg);return true}
+  catch{
+   const ta=create('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0'
+   ;(dialog.open?dialog:document.body).append(ta);ta.select()
+   let ok=false
+   try{ok=document.execCommand('copy')}catch{}
+   ta.remove()
+   showToast(ok?okMsg:'请长按或手动复制地址栏链接')
+   return ok
+  }
+ }
+ function askConfirm(message,confirmLabel,onConfirm,anchorEl){
+  host.querySelector('.photoPrompt')?.remove()
+  const box=create('div','photoPrompt')
+  box.append(create('strong','',message),line(
+   button('取消',()=>box.remove()),
+   button(confirmLabel,async()=>{box.remove();await onConfirm()},'danger')
+  ))
+  if(anchorEl)anchorEl.after(box);else host.append(box)
+  box.scrollIntoView({block:'nearest'})
+ }
+ function askReason(message,placeholder,submitLabel,onSubmit,anchorEl){
+  host.querySelector('.photoPrompt')?.remove()
+  const box=create('div','photoPrompt')
+  const area=create('textarea');area.maxLength=180;area.placeholder=placeholder;area.setAttribute('aria-label',message)
+  box.append(create('strong','',message),area,line(
+   button('取消',()=>box.remove()),
+   button(submitLabel,async()=>{
+    const val=area.value.trim()
+    if(!val){error('请先填写说明内容');area.focus();return}
+    error('');box.remove();await onSubmit(val)
+   },'primary')
+  ))
+  if(anchorEl)anchorEl.after(box);else host.append(box)
+  box.scrollIntoView({block:'nearest'});area.focus()
+ }
+ {
+  const home=document.createElement('a')
+  home.href=online?'/':'../index.html';home.id='homeLink';home.title='返回首页';home.setAttribute('aria-label',home.title)
+  home.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/></svg>'
+  $('campus').prepend(home)
+  if(online&&!reviewLink)try{localStorage.setItem('qust.lastCampus',campus)}catch{}
+ }
+ const error=msg=>{$('albumError').textContent=msg}
+ const entry=button('',list,'glass')
+ entry.id='photoBtn';entry.innerHTML=cameraIcon+'<span>实景</span>'
+ entry.title=campusName+'校区实景相册';entry.setAttribute('aria-label','实景相册')
+ $('mapBtn').before(entry)
+ let spots=[],visible=true,active='',draft=null,picking=false,sending=false,sequence=0
+ let pins3d=[],previews=[],returnTo=null
+ const vec=new V()
+ function photoMarkers(busy){
+  const W=innerWidth,H=innerHeight
+  for(const {el,pt,id} of pins3d){
+   vec.copy(pt).project(camera)
+   const x=(1+vec.x)*W/2,y=(1-vec.y)*H/2-24
+   const focus=id===active||!id
+   const ok=(visible||focus)&&vec.z<1&&vec.z>0&&x>18&&x<W-18&&y>18&&y<H-16&&
+    (focus||(y>(W<780?117:105)&&y<H-95&&!(x>W-100&&y>H-480)&&
+    !busy.some(([u,v,r])=>Math.abs(y-v)<43&&Math.abs(x-u)<r/2+24)&&!occluded(pt)))
+   el.hidden=!ok
+   if(ok){
+    el.style.transform='translate3d('+x.toFixed(1)+'px,'+y.toFixed(1)+'px,0) translate(-50%,-50%)'
+    busy.push([x,y,34])
+   }
+  }
+ }
+ function paint(){
+  layer.replaceChildren()
+  const items=(draft?[{...draft,title:'当前选点',id:null}]:[]).concat(spots)
+  pins3d=items.map(s=>{
+   const el=button('',()=>detail(s),'cameraPin')
+   el.title=s.title;el.setAttribute('aria-label',s.title+' · 实景');el.innerHTML=cameraIcon
+   if(!s.id){el.disabled=true;el.classList.add('pendingPin')}
+   if(s.id===active)el.classList.add('focusedPin')
+   layer.append(el)
+   return {el,pt:new V(...s.position),id:s.id}
+  })
+  pins3d.sort((a,b)=>Number(!b.id||b.id===active)-Number(!a.id||a.id===active))
+  if(!walk.active)markers()
+ }
+ function clearPreviews(){
+  previews.forEach(url=>URL.revokeObjectURL(url));previews=[]
+ }
+ function close(){
+  if(sending)return
+  sequence++;dialog.close();draft=null;clearPreviews();paint()
+ }
+ $('albumClose').onclick=close
+ dialog.oncancel=e=>{
+  e.preventDefault()
+  if(dialog.classList.contains('expanded')){dialog.classList.remove('expanded');return}
+  close()
+ }
+ function page(title,cls=''){
+  sequence++
+  if($('archCard')&&!$('archCard').hidden)$('archClose').click()
+  clearPreviews()
+  stop();goal=state.slice()
+  $('albumTitle').textContent=title;host.replaceChildren();error('')
+  dialog.className='glass '+cls
+  if(!dialog.open)dialog.showModal()
+  dialog.scrollTop=0
+  return sequence
+ }
+ async function api(path,data){
+  const options=data?{method:'POST',headers:{'X-QUST':campus,'Content-Type':'application/json'},body:JSON.stringify(data)}:{}
+  const res=await fetch('/api/'+path,options)
+  if(res.status===401)throw Object.assign(new Error((await res.json()).error),{login:true})
+  if(!res.headers.get('content-type')?.includes('application/json'))throw new Error('实景服务未连接，请通过项目服务访问')
+  const result=await res.json()
+  if(!res.ok)throw Error(result.error)
+  return result
+ }
+ const getSpots=()=>api('spots?campus='+campus)
+ function cancelPhotoPick(){
+  picking=false;bar.hidden=true
+  document.body.classList.remove('photoPicking')
+  draft=null;returnTo=null;paint()
+ }
+ function pick(fn,back){
+  close();active='';picking=true;returnTo=fn
+  if(typeof toggleOrbit==='function')toggleOrbit(false)
+  document.body.classList.add('photoPicking')
+  bar.hidden=false;bar.firstChild.textContent='点选校内建筑或地面'
+  $('endPick').textContent='取消'
+  $('endPick').onclick=()=>{cancelPhotoPick();back()}
+ }
+ onSceneTap=(x,y)=>{
+  if(!picking)return
+  const pt=anchorAt(x,y,camera,true)
+  if(!pt||!interior(pt.x,pt.z,boundary)){
+   bar.firstChild.textContent='请点选校内建筑或地面';return
+  }
+  const done=returnTo
+  cancelPhotoPick()
+  draft={position:pt.toArray(),view:state.slice()}
+  paint();done(draft)
+  dialog.classList.toggle('albumLeft',x>innerWidth/2)
+ }
+ window.addEventListener('keydown',e=>{
+  if(!bar.hidden&&!dialog.open){
+   if(e.key==='Escape'){$('endPick').click();e.preventDefault()}
+   e.stopImmediatePropagation()
+  }
+ },true)
+ function spotPose(s){
+  // A landscape selection can fall outside the narrower portrait view.
+  const pose=[...s.view],test=camera.clone()
+  viewPose(test,pose)
+  const dest=new V(...s.position),projected=dest.clone().project(test)
+  if(Math.abs(projected.x)>.85||Math.abs(projected.y)>.7||projected.z>1){
+   const offset=test.position.clone().sub(dest)
+   pose.splice(0,6,...s.position,Math.max(12,offset.length()),Math.atan2(offset.x,offset.z),
+    Math.atan2(offset.y,Math.hypot(offset.x,offset.z)))
+  }
+  return pose
+ }
+ function locate(s,back){
+  close();active=s.id||'';visible=true
+  if(back){
+   draft=s;bar.hidden=false;bar.firstChild.textContent='核对投稿位置'
+   $('endPick').textContent='返回审核'
+   $('endPick').onclick=()=>{cancelPhotoPick();back()}
+  }
+  paint();travel(spotPose(s),1.1)
+ }
+ function rowFor(s,open){
+  const b=button('',open,'albumItem')
+  b.append(pic(s.photos[0]),create('strong','',s.title),create('small','',s.photos.length+' 张'))
+  return b
+ }
+ async function list(){
+  cancelPhotoPick()
+  const n=page(campusName+' · 实景相册')
+  if(!online){
+   host.append(create('p','','离线版可继续漫游。请先在项目目录运行 npm start，再进入在线版查看和投稿。'))
+   const link=create('a','','进入本机实景相册 →');link.href='http://127.0.0.1:3310/'+campus+'#photos';host.append(link)
+   return
+  }
+  const msg=create('p','','正在读取实景照片…')
+  host.append(msg)
+  try{
+   const data=await getSpots()
+   if(n!==sequence)return
+   spots=data;paint();msg.remove()
+   const toggle=button('',()=>{visible=!visible;active='';setToggle();paint()})
+   function setToggle(){toggle.textContent=visible?'隐藏图标':'显示图标'}
+   setToggle()
+   host.append(line(button('＋ 新增地点',()=>pick(pos=>compose(pos),list),'primary'),toggle,button('刷新',list)))
+   if(!spots.length){
+    const empty=create('div','emptyAlbum')
+    empty.innerHTML=cameraIcon
+    empty.append(create('strong','','还没有公开的实景照片'),create('p','','点「新增地点」，在校园里标出你拍照的位置。审核通过后，大家就能看到照片。'))
+    host.append(empty)
+   }else{
+    const listBox=create('div','albumList')
+    const draw=q=>{
+     const term=q.trim().toLowerCase()
+     listBox.replaceChildren()
+     const matched=term?spots.filter(s=>(s.title+' '+(s.description||'')).toLowerCase().includes(term)):spots
+     if(!matched.length)listBox.append(create('p','','没有匹配的实景地点'))
+     for(const s of matched)listBox.append(rowFor(s,()=>detail(s)))
+    }
+    if(spots.length>=3){
+     const search=create('input','photoSearch')
+     search.type='search';search.placeholder='搜索地点名称或说明…';search.setAttribute('aria-label','搜索实景地点')
+     search.oninput=()=>draw(search.value)
+     host.append(search)
+    }
+    draw('')
+    host.append(listBox)
+   }
+   host.append(line(button('查询投稿',()=>statusPage(),'link'),button('管理审核',admin,'link')))
+  }catch(e){msg.textContent='请通过 npm start 启动的'+campusName+'校区页面访问实景相册。';host.append(button('重试',list));error(e.message)}
+ }
+ function gallery(ids,start=0,onChange=null){
+  const photo=pic(ids[start],false),count=create('b'),strip=create('div','strip')
+  const box=create('div','photoGallery')
+  let current=start,swipedAt=0
+  function show(i){
+   current=(i+ids.length)%ids.length
+   photo.src='/api/photos/'+ids[current]
+   count.textContent=(current+1)+' / '+ids.length
+   Array.from(strip.children).forEach((el,k)=>el.classList.toggle('chosen',k===current))
+   onChange?.(ids[current],current)
+  }
+  ids.forEach((id,i)=>{const b=button('',()=>show(i));b.append(pic(id));strip.append(b)})
+  show(start)
+  photo.onclick=()=>{if(performance.now()-swipedAt>260)dialog.classList.toggle('expanded')}
+  photo.title='点击放大或还原'
+  let swipeX=null
+  photo.addEventListener('touchstart',e=>{if(e.touches.length===1)swipeX=e.touches[0].clientX;else swipeX=null},{passive:true})
+  photo.addEventListener('touchcancel',()=>{swipeX=null},{passive:true})
+  photo.addEventListener('touchend',e=>{
+   if(swipeX===null||ids.length<2){swipeX=null;return}
+   const dx=e.changedTouches[0].clientX-swipeX;swipeX=null
+   if(Math.abs(dx)>45){swipedAt=performance.now();show(current+(dx<0?1:-1))}
+  },{passive:true})
+  box.dataset.nav='1'
+  box.addEventListener('photo-step',e=>show(current+e.detail))
+  box.append(photo)
+  if(ids.length>1)box.append(line(button('上一张',()=>show(current-1)),count,button('下一张',()=>show(current+1))),strip)
+  host.append(box)
+  return ()=>ids[current]
+ }
+ dialog.addEventListener('keydown',e=>{
+  if(e.target.matches('input,textarea,select'))return
+  const g=host.querySelector('.photoGallery[data-nav]')
+  if(!g)return
+  if(e.key==='ArrowLeft'){e.preventDefault();g.dispatchEvent(new CustomEvent('photo-step',{detail:-1}))}
+  else if(e.key==='ArrowRight'){e.preventDefault();g.dispatchEvent(new CustomEvent('photo-step',{detail:1}))}
+ })
+ function editPublished(s){
+  const draftSpot={id:s.id,campus:s.campus,title:s.title,description:s.description||'',position:s.position.slice(),view:s.view.slice()}
+  let moved=false
+  const render=()=>{
+   page(photoCampuses[s.campus].name+' · 编辑公开地点','moderation')
+   const title=input('公开标题',draftSpot.title,45)
+   title.oninput=()=>draftSpot.title=title.value
+   const note=input('公开说明',draftSpot.description,300,'textarea')
+   note.oninput=()=>draftSpot.description=note.value
+   if(s.campus===campus){
+    host.append(line(
+     create('small','',moved?'已更新校内落点':'当前使用原落点'),
+     button('修正落点',()=>pick(p=>{Object.assign(draftSpot,p);moved=true;render()},render),'link')
+    ))
+   }else{
+    host.append(create('small','','如需修正落点，请切换到'+photoCampuses[s.campus].name+'校区后台操作。'))
+   }
+   host.append(line(
+    button('返回',()=>detail(s,true)),
+    button('保存修改',async()=>{
+     if(!draftSpot.title.trim())return error('请填写公开标题')
+     const payload={id:draftSpot.id,campus:draftSpot.campus,title:draftSpot.title,description:draftSpot.description}
+     if(moved){payload.position=draftSpot.position;payload.view=draftSpot.view}
+     await action('edit-spot',payload)
+    },'primary')
+   ))
+  }
+  render()
+ }
+ function detail(s,manage=false){
+  if(picking||walk.active)return
+  page(manage?photoCampuses[s.campus].name+' · '+s.title:s.title)
+  let coverBtn=null
+  const syncCover=id=>{
+   if(!coverBtn)return
+   const isCover=id===s.photos[0]
+   coverBtn.textContent=isCover?'✓ 当前封面':'设为封面'
+   coverBtn.disabled=isCover
+  }
+  const current=gallery(s.photos,0,manage?syncCover:null)
+  if(s.description)host.append(create('p','',s.description))
+  if(manage){
+   const hide=whole=>askConfirm(
+    whole?'确认下架整个相册并删除全部照片？':'确认下架并删除这一张照片？',
+    whole?'确认下架相册':'确认下架此图',
+    ()=>action('hide',{whole,id:whole?s.id:current()})
+   )
+   coverBtn=button('',()=>action('edit-spot',{id:s.id,campus:s.campus,cover:current()}))
+   syncCover(current())
+   host.append(
+    line(button('返回',admin),button('编辑信息',()=>editPublished(s)),coverBtn),
+    line(button('下架此图',()=>hide(false),'danger'),button('下架相册',()=>hide(true),'danger'))
+   )
+  }else{
+   const shareSpot=()=>{
+    const link=(online?location.origin+'/'+campus:location.href.split('#')[0])+'#spot='+s.id
+    try{history.replaceState(null,'','#spot='+s.id)}catch{}
+    copyText(link,'已复制「'+s.title+'」分享链接')
+   }
+   host.append(line(button('定位视角',()=>locate(s)),button('补充照片',()=>compose(null,s),'primary')),
+    line(button('全部地点',list,'link'),button('分享地点',shareSpot,'link'),button('反馈此图',()=>{
+     askReason('请说明这张照片的问题（180 字以内）','例如：地点不符、含车牌或隐私信息…','提交反馈',async reason=>{
+      try{await api('report',{id:current(),reason});error('已提交反馈，感谢提醒')}catch(e){error(e.message)}
+     })
+    },'link')))
+  }
+ }
+ function input(label,value,max,kind='input'){
+  const container=create('label','photoField',label)
+  const control=create(kind)
+  control.value=value;control.maxLength=max;control.setAttribute('aria-label',label)
+  container.append(control);host.append(container)
+  return control
+ }
+ async function shrinkPhoto(file){
+  if(file.size<360000||typeof createImageBitmap!=='function')return file
+  let bmp
+  try{
+   try{bmp=await createImageBitmap(file,{imageOrientation:'from-image'})}
+   catch{bmp=await createImageBitmap(file)}
+   const long=Math.max(bmp.width,bmp.height)
+   const scale=long>1920?1920/long:1
+   const w=Math.max(1,Math.round(bmp.width*scale)),h=Math.max(1,Math.round(bmp.height*scale))
+   const cv=document.createElement('canvas');cv.width=w;cv.height=h
+   const ctx=cv.getContext('2d')
+   ctx.drawImage(bmp,0,0,w,h)
+   const encode=type=>new Promise(r=>cv.toBlob(r,type,.85))
+   let out=await encode('image/webp')
+   if(!out||out.type!=='image/webp'){
+    if(file.type==='image/png'||file.type==='image/webp'){
+     ctx.fillStyle='#ffffff';ctx.fillRect(0,0,w,h);ctx.drawImage(bmp,0,0,w,h)
+    }
+    out=await encode('image/jpeg')
+   }
+   if(out&&out.size>0&&(out.size<file.size*.95||file.size>10485760)){
+    const ext=out.type==='image/webp'?'.webp':'.jpg'
+    return new File([out],file.name.replace(/\.[^.]+$/,'')+ext,{type:out.type})
+   }
+  }catch{}finally{bmp?.close?.()}
+  return file
+ }
+ function upload(form,progress){
+  return new Promise((resolve,reject)=>{
+   const xhr=new XMLHttpRequest()
+   xhr.open('POST','/api/submissions')
+   xhr.setRequestHeader('X-QUST',campus)
+   xhr.responseType='json';xhr.timeout=120000
+   xhr.upload.onprogress=e=>{
+    if(e.lengthComputable)progress.textContent=e.loaded===e.total?'正在处理照片…':'上传中 '+Math.floor(100*e.loaded/e.total)+'%'
+   }
+   xhr.onload=()=>xhr.status>=200&&xhr.status<300?resolve(xhr.response):reject(Error(xhr.response?.error||'提交失败，请重试'))
+   xhr.onerror=xhr.ontimeout=()=>reject(Error('连接中断，请重试'))
+   xhr.send(form)
+  })
+ }
+ function compose(pos,target,form={title:'',description:'',files:[],consent:false}){
+  page(campusName+' · '+(target?'补充照片':'新建实景标注'))
+  if(pos){
+   draft=pos;paint()
+   host.append(line(create('small','','已选定校内位置'),button('重新选点',()=>pick(p=>compose(p,null,form),()=>compose(pos,null,form)),'link')))
+   const nearby=spots.find(s=>new V(...s.position).distanceTo(new V(...pos.position))<12)
+   if(nearby)host.append(button('附近已有「'+nearby.title+'」，改为补图',()=>{draft=null;paint();compose(null,nearby,form)},'nearby'))
+   const title=input('地点名称',form.title,45)
+   title.placeholder='例如，'+example
+   title.oninput=()=>form.title=title.value
+  }else host.append(create('strong','',target.title))
+  const note=input(target?'给审核员的说明（选填）':'地点说明（选填）',form.description,300,'textarea')
+  note.oninput=()=>form.description=note.value
+  const file=create('input');file.type='file';file.accept='image/jpeg,image/png,image/webp';file.multiple=true
+  file.hidden=true;file.id='photoFiles'
+  const tray=create('div','strip')
+  const choose=button('＋ 选择照片',()=>file.click(),'fileChoice')
+  function preview(){
+   tray.replaceChildren();clearPreviews()
+   form.files.forEach((f,i)=>{
+    const url=URL.createObjectURL(f);previews.push(url)
+    const b=button('',()=>{form.files.splice(i,1);preview()})
+    const img=create('img');img.src=url;img.alt=f.name
+    b.title='移除 '+f.name;b.append(img,create('span','','×'));tray.append(b)
+   })
+   choose.textContent=form.files.length?'＋ 继续添加（'+form.files.length+'/6）':'＋ 选择照片'
+   choose.disabled=form.files.length>=6
+  }
+  file.onchange=()=>{
+   const all=[...form.files,...file.files]
+   file.value=''
+   if(all.length>6)return error('最多上传 6 张照片')
+   const huge=all.findIndex(f=>f.size>26214400)
+   if(huge>=0)return error('第 '+(huge+1)+' 张原图超过 25 MB，请缩小后重试')
+   error('');form.files=all;preview()
+  }
+  preview()
+  const consent=create('input');consent.type='checkbox';consent.checked=form.consent
+  consent.onchange=()=>form.consent=consent.checked
+  const agree=create('label','agree')
+  agree.append(consent,'我有权公开这些照片，已检查人脸、车牌等隐私信息。')
+  const submit=button('提交审核',async()=>{
+   if(sending)return
+   if(!target&&!form.title.trim())return error('请填写地点名称')
+   if(!form.files.length)return error('请先选择照片')
+   if(!consent.checked)return error('请先确认分享授权')
+   form.key??=Array.from(crypto.getRandomValues(new Uint8Array(24)),v=>v.toString(16).padStart(2,'0')).join('')
+   sending=true;error('')
+   const controls=[...dialog.querySelectorAll('button:not(:disabled),input,textarea')]
+   controls.forEach(c=>c.disabled=true)
+   try{
+    submit.textContent='正在准备照片…'
+    const prepared=[]
+    for(const f of form.files)prepared.push(await shrinkPhoto(f))
+    const over=prepared.findIndex(f=>f.size>10485760)
+    if(over>=0)throw Error('第 '+(over+1)+' 张照片压缩后仍超过 10 MB，请更换较小的图片')
+    if(prepared.reduce((n,f)=>n+f.size,0)>31457280)throw Error('照片总大小超过 30 MB，请减少张数后重试')
+    const body=new FormData()
+    body.append('receipt',form.key)
+    body.append('meta',JSON.stringify({...pos,target:target?.id,title:form.title,description:form.description,campus,consent:true}))
+    for(const f of prepared)body.append('photos',f)
+    const row=await upload(body,submit)
+    try{localStorage.setItem(receiptKey,form.key)}catch{}
+    draft=null;paint();statusPage(form.key,row)
+   }catch(e){error(e.message);submit.textContent='重试提交'}
+   finally{sending=false;controls.forEach(c=>c.disabled=false)}
+  },'primary')
+  host.append(file,choose,tray,create('small','','JPEG、PNG、WebP · 最多 6 张，每张 10 MB，合计 30 MB'),agree,
+   line(button('取消',list),submit))
+ }
+ function statusPage(key='',row=null){
+  page(row?'投稿状态':'查询投稿')
+  if(!key)try{key=localStorage.getItem(receiptKey)||''}catch{}
+  if(row){
+   host.append(create('strong','statusLabel',{pending:'已提交，等待审核',approved:'已通过审核',withdrawn:'已撤回',rejected:'未通过审核'}[row.status]),
+    create('p','',photoCampuses[row.campus].name+'校区 · '+row.title+(row.reason?' · '+row.reason:'')))
+  }
+  const code=input('私密查询凭证',key,48,'textarea')
+  code.className='receipt';code.onfocus=()=>code.select()
+  host.append(create('p','','请保存凭证，勿与他人分享。此浏览器按校区记住最近一次投稿的凭证。'))
+  const checkStatus=async withdraw=>{
+   try{
+    const k=withdraw?key:code.value.trim()
+    statusPage(k,await api(withdraw?'withdraw':'status',{key:k}))
+   }catch(e){error(e.message)}
+  }
+  const actions=line(button('返回相册',list),button('查询状态',()=>checkStatus(false),'primary'))
+  if(row?.status==='pending')actions.append(button('撤回',()=>askConfirm('确认撤回这次投稿并删除照片？','确认撤回',()=>checkStatus(true)),'danger'))
+  host.append(actions)
+ }
+ async function action(path,data){
+  try{await api('admin/'+path,data);admin()}
+  catch(e){if(e.login)login();error(e.message)}
+ }
+ function login(){
+  page('三校区 · 管理员登录')
+  const key=input('审核口令','',256);key.type='password';key.autocomplete='current-password'
+  const submit=button('登录',async()=>{
+   try{await api('admin/login',{secret:key.value});admin()}catch(e){error(e.message)}
+  },'primary')
+  key.onkeydown=e=>{if(e.key==='Enter')submit.click()}
+  host.append(line(button('返回相册',list),submit))
+ }
+ async function admin(){
+  const n=page('三校区 · 实景审核','moderation')
+  try{
+   const queue=await api('admin/queue')
+   if(n!==sequence)return
+   spots=queue.spots.filter(s=>s.campus===campus);paint()
+   renderQueue(queue)
+   if(requestedPost){
+    const post=queue.posts.find(p=>p.id===requestedPost&&p.campus===campus)
+    requestedPost=null
+    history.replaceState(null,'','#review')
+    if(post)review(post)
+    else error('该投稿已处理或不在当前校区')
+   }
+  }catch(e){if(n===sequence){if(e.login)login();else error(e.message)}}
+ }
+ function renderQueue(queue){
+  host.replaceChildren();error('');dialog.scrollTop=0
+  const tabs=create('div','campusFilters')
+  tabs.setAttribute('role','group');tabs.setAttribute('aria-label','按校区筛选')
+  for(const id of ['all',...Object.keys(photoCampuses)]){
+   const name=id==='all'?'全部':photoCampuses[id].name
+   const count=queue.posts.filter(p=>id==='all'||p.campus===id).length
+   const tab=button(name,()=>{filter=id;renderQueue(queue)},'campusFilter')
+   tab.append(create('b','',count));tab.setAttribute('aria-pressed',id===filter)
+   tab.setAttribute('aria-label',name+'校区');tab.title=count+' 项待审'
+   tabs.append(tab)
+  }
+  const matches=s=>filter==='all'||s.campus===filter
+  const posts=queue.posts.filter(matches),reports=queue.reports.filter(matches),albums=queue.spots.filter(matches)
+  const label=s=>photoCampuses[s.campus].name+'校区'
+  const tagged=(s,open)=>rowFor({...s,title:label(s)+' · '+s.title},open)
+  host.append(tabs,line(create('h3','','待审核 · '+posts.length),button('刷新',admin,'link'),button('退出登录',async()=>{
+   try{await api('admin/logout',{});filter='all';list()}catch(e){error(e.message)}
+  },'link')))
+  for(const post of posts){
+   const row=tagged(post,()=>{
+    if(post.campus===campus)return review(post)
+    // Load the correct model before enabling location edits. The login cookie is shared.
+    location.assign('/'+post.campus+'/'+photoCampuses[post.campus].page+'#review/'+filter+'/'+post.id)
+   })
+   row.title=new Date(post.created).toLocaleString()
+   host.append(row,create('small','reviewMeta',(post.target?'补充照片':'新地点')+' · '+row.title))
+  }
+  if(!posts.length)host.append(create('p','','暂时没有待审投稿。'))
+  host.append(create('h3','','照片反馈 · '+reports.length))
+  for(const report of reports){
+   const actions=line(button('已处理',()=>action('resolve',{id:report.id})),button('下架照片',()=>{
+    askConfirm('确认下架并删除被反馈的照片？','确认下架',()=>action('hide',{id:report.photo}),actions)
+   },'danger'))
+   host.append(create('strong','',label(report)+' · '+report.title),pic(report.photo),create('p','',report.reason),actions)
+  }
+  host.append(create('h3','','已公开 · '+albums.length))
+  const pubBox=create('div','albumList')
+  const drawPub=q=>{
+   const term=q.trim().toLowerCase()
+   pubBox.replaceChildren()
+   const matched=term?albums.filter(s=>(label(s)+' '+s.title+' '+(s.description||'')).toLowerCase().includes(term)):albums
+   if(!matched.length)pubBox.append(create('p','',albums.length?'没有匹配的已公开地点':'暂时没有已公开地点。'))
+   for(const s of matched)pubBox.append(tagged(s,()=>detail(s,true)))
+  }
+  if(albums.length>=3){
+   const search=create('input','photoSearch')
+   search.type='search';search.placeholder='筛选已公开地点…';search.setAttribute('aria-label','筛选已公开地点')
+   search.oninput=()=>drawPub(search.value)
+   host.append(search)
+  }
+  drawPub('')
+  host.append(pubBox)
+ }
+ function review(post,selected=new Set(post.photos)){
+  page(campusName+'校区 · '+(post.target?'审核补图':'审核新地点'))
+  const back=()=>review(post,selected)
+  host.append(line(button('查看落点',()=>locate(post,back)),button('返回队列',admin)))
+  const keep=button('',()=>{
+   const id=current()
+   if(selected.has(id))selected.delete(id);else selected.add(id)
+   sync()
+  })
+  let current=()=>post.photos[0]
+  function sync(){
+   keep.textContent=(selected.has(current())?'✓ 已选此图，点击排除':'选中这张照片')+'（'+selected.size+'/'+post.photos.length+'）'
+   keep.className=selected.has(current())?'picked':'soft'
+  }
+  current=gallery(post.photos,0,()=>sync())
+  sync()
+  host.append(keep)
+  let target
+  if(post.target){
+   host.append(create('h3','',post.title),create('p','',post.description||'投稿人未填写说明'))
+  }else{
+   const title=input('公开标题',post.title,45),note=input('公开说明',post.description,300,'textarea')
+   title.oninput=()=>post.title=title.value;note.oninput=()=>post.description=note.value
+   host.append(button('修正落点',()=>pick(p=>{Object.assign(post,p);back()},back),'link'))
+   target=create('select')
+   target.add(new Option('创建独立相册',''))
+   for(const s of spots)target.add(new Option('合并至 '+s.title,s.id))
+   target.setAttribute('aria-label','发布到');host.append(target)
+  }
+  host.append(create('small','','只公开选中的照片。其余图片将在处理后删除。'))
+  const decisions=line(button('驳回',()=>{
+   askReason('请填写驳回原因（180 字以内）','请填写简明原因，便于投稿人修改','确认驳回',reason=>action('review',{id:post.id,reject:true,reason}))
+  },'danger'),button('通过并公开',()=>{
+   if(!selected.size)return error('请至少选择一张照片')
+   action('review',{...post,target:post.target||target.value,photos:[...selected]})
+  },'primary'))
+  decisions.classList.add('reviewActions')
+  host.append(decisions)
+ }
+ if($('shareView'))$('shareView').onclick=()=>{
+  const look=typeof sunState!=='undefined'?Number(sunState.hour.toFixed(2)):(typeof currentLook!=='undefined'?currentLook:0)
+  const hash='#v='+state.map((n,i)=>Number(n.toFixed(i<4?1:3))).join(',')+','+look
+  const link=(online?location.origin+'/'+campus:location.href.split('#')[0])+hash
+  try{history.replaceState(null,'',hash)}catch{}
+  copyText(link,'已复制当前视角链接，发给校友可直达同款机位')
+ }
+ if(matchMedia('(pointer:coarse)').matches&&!reviewLink&&!spotLink){
+  let seen=false
+  try{seen=Boolean(localStorage.getItem('qust.touchTip'))}catch{}
+  if(!seen){
+   const showTip=()=>{
+    if($('loader'))return requestAnimationFrame(showTip)
+    if(modalOpen()||walk.active)return
+    try{localStorage.setItem('qust.touchTip','1')}catch{}
+    showToast('单指平移，双指缩放或旋转。点「旋转」可单指转向',4500)
+    world.addEventListener('pointerdown',()=>{$('toast')?.classList.remove('show')},{once:true})
+   }
+   requestAnimationFrame(showTip)
+  }
+ }
+ if(online){
+  getSpots().then(data=>{
+   if(!sequence){
+    spots=data;paint()
+    if(spotLink){
+     const found=spots.find(s=>s.id===spotLink[1])
+     if(found){
+      const openSpot=()=>{
+       if($('loader'))return requestAnimationFrame(openSpot)
+       active=found.id;visible=true
+       // Let the regular frame update clipping, shadows, detail levels and markers
+       // before the album dialog pauses rendering.
+       stop()
+       state=spotPose(found);goal=state.slice();lastPose=[]
+       paint()
+       requestAnimationFrame(()=>{if(!sequence)detail(found)})
+      }
+      requestAnimationFrame(openSpot)
+     }else{
+      const miss=()=>{
+       if($('loader'))return requestAnimationFrame(miss)
+       showToast('该实景地点已下架或不存在',3600)
+      }
+      requestAnimationFrame(miss)
+     }
+    }
+   }
+  }).catch(()=>{})
+  if(reviewLink||location.hash==='#photos'){
+   const ready=()=>{
+    if($('loader'))return requestAnimationFrame(ready)
+    if(reviewLink)admin();else list()
+   }
+   requestAnimationFrame(ready)
+  }
+ }
+ return {photoMarkers,cancelPhotoPick}
+})()

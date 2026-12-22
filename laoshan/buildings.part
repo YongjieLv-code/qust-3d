@@ -7,7 +7,7 @@ const rectLoop=(x,z,w,d,a=0)=>[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([u,v])=
 function bodyShape(p,base,top,color){
  const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
- const m=new T.MeshLambertMaterial({color})
+ const m=enhanceSurface(new T.MeshLambertMaterial({color}),skyU,{seam:true,seamW:2.6,seamH:1.5,seamAmt:.11,grain:.044,ao:0,eaveAO:.15,sheen:.08,key:'ls_wall',software})
  return mesh(g,m)
 }
 function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
@@ -52,10 +52,10 @@ function wallPanels(x,z,X,Z,base,floors,dh,options={}){
 function shell(p,base,floors,dh,color,options={}){
  const roof=base+floors*dh
  const floor=Math.min(base-.34,...p.map(([x,z])=>level(x,z)-.72))
- const shellWall=bodyShape(p,floor,roof,color)
+ const shellWall=bodyShape(p,floor,roof-.06,color)
  if(options.library||options.ring)shellWall.material=tileStone
- // Dark silver roof with a light parapet.
- bodyShape(p,roof+.01,roof+.17,options.roof||'#939e9f')
+ // Dark silver roof with clear vertical separation from wall top to prevent Z-fighting.
+ bodyShape(p,roof+.06,roof+.24,options.roof||'#939e9f')
  let signed=0
  for(let j=1;j<p.length;j++)signed+=p[j-1][0]*p[j][1]-p[j][0]*p[j-1][1]
  for(let j=1;j<p.length;j++){
@@ -113,6 +113,15 @@ function notchedBlock(p,base,floors,id){
   box(X,h+1.26,z,5.24,2.5,5.7,'#e3c7b4')
   box(X,h+2.64,z,5.7,.25,6.2,'#e3dfd4')
  }
+ // Rooftop solar water-heater rows on dormitory blocks.
+ const prevOrn=ornament;ornament=true
+ for(let u=-w*.36;u<=w*.36;u+=6.8){
+  const X=x+u
+  if(Math.abs(Math.abs(u)-w*.28)<4.2||!interior(X,z,p))continue
+  inst(cube,lit,'#2b4766',X,h+.82,z,4.2,.09,1.8,0,.52,0,false)
+  inst(cyl,lit,'#eceae2',X,h+1.3,z-.78,.24,4.2,.24,0,0,PI/2,false)
+ }
+ ornament=prevOrn
 }
 
 for(let b of buildings){
