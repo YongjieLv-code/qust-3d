@@ -4,6 +4,7 @@ let stickLayout=null,runPointer=null,stickRun=false
 function resetStick(){
  walk.stickID=null;walk.stickX=walk.stickY=0
  stickLayout=null;stickRun=false
+ stickPad.style.transform=''
  thumbKnob.style.transform=''
  stickPad.classList.remove('running','steering')
 }
@@ -14,9 +15,14 @@ function clearControls(){
  resetStick()
 }
 function walkPointerDown(e){
- if(locked()||walk.drag||e.button!==0)return
+ if(locked()||e.button!==0)return
  const touch=e.pointerType==='touch'
  if(touch){walk.touch=true;body.classList.add('useTouch')}
+ if(touch&&e.clientX<innerWidth*.5&&e.clientY>=innerHeight*.5){
+  startStick(e,true)
+  return
+ }
+ if(walk.drag)return
  const gain=touch?clamp(2.55/Math.min(innerWidth,innerHeight),.004,.0075):.0036
  walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,gain,touch}
  world.setPointerCapture(e.pointerId)
@@ -48,13 +54,19 @@ function stickMove(e){
  const travel=unit*r*amount
  thumbKnob.style.transform='translate3d('+x*travel+'px,'+y*travel+'px,0)'
 }
-stickPad.onpointerdown=e=>{
+function startStick(e,floating){
  if(walk.stickID!==null)return
  const rect=stickPad.getBoundingClientRect()
- stickLayout={cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,r:rect.width*.31}
+ const x=rect.left+rect.width/2,y=rect.top+rect.height/2
+ if(floating){
+  // Move the base under the thumb. Contact itself never starts walking.
+  stickPad.style.transform='translate3d('+(e.clientX-x)+'px,'+(e.clientY-y)+'px,0)'
+ }
+ stickLayout={cx:floating?e.clientX:x,cy:floating?e.clientY:y,r:rect.width*.31}
  walk.stickID=e.pointerId;stickPad.setPointerCapture(e.pointerId)
  stickPad.classList.add('steering');stickMove(e)
 }
+stickPad.onpointerdown=e=>startStick(e,false)
 stickPad.onpointermove=stickMove
 stickPad.onpointerup=stickPad.onpointercancel=stickPad.onlostpointercapture=e=>{
  if(e.pointerId===walk.stickID)resetStick()

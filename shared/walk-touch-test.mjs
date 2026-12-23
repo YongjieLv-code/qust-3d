@@ -25,6 +25,21 @@ for(const d of ['laoshan','gaomi','sifang']){
   return xy.match(/-?[\d.]+/g).slice(0,2).map(Number)
  }
  const origin=await position()
+ // Right thumb can start looking first. A second thumb on empty space owns the floating stick.
+ const floating={id:3,x:148,y:548}
+ await send('touchStart',right)
+ await send('touchStart',right,floating)
+ const base=await stick.boundingBox()
+ assert.ok(Math.abs(base.x+base.width/2-floating.x)<1&&Math.abs(base.y+base.height/2-floating.y)<1)
+ await send('touchMove',{...right,x:right.x+20},{...floating,y:floating.y-70})
+ await p.waitForTimeout(100)
+ assert.ok(await stick.evaluate(el=>el.classList.contains('running')))
+ await send('touchCancel')
+ await p.waitForTimeout(150)
+ assert.equal(await stick.evaluate(el=>el.style.transform),'')
+ assert.deepEqual(await stick.boundingBox(),rect)
+ await p.keyboard.press('r')
+ await p.waitForTimeout(300)
  await send('touchStart',left)
  await send('touchMove',{...left,x:left.x+2})
  await p.waitForTimeout(260)
@@ -32,7 +47,11 @@ for(const d of ['laoshan','gaomi','sifang']){
  assert.deepEqual(await position(),origin)
  const a=await direction()
  const step={...left,y:left.y-34}
+ const bufferSize=()=>p.locator('#world').evaluate(el=>[el.width,el.height])
+ const before=await bufferSize()
  await send('touchStart',step)
+ await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
+ assert.deepEqual(await bufferSize(),before,'Touching the joystick must not resize the canvas')
  await send('touchStart',step,right)
  for(let j=1;j<=5;j++)await send('touchMove',step,{...right,x:right.x+j*19})
  await p.waitForTimeout(480)

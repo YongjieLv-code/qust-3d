@@ -66,7 +66,7 @@ function setMode(on){
  if(on){
   spawn(starts[index])
   $('walkHud').hidden=false
-  setHint(walk.touch?'左手推杆行走 · 向前推出圆圈跑步 · 右手滑动转向':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
+  setHint(walk.touch?'左下按住推杆行走 · 推出圆圈跑步 · 右手滑动转向':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
   grabCursor()
  }else{
   releaseCursor();body.classList.remove('captured')

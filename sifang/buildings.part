@@ -6,7 +6,7 @@ function bodyShape(p,base,top,mat,host=activeGroup){
  const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
  const m=typeof mat==='string'?enhanceSurface(new T.MeshLambertMaterial({color:mat}),skyU,{grain:.04,ao:0,eaveAO:.14,sheen:.06,key:'sf_wall',software}):mat
- return mesh(g,m,true,true,host)
+ return shellMesh(mesh(g,m,true,true,host),typeof mat==='string')
 }
 function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
  const old=ornament;ornament=true;box(x,y,z,w,h,d,color,a,m,false);ornament=old
@@ -36,6 +36,7 @@ function pitchedRoof(x,z,w,d,y,h,a=ANG,tileMat=MAT.redRoof,trimColor='#eee7d7'){
   g.setIndex([0,1,5,0,5,4,1,2,5,2,3,4,2,4,5,3,0,4])
   g.computeVertexNormals()
   const o=mesh(g,tileMat,true,true,roofGroup)
+  o.userData.focusSurface=true
   o.position.set(x,y,z);o.rotation.y=ang
   // 双层挑檐与米黄檐口线脚
   box(x,y-.08,z,W+.88,.28,D+.88,trimColor,ang)

@@ -65,7 +65,7 @@ function animatePeople(dt){
    footShadows.setMatrixAt(shadowCount++,dummy.matrix)
   }
  }
- crowd.endFrame(!$('loader')&&!fly&&(!lowRes||walk.active))
+ crowd.endFrame(!$('loader')&&!fly&&!gesture?.touch)
  footShadows.count=shadowCount
  if(shadowCount)footShadows.instanceMatrix.needsUpdate=true
  peopleVisible=shadowCount>0

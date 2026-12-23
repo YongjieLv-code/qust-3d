@@ -1,4 +1,5 @@
 import * as T from "three"
+import {createInstanceBatches} from '../shared/instance-lod.mjs'
 import {deviceProfile,createRenderQuality} from '../shared/render-quality.mjs'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {enhanceSurface,enhanceWindow,createShadowFocuser,computeSolarPosition,formatHour} from '../shared/shading.mjs'
@@ -38,45 +39,16 @@ const mesh=(g,m,casts=true,receive=true)=>{const o=new T.Mesh(g,m);scene.add(o);
 const dimWin=new T.MeshLambertMaterial()
 const lit=new T.MeshLambertMaterial(),lightWin=new T.MeshLambertMaterial(), bulbs=new T.MeshBasicMaterial()
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,28,16), rock=new T.DodecahedronGeometry(1),cyl=new T.CylinderGeometry(1,1,1,36),pine=new T.ConeGeometry(1,1,8),leaf=new T.IcosahedronGeometry(1,0)
-const groups=new Map(), dummy=new T.Object3D()
+const {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker}=createInstanceBatches({small,cube,ball,cyl,leaf,bulbs,nearTile:176,farTile:306})
+const dummy=new T.Object3D()
 camera.layers.enable(1)
-const detailTiles=[],uplights=[]
+const uplights=[]
 let ornament=false
-function updateDistanceBands(){
- const p=camera.position
- for(const {mesh,range,bounds} of detailTiles){
-  const dx=Math.max(0,Math.abs(p.x-bounds.x)-bounds.w*.5),dz=Math.max(0,Math.abs(p.z-bounds.z)-bounds.d*.5)
-  const dist=dx*dx+dz*dz+Math.max(0,p.y-24)**2
-  mesh.visible=dist<(range+(mesh.visible?12:0))**2
- }
-}
-function inst(g,m,color,x,y,z,w,h,d,angle=0,tilt=0,roll=0,shadow=true){
+function inst(g,m,color,x,y,z,w,h,d,angle=0,tilt=0,roll=0,shadow=true,part){
  const treeCard=g.type==='PlaneGeometry'&&m.alphaTest>0
  const thin=g===cube&&Math.min(w,h,d)<.18&&Math.max(w,h,d)<9&&Math.min(w*h,w*d,h*d)<.085
  const range=ornament?(small?78:119):thin?(small?115:176):g===leaf?145:treeCard&&!shadow?(small?147:222):Infinity
- const tileSize=range<Infinity?176:306
- const tile=(Math.floor(x/tileSize)+128)*512+Math.floor(z/tileSize)
- const keyTile=g===cube||treeCard||g===leaf||range<Infinity?tile:0
- const k=g.id+':'+m.id+':'+(shadow?1:0)+':'+keyTile+':'+range
- if(!groups.has(k))groups.set(k,{g,m,shadow,range,items:[]})
- dummy.position.set(x,y,z);dummy.scale.set(w,h,d);dummy.rotation.set(tilt,angle,roll,'YXZ');dummy.updateMatrix()
- groups.get(k).items.push([dummy.matrix.clone(),new C(color)])
-}
-function batch(){
- for(const {g,m,shadow,items,range} of groups.values()){
- const obj=new T.InstancedMesh(g,m,items.length)
- items.forEach(([mat,col],i)=>{obj.setMatrixAt(i,mat);obj.setColorAt(i,col)})
- obj.castShadow=shadow;obj.receiveShadow=m!==bulbs && !m.transparent
- if(range<Infinity){
-  obj.castShadow=false
-  obj.layers.set(1)
-  const bounds=limits(items.map(([mat])=>[mat.elements[12],mat.elements[14]]))
-  detailTiles.push({mesh:obj,range,bounds})
- }
- if(m.alphaTest>0||g===leaf)obj.receiveShadow=false
- obj.matrixAutoUpdate=false
- scene.add(obj)
- }groups.clear()
+ enqueue(scene,g,m,color,x,y,z,w,h,d,angle,tilt,roll,shadow,range,part)
 }
 function box(x,y,z,w,h,d,c,a=0,m=lit,shadow=true){inst(cube,m,c,x,y,z,w,h,d,a,0,0,shadow)}
 function disc(x,y,z,r,h,c,m=lit){inst(cyl,m,c,x,y,z,r,h,r)}
@@ -494,7 +466,7 @@ function footprint(p,y,h,color,holes=[]){
  for(const b of holes)s.holes.push(new T.Path(ring(b)))
  const g=new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:1})
  g.rotateX(-PI/2)
- const ob=mesh(g,surface(color));ob.position.y=y;return ob
+ const ob=mesh(g,surface(color));ob.position.y=y;return shellMesh(ob)
 }
 function edges(p,fn){
  for(let i=1;i<p.length;i++){
@@ -624,6 +596,7 @@ function library(){
   }
   geoG.computeVertexNormals()
   const g=mesh(geoG,curtain,false,false);g.position.set(bx+s*24.4,20.9,-23.49)
+  g.userData.focusSurface=true
   for(let i=0;i<9;i++)box(bx+s*(12.4+3*i),40.79,-23.65+1.95*(i/8)**2,3.36,.98,1.12,trim)
   const f=local(bx+s*39.4,-31.57)
   f(0,21.3,0,5.86,42.6,19.72,ivory);parapet(f,5.9,19.76,42.6,trim)
@@ -650,7 +623,9 @@ function library(){
  disc(X,5.53,Z,12.54,11.06,'#1b3040')
  for(let j=0;j<4;j++)disc(X,1.05+j*3.16,Z,12.66,.18,ivory)
  const dome=new T.SphereGeometry(12.64,64,32,0,TAU,0,PI/2)
- mesh(dome,glazing(true)).position.set(X,10.66,Z);disc(X,10.67,Z,12.73,.36,'#596670')
+ const domeMesh=mesh(dome,glazing(true))
+ domeMesh.position.set(X,10.66,Z);domeMesh.userData.focusSurface=true
+ disc(X,10.67,Z,12.73,.36,'#596670')
  box(-2.56,5.62,8.4,7,10.34,1.16,'#46616b')
  box(-2.61,8.174,10.27,7.77,.32,2.94,'#d9dedf')
  for(let i=-2;i<=2;i++)box(-2.61+1.22*i,7.968,10.55,.073,.14,2.02,'#858d8e')
@@ -1203,11 +1178,11 @@ function tree(x,z,h=10,k=0){
  const trunk=h*.59
  const avenue=x> -428&&x< -119&&z>221&&z<253
  if(avenue){h*=1.18;w*=1.32}
- inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false)
+ inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false,'trunk')
  if(h>5){
-  for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false)
+  for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false,'branch')
  }
- inst(barkGeo,lit,'#c8c5b7',x,h*.067,z,.0188*h,h*.135,.0188*h,a,0,0,false)
+ inst(barkGeo,lit,'#c8c5b7',x,h*.067,z,.0188*h,h*.135,.0188*h,a,0,0,false,'paint')
  shade(x,z,w*.74,w*.7,.58)
  for(let i=0;i<3;i++)inst(foliageGeo,woods[k],c,x,h*.565,z,w,h*.87,1,a+PI*i/3,i%2?.16:-.16,0,i===0)
  inst(foliageGeo,woods[k],c,x,h*.674,z,w*.73,w*.72,1,a,-1.01,0,true)
@@ -2479,7 +2454,7 @@ function resize(){
  camera.updateProjectionMatrix()
  reflectionInvalid=true
  renderQuality.resetSamples()
- renderQuality.resize(renderer,world,lowRes)
+ renderQuality.resize(renderer,world)
  lastPose=[]
 }
 window.addEventListener('resize',()=>{cancelView();resize()})
@@ -2490,7 +2465,7 @@ function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
  if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
- gestureFrame()
+ if(!walk.active)advanceGesture(now)
  let moved
  if(walk.active)moved=updateWalk(dt,now)
  else{
@@ -2509,7 +2484,7 @@ function frame(now){
  moved=state.some((v,i)=>lastPose[i]!==v)
  }
  const loading=$('loader')
- if(renderQuality.sample(now,moved&&!loading))renderQuality.resize(renderer,world,lowRes)
+ if(renderQuality.sample(now,moved&&!loading&&canSampleMotion()))renderQuality.resize(renderer,world)
  if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
  if(moved){
   if(!walk.active){
@@ -2522,7 +2497,7 @@ function frame(now){
   $('dial').style.transform='rotate('+a+'rad)'
   markers()
   }
-  updateDistanceBands()
+  updateDistanceBands(camera.position)
   if(walk.active)updateShadow(true,walk.x,walk.floor,walk.z,0)
   else updateShadow(false,state[0],state[1],state[2],state[3])
   frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))
@@ -2623,19 +2598,30 @@ $('mapBtn').onclick=()=>openAtlas()
 $('atlasClose').onclick=()=>atlas.close()
 atlas.onclick=e=>{const r=atlas.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)atlas.close()}
 
+import {pairMotion,flick} from '../shared/touch-motion.mjs'
 // Use the solid shells and sampled ground, never raycast all tree/window instances.
 const pickRay=new T.Raycaster(),pointers=new Map()
-const pickShells=[]
-scene.traverse(o=>{if(o.userData.photoSurface||o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
+const pickShells=[],focusSurfaces=[]
+scene.traverse(o=>{
+ if(o.userData.photoSurface||o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)
+ else if(o.userData.focusSurface)focusSurfaces.push(o)
+})
 const minOrbitRadius=()=>stops[index][1]==='CONFUCIUS STATUE'?3:12
-function anchorAt(x,y,view=camera,requireHit=false){
+function anchorAt(x,y,view=camera,requireHit=false,buildingOnly=false){
  pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},view)
- const {ray}=pickRay,hit=pickRay.intersectObjects(pickShells,false)[0]
+ const {ray}=pickRay,hits=pickRay.intersectObjects(pickShells,false)
+ if(buildingOnly){
+  pickRay.intersectObjects(focusSurfaces,false,hits)
+  const facades=facadePicker()
+  if(facades)pickRay.intersectObject(facades,false,hits)
+ }
+ const hit=hits[0]
  const max=Math.min(hit?.distance??Infinity,state[3]*2.7),pt=new V()
  let prev=0
  for(let d=1;d<max;d+=Math.max(1,d*.012)){
   ray.at(d,pt)
   if(Math.max(Math.abs(pt.x),Math.abs(pt.z))<=640&&pt.y<=walkwayHeight(pt.x,pt.z)){
+   if(buildingOnly)return null
    let lo=prev,hi=d
    for(let j=0;j<10;j++){
     const mid=(lo+hi)/2
@@ -2647,7 +2633,7 @@ function anchorAt(x,y,view=camera,requireHit=false){
   }
   prev=d
  }
- if(hit&&hit.distance<=max)return hit.point
+ if(hit&&hit.distance<=max)return buildingOnly?hit:hit.point
  if(requireHit)return null
  // Sky and distant hills use the plane through the orbit centre.
  return ray.at(state[3]/-ray.direction.clone().applyQuaternion(view.quaternion.clone().invert()).z,pt)
@@ -2685,7 +2671,22 @@ function midSpan(points){
 }
 // Solve from the original pose, even when several pointer events arrive per frame.
 const gestureView=camera.clone(),offset3=new V(),pinWidths=new WeakMap()
-let gesture=null,dragged=false,pendingMotion=false,lowRes=false,restoreAt=0
+let gesture=null,dragged=false,pendingMotion=false,coast=null,lastTap=null
+const activeTouches=new Set()
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+window.addEventListener('pointerdown',e=>{
+ coast=null
+ if(e.pointerType==='touch'){
+  activeTouches.add(e.pointerId)
+  renderQuality.resetSamples()
+ }
+ if(e.target!==world||activeTouches.size>1)lastTap=null
+},true)
+for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>activeTouches.delete(e.pointerId),true)
+for(const type of ['keydown','wheel'])window.addEventListener(type,()=>{coast=null;lastTap=null},true)
+function canSampleMotion(){
+ return !activeTouches.size&&!coast&&!fly?.touchFocus
+}
 function viewPose(view,v){
  const [x,y,z,r,a,e]=v
  const X=x+r*cos(e)*sin(a),Z=z+r*cos(e)*cos(a)
@@ -2693,34 +2694,32 @@ function viewPose(view,v){
  view.lookAt(x,y,z)
  view.updateMatrixWorld()
 }
-function startGesture(){
+function startGesture(resumed=false){
  gesture=null
  if(!pointers.size)return
- const start=midSpan(pointers),first=pointers.values().next().value
+ const start=midSpan(pointers),[first,second]=pointers.values()
  gestureView.copy(camera,false)
  viewPose(gestureView,state)
  const anchor=anchorAt(start.x,start.y,gestureView)
  const depth=-offset3.copy(anchor).applyMatrix4(gestureView.matrixWorldInverse).z
- gesture={start,anchor,depth,pose:state.slice(),rotate:first.rotate,touch:first.touch,
-  lastAngle:start.angle,turn:0,unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
+ gesture={start,anchor,depth,pose:state.slice(),rotate:first.rotate,touch:first.touch,resumed,
+  leftY:first.y,rightY:second?.y,lastSpan:start.d,lastAngle:start.angle,turn:0,
+  unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
 }
-function flushGesture(){
- if(!pendingMotion||!gesture)return
- pendingMotion=false
- const g=gesture,m=midSpan(pointers),v=g.pose.slice()
+function applyGesture(g,m,pair){
+ const v=g.pose.slice()
  const dx=m.x-g.start.x,dy=m.y-g.start.y
- if(g.touch)restoreAt=performance.now()+240
- if(pointers.size===1&&g.rotate){
+ if(pair?.tilt!==undefined){
+  const gain=clamp(2.2/Math.min(innerHeight,innerWidth),.003,.006)
+  v[5]=clamp(v[5]+pair.tilt*gain,.025,1.52)
+ }else if(!pair&&g.rotate){
   const gain=g.touch?clamp(3.1/Math.min(innerHeight,innerWidth),.004,.008):.006
   v[4]-=dx*gain
   v[5]=clamp(v[5]+dy*gain*.8,.025,1.52)
  }else{
-  if(pointers.size===2){
-   if(m.d>=28&&g.start.d>=28)g.turn+=shortest(m.angle-g.lastAngle)
-   g.lastAngle=m.angle
-   // Ignore tiny twists during a straight pinch, with no jump at the threshold.
-   v[4]+=Math.sign(g.turn)*Math.max(0,Math.abs(g.turn)-.019)
-   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
+  if(pair){
+   v[4]+=pair.rotation
+   v[3]=clamp(g.pose[3]*pair.zoom,minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
   }
   const depth=g.depth*v[3]/g.pose[3]
   // Reconstruct the focus from the screen ray at the new angle and depth.
@@ -2732,36 +2731,93 @@ function flushGesture(){
  v[1]=Math.max(viewFloor(X,Z)-v[3]*sin(v[5]),v[1])
  state=v;goal=v.slice()
 }
-const axisRight=new V(1,0,0),axisUp=new V(0,1,0)
-function gestureFrame(){
- if(!walk.active)flushGesture()
- const time=performance.now()
- if(walk.active&&walk.touch&&(walk.stickX||walk.stickY||walk.drag?.travel))restoreAt=time+320
- const moving=time<restoreAt
- if(moving!==lowRes){
-  lowRes=moving
-  if(renderQuality.resize(renderer,world,lowRes))lastPose=[]
+function flushGesture(){
+ if(!pendingMotion||!gesture)return
+ pendingMotion=false
+ const g=gesture,m=midSpan(pointers)
+ if(pointers.size===2){
+  const [a,b]=pointers.values()
+  const motion=pairMotion(g,m,a,b)
+  if(!motion)return
+  if(motion.rebase){startGesture();gesture.intent='transform';return}
+  applyGesture(g,m,motion)
+ }else{
+  if(g.moving){m.x-=g.resumeX;m.y-=g.resumeY}
+  applyGesture(g,m)
  }
 }
+function advanceGesture(now){
+ flushGesture()
+ if(!coast)return
+ if(fly||playing||reduceMotion.matches){coast=null;return}
+ const {g,x,y,dx,dy,start,duration}=coast
+ const t=clamp((now-start)/duration,0,1),u=1-(1-t)**3
+ applyGesture(g,{x:x+dx*u,y:y+dy*u})
+ if(t===1)coast=null
+}
+function focusBuilding(x,y){
+ const hit=anchorAt(x,y,camera,true,true)
+ if(!hit)return
+ // A merged mobile mesh may span an entire district. Resolve the individual
+ // footprint just behind the selected face instead of using the batch bounds.
+ const point=hit.point,inside=point.clone().addScaledVector(pickRay.ray.direction,.18)
+ const building=blockers.find(b=>inside.x>=b.l&&inside.x<=b.r&&inside.z>=b.t&&inside.z<=b.b&&interior(inside.x,inside.z,b.p))
+ const size=building?Math.max(building.w,building.d):24
+ const radius=Math.max(minOrbitRadius(),Math.min(hit.distance*.64,state[3]*.78,
+   Math.max(18,size*.95/Math.min(1,camera.aspect))))
+ if(hit.distance<=radius+1)return
+ const offset=camera.position.clone().sub(point)
+ const pitch=clamp(Math.atan2(offset.y,Math.hypot(offset.x,offset.z)),.08,1.48)
+ const pose=[point.x,point.y,point.z,radius,Math.atan2(offset.x,offset.z),pitch]
+ stop()
+ if(reduceMotion.matches){state=pose;goal=state.slice();return}
+ travel(pose,.52)
+ fly.rise=0
+ fly.touchFocus=true
+}
+function touchTap(e){
+ const x=e.clientX,y=e.clientY,time=e.timeStamp
+ if(lastTap&&time-lastTap.time<=330&&Math.hypot(x-lastTap.x,y-lastTap.y)<=26){
+  lastTap=null
+  focusBuilding(x,y)
+ }else lastTap={x,y,time}
+}
+const axisRight=new V(1,0,0),axisUp=new V(0,1,0)
 function beginView(e){
  if(walk.active)return walkPointerDown(e)
  if(pointers.size>=2)return
  flushGesture()
  if(!pointers.size){stop();goal=state.slice();dragged=false}
- else dragged=true
+ else {dragged=true;lastTap=null}
  e.currentTarget.setPointerCapture(e.pointerId)
  const touch=e.pointerType==='touch'
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,down:e.timeStamp,
+  samples:[{x:e.clientX,y:e.clientY,time:e.timeStamp}],
   rotate:(touch&&orbitToggle.getAttribute('aria-pressed')==='true')||e.button===2||e.shiftKey})
  startGesture()
 }
-function cancelView(){pointers.clear();gesture=null;pendingMotion=false;restoreAt=0}
-window.addEventListener('blur',cancelView)
+function cancelView(){pointers.clear();gesture=null;pendingMotion=false;coast=null;lastTap=null}
+function cancelTouches(){activeTouches.clear();cancelView()}
+window.addEventListener('blur',cancelTouches)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTouches()})
 function moveView(e){
  if(walk.active)return walkPointerMove(e)
  const p=pointers.get(e.pointerId);if(!p)return
  p.x=e.clientX;p.y=e.clientY
- if(!dragged&&Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)<(p.touch?4:2))return
+ const distance=Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)
+ if(gesture.resumed&&!gesture.moving){
+  if(distance<8)return
+  // Ignore release wobble and consume the dead zone without a visible jump.
+  gesture.resumeX=(p.x-gesture.start.x)*8/distance
+  gesture.resumeY=(p.y-gesture.start.y)*8/distance
+  gesture.moving=true
+ }
+ if(!dragged&&distance<(p.touch?5:2))return
+ lastTap=null
+ if(p.touch&&pointers.size===1&&!p.rotate&&!gesture.resumed){
+  p.samples.push({x:p.x,y:p.y,time:e.timeStamp})
+  while(p.samples.length>2&&p.samples[1].time<e.timeStamp-100)p.samples.shift()
+ }
  dragged=true;pendingMotion=true
 }
 let onSceneTap=null
@@ -2770,11 +2826,19 @@ function endView(e){
  if(!pointers.has(e.pointerId))return
  flushGesture()
  const p=pointers.get(e.pointerId)
- const tap=onSceneTap&&e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
+ const tap=e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
   pointers.size===1&&!dragged&&(!p.rotate||p.touch)
+ const picking=document.body.classList.contains('photoPicking')
+ if(p.touch&&dragged&&pointers.size===1&&!gesture.resumed&&!p.rotate&&
+    !picking&&!reduceMotion.matches&&e.type==='pointerup'){
+  const velocity=flick(p.samples,e.timeStamp,Math.min(innerWidth,innerHeight))
+  if(velocity)coast={...velocity,g:gesture,x:p.x,y:p.y,start:performance.now()}
+ }
  pointers.delete(e.pointerId)
- startGesture()
- if(tap)onSceneTap(e.clientX,e.clientY)
+ startGesture(true)
+ if(tap&&picking){lastTap=null;onSceneTap?.(e.clientX,e.clientY)}
+ else if(tap&&p.touch&&e.timeStamp-p.down<260)touchTap(e)
+ else lastTap=null
 }
 for(const el of [world,...pins.map(p=>p.el)]){
  el.onwheel=e=>{
@@ -2940,7 +3004,7 @@ function setMode(on){
   if(focusView)spawn(starts[index],focusSpot)
   else spawn(starts[index])
   $('walkHud').hidden=false
-  setHint(walk.touch?'左手推杆行走 · 向前推出圆圈跑步 · 右手滑动转向':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
+  setHint(walk.touch?'左下按住推杆行走 · 推出圆圈跑步 · 右手滑动转向':'WASD 行走 · 鼠标环视 · Shift 跑步 · P 航拍')
   grabCursor()
  }else{
   releaseCursor();body.classList.remove('captured')
@@ -3121,6 +3185,7 @@ let stickLayout=null,runPointer=null,stickRun=false
 function resetStick(){
  walk.stickID=null;walk.stickX=walk.stickY=0
  stickLayout=null;stickRun=false
+ stickPad.style.transform=''
  thumbKnob.style.transform=''
  stickPad.classList.remove('running','steering')
 }
@@ -3131,9 +3196,14 @@ function clearControls(){
  resetStick()
 }
 function walkPointerDown(e){
- if(locked()||walk.drag||e.button!==0)return
+ if(locked()||e.button!==0)return
  const touch=e.pointerType==='touch'
  if(touch){walk.touch=true;body.classList.add('useTouch')}
+ if(touch&&e.clientX<innerWidth*.5&&e.clientY>=innerHeight*.5){
+  startStick(e,true)
+  return
+ }
+ if(walk.drag)return
  const gain=touch?clamp(2.55/Math.min(innerWidth,innerHeight),.004,.0075):.0036
  walk.drag={id:e.pointerId,x:e.clientX,y:e.clientY,travel:0,gain,touch}
  world.setPointerCapture(e.pointerId)
@@ -3165,13 +3235,19 @@ function stickMove(e){
  const travel=unit*r*amount
  thumbKnob.style.transform='translate3d('+x*travel+'px,'+y*travel+'px,0)'
 }
-stickPad.onpointerdown=e=>{
+function startStick(e,floating){
  if(walk.stickID!==null)return
  const rect=stickPad.getBoundingClientRect()
- stickLayout={cx:rect.left+rect.width/2,cy:rect.top+rect.height/2,r:rect.width*.31}
+ const x=rect.left+rect.width/2,y=rect.top+rect.height/2
+ if(floating){
+  // Move the base under the thumb. Contact itself never starts walking.
+  stickPad.style.transform='translate3d('+(e.clientX-x)+'px,'+(e.clientY-y)+'px,0)'
+ }
+ stickLayout={cx:floating?e.clientX:x,cy:floating?e.clientY:y,r:rect.width*.31}
  walk.stickID=e.pointerId;stickPad.setPointerCapture(e.pointerId)
  stickPad.classList.add('steering');stickMove(e)
 }
+stickPad.onpointerdown=e=>startStick(e,false)
 stickPad.onpointermove=stickMove
 stickPad.onpointerup=stickPad.onpointercancel=stickPad.onlostpointercapture=e=>{
  if(e.pointerId===walk.stickID)resetStick()
@@ -3280,7 +3356,7 @@ function animatePeople(dt){
    footShadows.setMatrixAt(shadowCount++,dummy.matrix)
   }
  }
- crowd.endFrame(!$('loader')&&!fly&&(!lowRes||walk.active))
+ crowd.endFrame(!$('loader')&&!fly&&!gesture?.touch)
  footShadows.count=shadowCount
  if(shadowCount)footShadows.instanceMatrix.needsUpdate=true
  peopleVisible=shadowCount>0
@@ -3930,7 +4006,7 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
     if($('loader'))return requestAnimationFrame(showTip)
     if(modalOpen()||walk.active)return
     try{localStorage.setItem('qust.touchTip','1')}catch{}
-    showToast('单指平移，双指缩放或旋转。点「旋转」可单指转向',4500)
+    showToast('双击建筑拉近，双指上下滑调俯仰。捏合缩放，扭转转向',5000)
     world.addEventListener('pointerdown',()=>{$('toast')?.classList.remove('show')},{once:true})
    }
    requestAnimationFrame(showTip)

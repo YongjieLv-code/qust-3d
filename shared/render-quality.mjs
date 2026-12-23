@@ -15,14 +15,14 @@ export function createRenderQuality({small, software}) {
   let scale = software ? .55 : 1
   let previous = null, elapsed = 0, samples = 0, fastWindows = 0
 
-  function ratio(width, height, dpr, touchMoving) {
+  function ratio(width, height, dpr) {
     const cap = Math.sqrt(pixels / Math.max(1, width * height))
-    return Math.min(dpr, maxDpr, cap, touchMoving ? 1.25 : Infinity) * scale
+    return Math.min(dpr, maxDpr, cap) * scale
   }
 
-  function resize(renderer, canvas, touchMoving) {
+  function resize(renderer, canvas) {
     const width = Math.max(1, innerWidth), height = Math.max(1, innerHeight)
-    const dpr = ratio(width, height, devicePixelRatio, touchMoving)
+    const dpr = ratio(width, height, devicePixelRatio)
     if (renderer.getPixelRatio() === dpr && canvas.width === Math.floor(width * dpr) &&
         canvas.height === Math.floor(height * dpr)) return false
     renderer.setDrawingBufferSize(width, height, dpr)

@@ -635,7 +635,7 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
     if($('loader'))return requestAnimationFrame(showTip)
     if(modalOpen()||walk.active)return
     try{localStorage.setItem('qust.touchTip','1')}catch{}
-    showToast('单指平移，双指缩放或旋转。点「旋转」可单指转向',4500)
+    showToast('双击建筑拉近，双指上下滑调俯仰。捏合缩放，扭转转向',5000)
     world.addEventListener('pointerdown',()=>{$('toast')?.classList.remove('show')},{once:true})
    }
    requestAnimationFrame(showTip)

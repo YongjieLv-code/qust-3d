@@ -30,7 +30,9 @@ function ribbon(rows,color,thickness=.22){
  for(let q of [0,positions.length/3-4])indices.push(q,q+2,q+1,q+1,q+2,q+3)
  const g=new T.BufferGeometry().setAttribute('position',new T.Float32BufferAttribute(positions,3))
  g.setIndex(indices);g.computeVertexNormals()
- return mesh(g,new T.MeshLambertMaterial({color,side:T.DoubleSide}),true,true)
+ const strip=mesh(g,new T.MeshLambertMaterial({color,side:T.DoubleSide}),true,true)
+ strip.userData.focusSurface=true
+ return strip
 }
 function contourSample(p,z){
  const viable=p.slice(1).flatMap(([x,v],i)=>{const [X,u]=p[i];return(z>=Math.min(u,v)&&z<=Math.max(u,v)&&v!==u)?[mix(X,x,(z-u)/(v-u))]:[]})

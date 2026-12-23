@@ -1,16 +1,27 @@
+import {pairMotion,flick} from '../shared/touch-motion.mjs'
 // Use the solid shells and sampled ground, never raycast all tree/window instances.
 const pickRay=new T.Raycaster(),pointers=new Map()
-const pickShells=[]
-scene.traverse(o=>{if(o.userData.photoSurface||o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)})
+const pickShells=[],focusSurfaces=[]
+scene.traverse(o=>{
+ if(o.userData.photoSurface||o.geometry?.type==='ExtrudeGeometry'&&!o.isInstancedMesh)pickShells.push(o)
+ else if(o.userData.focusSurface)focusSurfaces.push(o)
+})
 const minOrbitRadius=()=>stops[index][1]==='CONFUCIUS STATUE'?3:12
-function anchorAt(x,y,view=camera,requireHit=false){
+function anchorAt(x,y,view=camera,requireHit=false,buildingOnly=false){
  pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},view)
- const {ray}=pickRay,hit=pickRay.intersectObjects(pickShells,false)[0]
+ const {ray}=pickRay,hits=pickRay.intersectObjects(pickShells,false)
+ if(buildingOnly){
+  pickRay.intersectObjects(focusSurfaces,false,hits)
+  const facades=facadePicker()
+  if(facades)pickRay.intersectObject(facades,false,hits)
+ }
+ const hit=hits[0]
  const max=Math.min(hit?.distance??Infinity,state[3]*2.7),pt=new V()
  let prev=0
  for(let d=1;d<max;d+=Math.max(1,d*.012)){
   ray.at(d,pt)
   if(Math.max(Math.abs(pt.x),Math.abs(pt.z))<=640&&pt.y<=walkwayHeight(pt.x,pt.z)){
+   if(buildingOnly)return null
    let lo=prev,hi=d
    for(let j=0;j<10;j++){
     const mid=(lo+hi)/2
@@ -22,7 +33,7 @@ function anchorAt(x,y,view=camera,requireHit=false){
   }
   prev=d
  }
- if(hit&&hit.distance<=max)return hit.point
+ if(hit&&hit.distance<=max)return buildingOnly?hit:hit.point
  if(requireHit)return null
  // Sky and distant hills use the plane through the orbit centre.
  return ray.at(state[3]/-ray.direction.clone().applyQuaternion(view.quaternion.clone().invert()).z,pt)
@@ -60,7 +71,22 @@ function midSpan(points){
 }
 // Solve from the original pose, even when several pointer events arrive per frame.
 const gestureView=camera.clone(),offset3=new V(),pinWidths=new WeakMap()
-let gesture=null,dragged=false,pendingMotion=false,lowRes=false,restoreAt=0
+let gesture=null,dragged=false,pendingMotion=false,coast=null,lastTap=null
+const activeTouches=new Set()
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)')
+window.addEventListener('pointerdown',e=>{
+ coast=null
+ if(e.pointerType==='touch'){
+  activeTouches.add(e.pointerId)
+  renderQuality.resetSamples()
+ }
+ if(e.target!==world||activeTouches.size>1)lastTap=null
+},true)
+for(const type of ['pointerup','pointercancel'])window.addEventListener(type,e=>activeTouches.delete(e.pointerId),true)
+for(const type of ['keydown','wheel'])window.addEventListener(type,()=>{coast=null;lastTap=null},true)
+function canSampleMotion(){
+ return !activeTouches.size&&!coast&&!fly?.touchFocus
+}
 function viewPose(view,v){
  const [x,y,z,r,a,e]=v
  const X=x+r*cos(e)*sin(a),Z=z+r*cos(e)*cos(a)
@@ -68,34 +94,32 @@ function viewPose(view,v){
  view.lookAt(x,y,z)
  view.updateMatrixWorld()
 }
-function startGesture(){
+function startGesture(resumed=false){
  gesture=null
  if(!pointers.size)return
- const start=midSpan(pointers),first=pointers.values().next().value
+ const start=midSpan(pointers),[first,second]=pointers.values()
  gestureView.copy(camera,false)
  viewPose(gestureView,state)
  const anchor=anchorAt(start.x,start.y,gestureView)
  const depth=-offset3.copy(anchor).applyMatrix4(gestureView.matrixWorldInverse).z
- gesture={start,anchor,depth,pose:state.slice(),rotate:first.rotate,touch:first.touch,
-  lastAngle:start.angle,turn:0,unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
+ gesture={start,anchor,depth,pose:state.slice(),rotate:first.rotate,touch:first.touch,resumed,
+  leftY:first.y,rightY:second?.y,lastSpan:start.d,lastAngle:start.angle,turn:0,
+  unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
 }
-function flushGesture(){
- if(!pendingMotion||!gesture)return
- pendingMotion=false
- const g=gesture,m=midSpan(pointers),v=g.pose.slice()
+function applyGesture(g,m,pair){
+ const v=g.pose.slice()
  const dx=m.x-g.start.x,dy=m.y-g.start.y
- if(g.touch)restoreAt=performance.now()+240
- if(pointers.size===1&&g.rotate){
+ if(pair?.tilt!==undefined){
+  const gain=clamp(2.2/Math.min(innerHeight,innerWidth),.003,.006)
+  v[5]=clamp(v[5]+pair.tilt*gain,.025,1.52)
+ }else if(!pair&&g.rotate){
   const gain=g.touch?clamp(3.1/Math.min(innerHeight,innerWidth),.004,.008):.006
   v[4]-=dx*gain
   v[5]=clamp(v[5]+dy*gain*.8,.025,1.52)
  }else{
-  if(pointers.size===2){
-   if(m.d>=28&&g.start.d>=28)g.turn+=shortest(m.angle-g.lastAngle)
-   g.lastAngle=m.angle
-   // Ignore tiny twists during a straight pinch, with no jump at the threshold.
-   v[4]+=Math.sign(g.turn)*Math.max(0,Math.abs(g.turn)-.019)
-   v[3]=clamp(g.pose[3]*Math.max(24,g.start.d)/Math.max(24,m.d),minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
+  if(pair){
+   v[4]+=pair.rotation
+   v[3]=clamp(g.pose[3]*pair.zoom,minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
   }
   const depth=g.depth*v[3]/g.pose[3]
   // Reconstruct the focus from the screen ray at the new angle and depth.
@@ -107,36 +131,93 @@ function flushGesture(){
  v[1]=Math.max(viewFloor(X,Z)-v[3]*sin(v[5]),v[1])
  state=v;goal=v.slice()
 }
-const axisRight=new V(1,0,0),axisUp=new V(0,1,0)
-function gestureFrame(){
- if(!walk.active)flushGesture()
- const time=performance.now()
- if(walk.active&&walk.touch&&(walk.stickX||walk.stickY||walk.drag?.travel))restoreAt=time+320
- const moving=time<restoreAt
- if(moving!==lowRes){
-  lowRes=moving
-  if(renderQuality.resize(renderer,world,lowRes))lastPose=[]
+function flushGesture(){
+ if(!pendingMotion||!gesture)return
+ pendingMotion=false
+ const g=gesture,m=midSpan(pointers)
+ if(pointers.size===2){
+  const [a,b]=pointers.values()
+  const motion=pairMotion(g,m,a,b)
+  if(!motion)return
+  if(motion.rebase){startGesture();gesture.intent='transform';return}
+  applyGesture(g,m,motion)
+ }else{
+  if(g.moving){m.x-=g.resumeX;m.y-=g.resumeY}
+  applyGesture(g,m)
  }
 }
+function advanceGesture(now){
+ flushGesture()
+ if(!coast)return
+ if(fly||playing||reduceMotion.matches){coast=null;return}
+ const {g,x,y,dx,dy,start,duration}=coast
+ const t=clamp((now-start)/duration,0,1),u=1-(1-t)**3
+ applyGesture(g,{x:x+dx*u,y:y+dy*u})
+ if(t===1)coast=null
+}
+function focusBuilding(x,y){
+ const hit=anchorAt(x,y,camera,true,true)
+ if(!hit)return
+ // A merged mobile mesh may span an entire district. Resolve the individual
+ // footprint just behind the selected face instead of using the batch bounds.
+ const point=hit.point,inside=point.clone().addScaledVector(pickRay.ray.direction,.18)
+ const building=blockers.find(b=>inside.x>=b.l&&inside.x<=b.r&&inside.z>=b.t&&inside.z<=b.b&&interior(inside.x,inside.z,b.p))
+ const size=building?Math.max(building.w,building.d):24
+ const radius=Math.max(minOrbitRadius(),Math.min(hit.distance*.64,state[3]*.78,
+   Math.max(18,size*.95/Math.min(1,camera.aspect))))
+ if(hit.distance<=radius+1)return
+ const offset=camera.position.clone().sub(point)
+ const pitch=clamp(Math.atan2(offset.y,Math.hypot(offset.x,offset.z)),.08,1.48)
+ const pose=[point.x,point.y,point.z,radius,Math.atan2(offset.x,offset.z),pitch]
+ stop()
+ if(reduceMotion.matches){state=pose;goal=state.slice();return}
+ travel(pose,.52)
+ fly.rise=0
+ fly.touchFocus=true
+}
+function touchTap(e){
+ const x=e.clientX,y=e.clientY,time=e.timeStamp
+ if(lastTap&&time-lastTap.time<=330&&Math.hypot(x-lastTap.x,y-lastTap.y)<=26){
+  lastTap=null
+  focusBuilding(x,y)
+ }else lastTap={x,y,time}
+}
+const axisRight=new V(1,0,0),axisUp=new V(0,1,0)
 function beginView(e){
  if(walk.active)return walkPointerDown(e)
  if(pointers.size>=2)return
  flushGesture()
  if(!pointers.size){stop();goal=state.slice();dragged=false}
- else dragged=true
+ else {dragged=true;lastTap=null}
  e.currentTarget.setPointerCapture(e.pointerId)
  const touch=e.pointerType==='touch'
- pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,
+ pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,down:e.timeStamp,
+  samples:[{x:e.clientX,y:e.clientY,time:e.timeStamp}],
   rotate:(touch&&orbitToggle.getAttribute('aria-pressed')==='true')||e.button===2||e.shiftKey})
  startGesture()
 }
-function cancelView(){pointers.clear();gesture=null;pendingMotion=false;restoreAt=0}
-window.addEventListener('blur',cancelView)
+function cancelView(){pointers.clear();gesture=null;pendingMotion=false;coast=null;lastTap=null}
+function cancelTouches(){activeTouches.clear();cancelView()}
+window.addEventListener('blur',cancelTouches)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTouches()})
 function moveView(e){
  if(walk.active)return walkPointerMove(e)
  const p=pointers.get(e.pointerId);if(!p)return
  p.x=e.clientX;p.y=e.clientY
- if(!dragged&&Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)<(p.touch?4:2))return
+ const distance=Math.hypot(p.x-gesture.start.x,p.y-gesture.start.y)
+ if(gesture.resumed&&!gesture.moving){
+  if(distance<8)return
+  // Ignore release wobble and consume the dead zone without a visible jump.
+  gesture.resumeX=(p.x-gesture.start.x)*8/distance
+  gesture.resumeY=(p.y-gesture.start.y)*8/distance
+  gesture.moving=true
+ }
+ if(!dragged&&distance<(p.touch?5:2))return
+ lastTap=null
+ if(p.touch&&pointers.size===1&&!p.rotate&&!gesture.resumed){
+  p.samples.push({x:p.x,y:p.y,time:e.timeStamp})
+  while(p.samples.length>2&&p.samples[1].time<e.timeStamp-100)p.samples.shift()
+ }
  dragged=true;pendingMotion=true
 }
 let onSceneTap=null
@@ -145,11 +226,19 @@ function endView(e){
  if(!pointers.has(e.pointerId))return
  flushGesture()
  const p=pointers.get(e.pointerId)
- const tap=onSceneTap&&e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
+ const tap=e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
   pointers.size===1&&!dragged&&(!p.rotate||p.touch)
+ const picking=document.body.classList.contains('photoPicking')
+ if(p.touch&&dragged&&pointers.size===1&&!gesture.resumed&&!p.rotate&&
+    !picking&&!reduceMotion.matches&&e.type==='pointerup'){
+  const velocity=flick(p.samples,e.timeStamp,Math.min(innerWidth,innerHeight))
+  if(velocity)coast={...velocity,g:gesture,x:p.x,y:p.y,start:performance.now()}
+ }
  pointers.delete(e.pointerId)
- startGesture()
- if(tap)onSceneTap(e.clientX,e.clientY)
+ startGesture(true)
+ if(tap&&picking){lastTap=null;onSceneTap?.(e.clientX,e.clientY)}
+ else if(tap&&p.touch&&e.timeStamp-p.down<260)touchTap(e)
+ else lastTap=null
 }
 for(const el of [world,...pins.map(p=>p.el)]){
  el.onwheel=e=>{

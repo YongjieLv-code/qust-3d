@@ -151,7 +151,7 @@ function resize(){
  camera.updateProjectionMatrix()
  reflectionInvalid=true
  renderQuality.resetSamples()
- renderQuality.resize(renderer,world,lowRes)
+ renderQuality.resize(renderer,world)
  lastPose=[]
 }
 window.addEventListener('resize',()=>{cancelView();resize()})
@@ -162,7 +162,7 @@ function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
  if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
- gestureFrame()
+ if(!walk.active)advanceGesture(now)
  let moved
  if(walk.active)moved=updateWalk(dt,now)
  else{
@@ -181,7 +181,7 @@ function frame(now){
  moved=state.some((v,i)=>lastPose[i]!==v)
  }
  const loading=$('loader')
- if(renderQuality.sample(now,moved&&!loading))renderQuality.resize(renderer,world,lowRes)
+ if(renderQuality.sample(now,moved&&!loading&&canSampleMotion()))renderQuality.resize(renderer,world)
  if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
  if(moved){
   if(!walk.active){
@@ -194,7 +194,7 @@ function frame(now){
   $('dial').style.transform='rotate('+a+'rad)'
   markers()
   }
-  updateDistanceBands()
+  updateDistanceBands(camera.position)
   if(walk.active)updateShadow(true,walk.x,walk.floor,walk.z,0)
   else updateShadow(false,state[0],state[1],state[2],state[3])
   frustum.setFromProjectionMatrix(pv.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))

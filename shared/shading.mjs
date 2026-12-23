@@ -89,6 +89,7 @@ export function enhanceSurface(material, skyU, opts = {}) {
 
 // Upgraded architectural glazing: sky reflection, sun specular glint, and multi-kelvin night rooms.
 export function enhanceWindow(material, skyU, opts = {}) {
+ material.userData.glazing = true
  const {
   lit = 0,
   dim = 0,

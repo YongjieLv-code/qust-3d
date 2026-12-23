@@ -8,7 +8,7 @@ function bodyShape(p,base,top,color){
  const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
  const m=enhanceSurface(new T.MeshLambertMaterial({color}),skyU,{seam:true,seamW:2.6,seamH:1.5,seamAmt:.11,grain:.044,ao:0,eaveAO:.15,sheen:.08,key:'ls_wall',software})
- return mesh(g,m)
+ return shellMesh(mesh(g,m))
 }
 function detailBox(x,y,z,w,h,d,color,a=0,m=lit){
  const old=ornament;ornament=true;box(x,y,z,w,h,d,color,a,m,false);ornament=old

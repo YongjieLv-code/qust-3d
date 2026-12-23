@@ -27,11 +27,11 @@ function tree(x,z,h=10,k=0){
  const trunk=h*.59
  const avenue=x> -428&&x< -119&&z>221&&z<253
  if(avenue){h*=1.18;w*=1.32}
- inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false)
+ inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false,'trunk')
  if(h>5){
-  for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false)
+  for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false,'branch')
  }
- inst(barkGeo,lit,'#c8c5b7',x,h*.067,z,.0188*h,h*.135,.0188*h,a,0,0,false)
+ inst(barkGeo,lit,'#c8c5b7',x,h*.067,z,.0188*h,h*.135,.0188*h,a,0,0,false,'paint')
  shade(x,z,w*.74,w*.7,.58)
  for(let i=0;i<3;i++)inst(foliageGeo,woods[k],c,x,h*.565,z,w,h*.87,1,a+PI*i/3,i%2?.16:-.16,0,i===0)
  inst(foliageGeo,woods[k],c,x,h*.674,z,w*.73,w*.72,1,a,-1.01,0,true)
