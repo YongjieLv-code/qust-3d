@@ -2657,14 +2657,42 @@ orbitToggle.className='glass'
 orbitToggle.textContent='旋转'
 orbitToggle.setAttribute('aria-label','单指旋转视角')
 orbitToggle.setAttribute('aria-pressed','false')
+let touchOrbit=false,orbitPress=null
 function toggleOrbit(force){
- const enabled=typeof force==='boolean'?force:orbitToggle.getAttribute('aria-pressed')!=='true'
- orbitToggle.setAttribute('aria-pressed',String(enabled))
- orbitToggle.textContent=enabled?'✓ 旋转':'旋转'
+ touchOrbit=typeof force==='boolean'?force:!touchOrbit
+ orbitToggle.setAttribute('aria-pressed',String(touchOrbit))
+ orbitToggle.textContent=touchOrbit?'✓ 旋转':'旋转'
+ // Discard pending deltas and re-anchor any finger still on the scene.
+ // Neither the previous gesture nor a later two-to-one handoff owns the mode.
+ pendingMotion=false;coast=null;lastTap=null
+ if(pointers.size){
+  dragged=true
+  startGesture(true)
+ }
 }
 $('north').after(orbitToggle)
-orbitToggle.onpointerdown=e=>{if(e.isPrimary&&e.button===0)toggleOrbit()}
-orbitToggle.onclick=e=>{if(e.detail===0)toggleOrbit()}
+orbitToggle.onpointerdown=e=>{
+ if(e.button!==0||orbitPress)return
+ orbitPress={id:e.pointerId,x:e.clientX,y:e.clientY}
+ orbitToggle.setPointerCapture(e.pointerId)
+}
+function validOrbitPress(e){
+ return orbitPress?.id===e.pointerId&&Math.hypot(e.clientX-orbitPress.x,e.clientY-orbitPress.y)<=9
+}
+orbitToggle.onpointermove=e=>{
+ if(orbitPress?.id===e.pointerId&&!validOrbitPress(e))orbitPress=null
+}
+orbitToggle.onpointerup=e=>{
+ if(orbitPress?.id!==e.pointerId)return
+ const tap=validOrbitPress(e)
+ orbitPress=null
+ if(tap)toggleOrbit()
+}
+orbitToggle.onpointercancel=orbitToggle.onlostpointercapture=e=>{
+ if(e.pointerId===orbitPress?.id)orbitPress=null
+}
+// Pointer activation is handled once on release, including a second thumb.
+orbitToggle.onclick=e=>{if(e.detail===0&&!e.pointerType)toggleOrbit()}
 function midSpan(points){
  const [a,b]=points.values()
  return b?{angle:Math.atan2(b.y-a.y,b.x-a.x),x:(a.x+b.x)/2,y:(a.y+b.y)/2,d:Math.max(4,Math.hypot(a.x-b.x,a.y-b.y))}:{x:a.x,y:a.y,d:1}
@@ -2702,7 +2730,7 @@ function startGesture(resumed=false){
  viewPose(gestureView,state)
  const anchor=anchorAt(start.x,start.y,gestureView)
  const depth=-offset3.copy(anchor).applyMatrix4(gestureView.matrixWorldInverse).z
- gesture={start,anchor,depth,pose:state.slice(),rotate:first.rotate,touch:first.touch,resumed,
+ gesture={start,anchor,depth,pose:state.slice(),rotate:first.mouseRotate,touch:first.touch,resumed,
   leftY:first.y,rightY:second?.y,lastSpan:start.d,lastAngle:start.angle,turn:0,
   unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
 }
@@ -2712,7 +2740,7 @@ function applyGesture(g,m,pair){
  if(pair?.tilt!==undefined){
   const gain=clamp(2.2/Math.min(innerHeight,innerWidth),.003,.006)
   v[5]=clamp(v[5]+pair.tilt*gain,.025,1.52)
- }else if(!pair&&g.rotate){
+ }else if(!pair&&(g.touch?touchOrbit:g.rotate)){
   const gain=g.touch?clamp(3.1/Math.min(innerHeight,innerWidth),.004,.008):.006
   v[4]-=dx*gain
   v[5]=clamp(v[5]+dy*gain*.8,.025,1.52)
@@ -2785,19 +2813,21 @@ function touchTap(e){
 const axisRight=new V(1,0,0),axisUp=new V(0,1,0)
 function beginView(e){
  if(walk.active)return walkPointerDown(e)
+ const touch=e.pointerType==='touch'
+ // A fresh primary contact cannot belong to a previous touch sequence.
+ if(touch&&e.isPrimary&&pointers.size)cancelView()
  if(pointers.size>=2)return
  flushGesture()
  if(!pointers.size){stop();goal=state.slice();dragged=false}
  else {dragged=true;lastTap=null}
  e.currentTarget.setPointerCapture(e.pointerId)
- const touch=e.pointerType==='touch'
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,down:e.timeStamp,
   samples:[{x:e.clientX,y:e.clientY,time:e.timeStamp}],
-  rotate:(touch&&orbitToggle.getAttribute('aria-pressed')==='true')||e.button===2||e.shiftKey})
+  mouseRotate:!touch&&(e.button===2||e.shiftKey)})
  startGesture()
 }
 function cancelView(){pointers.clear();gesture=null;pendingMotion=false;coast=null;lastTap=null}
-function cancelTouches(){activeTouches.clear();cancelView()}
+function cancelTouches(){activeTouches.clear();orbitPress=null;cancelView()}
 window.addEventListener('blur',cancelTouches)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)cancelTouches()})
 function moveView(e){
@@ -2814,7 +2844,7 @@ function moveView(e){
  }
  if(!dragged&&distance<(p.touch?5:2))return
  lastTap=null
- if(p.touch&&pointers.size===1&&!p.rotate&&!gesture.resumed){
+ if(p.touch&&pointers.size===1&&!touchOrbit&&!gesture.resumed){
   p.samples.push({x:p.x,y:p.y,time:e.timeStamp})
   while(p.samples.length>2&&p.samples[1].time<e.timeStamp-100)p.samples.shift()
  }
@@ -2827,9 +2857,9 @@ function endView(e){
  flushGesture()
  const p=pointers.get(e.pointerId)
  const tap=e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
-  pointers.size===1&&!dragged&&(!p.rotate||p.touch)
+  pointers.size===1&&!dragged&&!p.mouseRotate
  const picking=document.body.classList.contains('photoPicking')
- if(p.touch&&dragged&&pointers.size===1&&!gesture.resumed&&!p.rotate&&
+ if(p.touch&&dragged&&pointers.size===1&&!gesture.resumed&&!touchOrbit&&
     !picking&&!reduceMotion.matches&&e.type==='pointerup'){
   const velocity=flick(p.samples,e.timeStamp,Math.min(innerWidth,innerHeight))
   if(velocity)coast={...velocity,g:gesture,x:p.x,y:p.y,start:performance.now()}
@@ -2996,7 +3026,7 @@ function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
  if(on)cancelPhotoPick()
- stop();cancelView();clearControls()
+ stop();cancelView();toggleOrbit(false);clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)
  $('labels').hidden=on||!showPins

@@ -61,7 +61,7 @@ function setMode(on){
  if($('loader'))return
  if(on===walk.active)return
  if(on)cancelPhotoPick()
- stop();cancelView();clearControls()
+ stop();cancelView();toggleOrbit(false);clearControls()
  walk.active=on;body.classList.toggle('onFoot',on);body.classList.toggle('useTouch',walk.touch)
  $('walkMode').setAttribute('aria-pressed',on)
  $('labels').hidden=on||!showPins

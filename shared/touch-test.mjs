@@ -21,7 +21,7 @@ for(const d of ['laoshan','gaomi','sifang']){
  }
  const width=()=>p.locator('#world').evaluate(el=>el.width)
  const full=await width()
- const send=(type,points)=>cd.send('Input.dispatchTouchEvent',{type,touchPoints:points.map(([x,y],id)=>({x,y,id}))})
+ const send=(type,points,timestamp)=>cd.send('Input.dispatchTouchEvent',{type,timestamp,touchPoints:points.map(([x,y],id)=>({x,y,id}))})
  const waitFrame=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))))
  const pose=()=>p.evaluate(()=>{
   document.querySelector('#shareView').click()
@@ -29,9 +29,11 @@ for(const d of ['laoshan','gaomi','sifang']){
  })
  await p.evaluate(()=>document.querySelector('#pins').click())
  const initial=await pose()
- for(let i=0;i<2;i++){
-  await send('touchStart',[[179,360]])
-  await send('touchEnd',[])
+ // Keep the two taps 150 ms apart even on a busy software renderer.
+ const time=Date.now()/1000-.25
+ for(const t of [time,time+.15]){
+  await send('touchStart',[[179,360]],t)
+  await send('touchEnd',[],t+.045)
  }
  await p.waitForTimeout(800)
  const focused=await pose()
@@ -73,12 +75,43 @@ for(const d of ['laoshan','gaomi','sifang']){
  await drag([[80,400],[270,400]],[[100,350],[250,450]])
  const c=await dial();assert.notEqual(a,c)
  const toggle=p.locator('#orbitToggle')
- await toggle.tap();await p.waitForTimeout(450);console.log(await toggle.getAttribute('aria-pressed'))
+ const mode=async active=>assert.equal(await toggle.getAttribute('aria-pressed'),String(active),d+' rotate button')
+ const panOnly=(before,after)=>{
+  assert.notDeepEqual(after.slice(0,3),before.slice(0,3),d+' must actually move')
+  assert.deepEqual(after.slice(3),before.slice(3),d+' pan must keep radius, heading and pitch')
+ }
+ await toggle.tap();await mode(true)
  await drag([[90,426]],[[160,510]])
  const f=await dial();assert.notEqual(c,f)
- await toggle.tap();await p.waitForTimeout(450);console.log(await toggle.getAttribute('aria-pressed'))
- await drag([[80,370]],[[130,370]])
+ await toggle.tap();await mode(false)
+ const afterRotation=await pose()
+ await drag([[80,370]],[[130,398]])
+ panOnly(afterRotation,await pose())
  assert.equal(await dial(),f)
+ // Switch with the other thumb while the first finger is still on the scene.
+ await toggle.tap();await mode(true)
+ const box=await toggle.boundingBox()
+ const button={id:1,x:box.x+box.width/2,y:box.y+box.height/2}
+ await send('touchStart',[[90,430]])
+ await send('touchMove',[[121,452]])
+ await waitFrame()
+ const held=await pose()
+ await send('touchStart',[[121,452],[button.x,button.y]])
+ await cd.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[button]})
+ await mode(false)
+ await send('touchMove',[[177,415]])
+ await send('touchEnd',[])
+ await waitFrame()
+ panOnly(held,await pose())
+ // Returning from first person must start in pan mode.
+ await toggle.tap();await mode(true)
+ await p.tap('#walkMode')
+ await p.tap('#leaveWalk')
+ await waitFrame()
+ await mode(false)
+ const back=await pose()
+ await drag([[100,434]],[[158,466]])
+ panOnly(back,await pose())
  assert.equal(await width(),full,'Panning must not resize the canvas')
  assert.deepEqual(errors,[])
  console.log(d,a,c,f,'PASS')
