@@ -35,7 +35,8 @@ const slides=[...document.querySelectorAll('.slide')]
 const images=[...document.querySelectorAll('#backdrop img')]
 const pause=document.querySelector('#pause')
 const motion=matchMedia('(prefers-reduced-motion: reduce)')
-let paused=motion.matches,index=0,timer,request=0
+const compact=matchMedia('(max-width: 780px)')
+let paused=motion.matches||compact.matches,index=0,timer,request=0
 function autoplay(){
   clearTimeout(timer)
   pause.classList.toggle('paused',paused)
@@ -47,6 +48,8 @@ function autoplay(){
 async function change(next){
   const id=++request
   const img=images[next]
+  const source=img.parentElement?.querySelector('source[data-srcset]')
+  if(source&&!source.hasAttribute('srcset'))source.srcset=source.dataset.srcset
   if(!img.hasAttribute('src'))img.src=img.dataset.src
   try{await img.decode()}catch{autoplay();return}
   if(id!==request)return
@@ -57,7 +60,7 @@ async function change(next){
 }
 slides.forEach((b,i)=>b.onclick=()=>change(i))
 pause.onclick=()=>{paused=!paused;autoplay()}
-motion.addEventListener('change',()=>{paused=motion.matches;autoplay()})
+motion.addEventListener('change',()=>{paused=motion.matches||compact.matches;autoplay()})
 document.addEventListener('visibilitychange',autoplay)
 autoplay()
 

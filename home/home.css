@@ -8,11 +8,11 @@ button:hover{color:var(--aqua)}
 :focus-visible{outline:3px solid var(--aqua);outline-offset:5px}
 svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.75;width:19px;height:19px;flex:none}
 .symbols{position:absolute;width:0;height:0}
-#backdrop,#backdrop::after,#backdrop img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-#backdrop{z-index:-1;background:#152d40;overflow:hidden}
+#backdrop,#backdrop::after,#backdrop picture,#backdrop img{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#backdrop{z-index:-1;background:#152d40;overflow:hidden;contain:strict}
 #backdrop::after{content:"";background:linear-gradient(180deg,rgba(4,24,43,.53) 0%,rgba(9,35,57,.35) 22%,rgba(4,25,39,.49) 45%,rgba(6,23,35,.85) 80%,#081a29 100%),radial-gradient(ellipse at 50% 35%,#0d304634,transparent 67%)}
-#backdrop img{object-fit:cover;opacity:0;transition:opacity 1.7s;transform:scale(1.025);filter:saturate(.89)}
-#backdrop img.current{opacity:1}
+#backdrop img{object-fit:cover;opacity:0;visibility:hidden;transition:opacity 1.7s,visibility 0s linear 1.7s;transform:scale(1.025);filter:saturate(.89)}
+#backdrop img.current{opacity:1;visibility:visible;transition:opacity 1.7s,visibility 0s}
 header,footer,nav,.brand,.caption,.badge,.controls,.enter,footer>span,.kicker{display:flex;align-items:center}
 header,footer{justify-content:space-between}
 header{padding:max(26px,env(safe-area-inset-top)) var(--gutter) 12px}
@@ -36,12 +36,10 @@ h1{font:600 clamp(46px,4.7vw,82px)/1.3 "STSong","Songti SC","SimSun",serif;lette
 .campus{display:block;position:relative;isolation:isolate;overflow:hidden;border-radius:21px;background:#102c3b;height:clamp(236px,min(23vw,35vh),355px);box-shadow:0 12px 34px #010f1f35;transition:transform .38s,box-shadow .38s}
 .campus::after{content:"";position:absolute;inset:0;pointer-events:none;border-radius:inherit;box-shadow:inset 0 0 0 1px #fff5}
 .scene,.scene::after{position:absolute;inset:0;z-index:-1}
-.scene{overflow:hidden}
+.scene{overflow:hidden;contain:layout paint}
 .scene::after{z-index:0;content:"";background:linear-gradient(180deg,#06203c08 24%,#061c310f 43%,#071928c2 83%,#071927f2)}
-/* Frame the original model screenshots inside their controls. */
-.scene img{height:100%;width:100%;display:block;object-fit:cover;transform:scale(var(--crop,1.45));transition:transform .9s cubic-bezier(.2,.64,.25,1);filter:saturate(1.1)}
-[data-id="laoshan"]{--crop:1.13}
-[data-id="sifang"]{--crop:1.49}
+/* Card covers are pre-cropped and color-matched to avoid live scale/filter cost. */
+.scene img{height:100%;width:100%;display:block;object-fit:cover;transition:transform .9s cubic-bezier(.2,.64,.25,1)}
 .badge{position:absolute;top:17px;right:17px;gap:6px;font-size:12px;letter-spacing:.3px;padding:6px 11px;color:#fff;border:1px solid #ffffff3d;border-radius:100px;background:#0b253566;backdrop-filter:blur(12px)}
 .badge svg{width:15px;height:15px}
 .caption{position:absolute;bottom:0;width:100%;padding:clamp(19px,1.9vw,30px);justify-content:space-between;gap:6px}
@@ -53,7 +51,7 @@ h1{font:600 clamp(46px,4.7vw,82px)/1.3 "STSong","Songti SC","SimSun",serif;lette
 .recent .enter svg{background:var(--aqua);color:#0c3239;border-color:transparent}
 @media(hover:hover){
  .campus:hover{transform:translateY(-6px);box-shadow:0 18px 48px #020f2066}
- .campus:hover .scene img{transform:scale(calc(var(--crop,1.45)*1.05))}
+ .campus:hover .scene img{transform:scale(1.05)}
  .campus:hover .enter svg{background:white;color:#102c3b}
 }
 .controls{justify-content:center;gap:2px;margin-top:clamp(15px,3vh,42px)}
@@ -117,17 +115,20 @@ dialog .close:hover{color:#007577}
  .hero p{font-size:14px;letter-spacing:.33em;padding-left:.33em}
  .chooser{width:min(89%,570px)}
  .campuses{grid-template-columns:1fr;gap:15px}
- .campus{height:clamp(155px,42vw,235px);border-radius:17px}
+ .campus{height:clamp(155px,42vw,235px);border-radius:17px;box-shadow:0 6px 18px #010f1f40}
  .caption{padding:17px 20px}
  .caption h2{font-size:23px}
  .caption small{margin-top:3px;font-size:9px}
- .badge{top:12px;right:14px;font-size:11px;padding:5px 9px}
+ .badge{top:12px;right:14px;font-size:11px;padding:5px 9px;backdrop-filter:none;background:rgba(8,28,41,.78)}
  .badge svg{width:14px;height:14px}
  .scene::after{background:linear-gradient(180deg,transparent 23%,#04182b14 38%,#07192be0)}
+ .scene img{transition:none}
  .controls{margin-top:10px}
  footer{flex-direction:column-reverse;gap:6px;padding-top:12px;font-size:11px}
  footer .copy{font-size:13px}
- #backdrop img{object-position:53% 50%}
+ #backdrop img{object-position:50% 50%;transform:none;filter:none;transition:opacity .65s,visibility 0s linear .65s}
+ #backdrop img.current{transition:opacity .65s,visibility 0s}
+ dialog::backdrop{backdrop-filter:none;background:rgba(4,22,36,.78)}
 }
 @media(max-width:460px){
  :root{--gutter:5.5vw}

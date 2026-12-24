@@ -28,9 +28,9 @@
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
   </svg>
   <div id="backdrop" aria-hidden="true">
-    <img class="current" src="home/laoshan.jpg" alt="" fetchpriority="high">
-    <img data-src="home/sifang.jpg" alt="">
-    <img data-src="home/gaomi.jpg" alt="">
+    <picture><source media="(max-width:780px)" srcset="home/laoshan-m.jpg"><img class="current" src="home/laoshan.jpg" alt="" width="1800" height="1060" fetchpriority="high" decoding="async"></picture>
+    <picture><source media="(max-width:780px)" data-srcset="home/sifang-m.jpg"><img data-src="home/sifang.jpg" alt="" width="1800" height="1060" decoding="async"></picture>
+    <picture><source media="(max-width:780px)" data-srcset="home/gaomi-m.jpg"><img data-src="home/gaomi.jpg" alt="" width="1800" height="1060" decoding="async"></picture>
   </div>
   <header>
     <div class="brand"><div class="wordmark"><img src="shared/logo.png" alt="青岛科技大学" width="397" height="85"></div><span>QUST-3D</span></div>
@@ -48,21 +48,21 @@
     <div class="chooser">
       <div class="campuses">
         <a href="laoshan/青岛科技大学崂山校区.html" class="campus" data-id="laoshan" aria-label="崂山校区，进入漫游">
-          <div class="scene"><img src="laoshan/崂山校区·正门视角.jpg" alt="群山环绕的崂山校区东门" width="1920" height="1080"></div>
+          <div class="scene"><img src="home/card-laoshan.jpg" alt="群山环绕的崂山校区东门" width="800" height="450" decoding="async"></div>
           <div class="badge"><svg aria-hidden="true"><use href="#camera"/></svg><span>实景相册</span></div>
           <div class="caption"><div><h2>崂山校区</h2><small lang="en">Laoshan Campus</small></div>
             <span class="enter"><span>进入漫游</span><svg aria-hidden="true"><use href="#arrow"/></svg></span>
           </div>
         </a>
         <a href="sifang/青岛科技大学四方校区.html" class="campus" data-id="sifang" aria-label="四方校区，进入漫游">
-          <div class="scene"><img src="sifang/shots/phase-2-noon.jpg" alt="四方校区一号楼的红瓦与拱廊" width="1440" height="900"></div>
+          <div class="scene"><img src="home/card-sifang.jpg" alt="四方校区一号楼的红瓦与拱廊" width="800" height="500" decoding="async"></div>
           <div class="badge"><svg aria-hidden="true"><use href="#camera"/></svg><span>实景相册</span></div>
           <div class="caption"><div><h2>四方校区</h2><small lang="en">Sifang Campus</small></div>
             <span class="enter"><span>进入漫游</span><svg aria-hidden="true"><use href="#arrow"/></svg></span>
           </div>
         </a>
         <a href="gaomi/高密校区·实景比例版.html" class="campus" data-id="gaomi" aria-label="高密校区，进入漫游">
-          <div class="scene"><img src="gaomi/shots/scene11.jpg" alt="明镜湖畔的高密校区图书馆" width="1440" height="900"></div>
+          <div class="scene"><img src="home/card-gaomi.jpg" alt="明镜湖畔的高密校区图书馆" width="800" height="500" decoding="async"></div>
           <div class="badge"><svg aria-hidden="true"><use href="#camera"/></svg><span>实景相册</span></div>
           <div class="caption"><div><h2>高密校区</h2><small lang="en">Gaomi Campus</small></div>
             <span class="enter"><span>进入漫游</span><svg aria-hidden="true"><use href="#arrow"/></svg></span>

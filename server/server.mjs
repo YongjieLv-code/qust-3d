@@ -19,7 +19,9 @@ const homeFiles=new Map([
   ...studentFiles.map(file=>['/shared/models/optimized/'+file,'model/gltf-binary']),
   ['/shared/logo.png','image/png'],['/shared/icon.png','image/png'],['/favicon.ico','image/png'],
   ...['/gaomi/shots/scene11.jpg','/laoshan/崂山校区·正门视角.jpg','/sifang/shots/phase-2-noon.jpg',
-    '/home/gaomi.jpg','/home/laoshan.jpg','/home/sifang.jpg'].map(path=>[path,'image/jpeg'])
+    '/home/gaomi.jpg','/home/laoshan.jpg','/home/sifang.jpg',
+    '/home/gaomi-m.jpg','/home/laoshan-m.jpg','/home/sifang-m.jpg',
+    '/home/card-gaomi.jpg','/home/card-laoshan.jpg','/home/card-sifang.jpg'].map(path=>[path,'image/jpeg'])
 ])
 const webpTargets=new Map([
   ['/gaomi/shots/scene11.jpg',{width:960,quality:82}],
@@ -27,7 +29,13 @@ const webpTargets=new Map([
   ['/sifang/shots/phase-2-noon.jpg',{width:960,quality:82}],
   ['/home/gaomi.jpg',{width:1600,quality:80}],
   ['/home/laoshan.jpg',{width:1600,quality:80}],
-  ['/home/sifang.jpg',{width:1600,quality:80}]
+  ['/home/sifang.jpg',{width:1600,quality:80}],
+  ['/home/gaomi-m.jpg',{width:720,quality:78}],
+  ['/home/laoshan-m.jpg',{width:720,quality:78}],
+  ['/home/sifang-m.jpg',{width:720,quality:78}],
+  ['/home/card-gaomi.jpg',{width:800,quality:80}],
+  ['/home/card-laoshan.jpg',{width:800,quality:80}],
+  ['/home/card-sifang.jpg',{width:800,quality:80}]
 ])
 const shareCovers=new Map([
   ['/share-cover/home.jpg',{src:'/home/laoshan.jpg',crop:1}],
@@ -348,7 +356,12 @@ export function photoServer({path,secret,trustProxy=process.env.QUST_TRUST_PROXY
           const type=homeFiles.get(p)
           const filePath=p==='/'?'/index.html':p==='/favicon.ico'?'/shared/icon.png':p
           if(p==='/favicon.ico'||p==='/shared/icon.png')res.setHeader('Cross-Origin-Resource-Policy','cross-origin')
-          return await sendAsset(filePath,type,type.startsWith('text/')?'public, no-cache':'public, max-age=86400')
+          const cache=type.startsWith('text/html')
+            ? 'public, no-cache'
+            : type.startsWith('text/')
+              ? 'public, max-age=300, stale-while-revalidate=86400'
+              : 'public, max-age=86400'
+          return await sendAsset(filePath,type,cache)
         }
         if(p==='/api/photo-counts')return send(store.counts())
         if(p==='/admin'||pages.has(p)){
@@ -440,6 +453,23 @@ export function photoServer({path,secret,trustProxy=process.env.QUST_TRUST_PROXY
   server.requestTimeout=120000
   server.headersTimeout=15000
   server.keepAliveTimeout=60000
+  server.once('listening',()=>{
+    const warmFiles=[
+      '/home/laoshan-m.jpg','/home/laoshan.jpg',
+      '/home/card-laoshan.jpg','/home/card-sifang.jpg','/home/card-gaomi.jpg',
+      '/home/sifang-m.jpg','/home/gaomi-m.jpg','/home/sifang.jpg','/home/gaomi.jpg'
+    ]
+    const timer=setTimeout(async()=>{
+      for(const filePath of warmFiles){
+        if(!server.listening)return
+        try{
+          const entry=await loadAsset(filePath,'image/jpeg')
+          await ensureWebp(filePath,entry)
+        }catch{}
+      }
+    },120)
+    timer.unref()
+  })
   server.on('close',()=>store.close())
   return server
 }

@@ -37,6 +37,12 @@ try{
   }
   for(const [width,height] of [[1440,900],[1280,720],[800,600],[768,1024],[320,640],[390,844]]){
     await page.setViewportSize({width,height})
+    // Crossing the mobile breakpoint swaps the backdrop sources asynchronously.
+    await page.waitForFunction(()=>[...document.images].every(img=>{
+      const source=img.closest('picture')?.querySelector('source[srcset]')
+      const expected=source&&matchMedia(source.media).matches?new URL(source.srcset,document.baseURI).href:img.src
+      return img.currentSrc===expected&&img.complete&&img.naturalWidth>0
+    }))
     const layout=await page.evaluate(()=>({
       width:document.documentElement.scrollWidth,
       images:[...document.images].every(i=>i.naturalWidth>0),
