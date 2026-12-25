@@ -3,21 +3,13 @@ import {createInstanceBatches} from '../shared/instance-lod.mjs'
 import {deviceProfile,createRenderQuality} from '../shared/render-quality.mjs'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {enhanceSurface,enhanceWindow,createShadowFocuser,computeSolarPosition,formatHour} from '../shared/shading.mjs'
+import {SKY_NOISE_GLSL as noise,createCampusRenderer,resolveSkyUrl,createSkyDome,createCanopyMaterials,parseSharedView,bindCampusChrome,createFootstepAudio,createPointerLook} from '../shared/campus-runtime.mjs'
 const $=id=>document.getElementById(id), V=T.Vector3, C=T.Color, PI=Math.PI, TAU=2*PI, sin=Math.sin,cos=Math.cos, clamp=T.MathUtils.clamp, mix=T.MathUtils.lerp
 const world=$('world')
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(44,1,.65,6500)
 let renderer,contextLost=false
-try {renderer=new T.WebGLRenderer({canvas:world,antialias:true,alpha:false,powerPreference:'high-performance'})}
-catch(e){$('loader').innerText='请使用支持 WebGL 2 的浏览器，并开启图形加速。';throw e}
+renderer=createCampusRenderer(world,()=>{contextLost=true},()=>{contextLost=false;dirty=true;reflectionInvalid=true;lastPose=[]})
 const {small,software}=deviceProfile(renderer)
-world.addEventListener('webglcontextlost',e=>{
- e.preventDefault();contextLost=true
- let tip=$('glLost');if(!tip){tip=document.createElement('div');tip.id='glLost';tip.style.cssText='position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(12,33,52,.86);color:#fff;font:500 15px/1.6 system-ui,sans-serif;text-align:center;padding:24px';tip.innerHTML='<div>三维画面因切换应用暂时挂起，正在尝试恢复…</div><button type="button" style="padding:8px 18px;border:0;border-radius:999px;background:#fff;color:#0c2134;font-weight:600;cursor:pointer">重新加载场景</button>';tip.querySelector('button').onclick=()=>location.reload();document.body.append(tip)}
-},false)
-world.addEventListener('webglcontextrestored',()=>{
- contextLost=false;$('glLost')?.remove()
- renderer.shadowMap.needsUpdate=true;dirty=true;reflectionInvalid=true;lastPose=[]
-},false)
 renderer.shadowMap.enabled=true
 const renderQuality=createRenderQuality({small,software})
 renderer.shadowMap.type=T.PCFSoftShadowMap
@@ -39,7 +31,7 @@ const mesh=(g,m,casts=true,receive=true)=>{const o=new T.Mesh(g,m);scene.add(o);
 const dimWin=new T.MeshLambertMaterial()
 const lit=new T.MeshLambertMaterial(),lightWin=new T.MeshLambertMaterial(), bulbs=new T.MeshBasicMaterial()
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,28,16), rock=new T.DodecahedronGeometry(1),cyl=new T.CylinderGeometry(1,1,1,36),pine=new T.ConeGeometry(1,1,8),leaf=new T.IcosahedronGeometry(1,0)
-const {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker}=createInstanceBatches({small,cube,ball,cyl,leaf,bulbs,nearTile:176,farTile:306})
+const {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker,cameraWalls}=createInstanceBatches({small,cube,ball,cyl,leaf,bulbs,nearTile:176,farTile:306})
 const dummy=new T.Object3D()
 camera.layers.enable(1)
 const uplights=[]
@@ -58,41 +50,19 @@ function sign(text,x,y,z,w,h,a,color='#ce332a'){
  Array.from(text).forEach((s,i)=>ctx.fillText(s,(i+.5)*128,68))
  const obj=mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex(ctx),transparent:true,depthWrite:false}),false,false);obj.position.set(x,y,z);obj.rotation.y=a;obj.layers.set(1);detailTiles.push({mesh:obj,range:157,bounds:{x,z,w,d:0}})
 }
-const noise=`
-float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
-float noise(vec2 p){
-vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
-float fbm(vec2 p){float v=.0;float a=.52;for(int i=0;i<5;i++){v+=a*noise(p);p=mat2(1.73,1.,-1.,1.73)*p+4.3;a*=.5;}return v;}`
 import plan from './plan.json'
-const skyMap=new T.TextureLoader().load('data:image/webp;base64,__SKY__',()=>{dirty=true;lastPose=[]})
-skyMap.colorSpace=T.SRGBColorSpace;skyMap.wrapS=T.RepeatWrapping
+const skyMap=new T.TextureLoader().load(resolveSkyUrl(__SKY_SRC__,small),()=>{dirty=true;lastPose=[]})
+skyMap.colorSpace=T.SRGBColorSpace;skyMap.wrapS=T.RepeatWrapping;skyMap.generateMipmaps=false;skyMap.minFilter=T.LinearFilter
+const woods=createCanopyMaterials(__CROWNS__,()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
 const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},roomGlow:{value:0},sunTint:{value:new C('#fff2dc')},sunDir:{value:new V()}}
 enhanceSurface(lit,skyU,{grain:.04,ao:.13,eaveAO:.15,aoY:0,aoSpan:2.1,sheen:.08,key:'gm_lit',software})
-const sky=mesh(new T.SphereGeometry(5400,40,24),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:`
-varying vec3 dir;
-void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-fragmentShader:`uniform sampler2D env;varying vec3 dir;uniform vec3 horizon,zenith,cloud,sunDir;uniform float night;
-${noise}
-void main(){
- vec3 v=normalize(dir);float h=max(0.,v.y);
- float s=max(0.,dot(sunDir,v));
- vec3 col=mix(horizon,zenith,1.-exp(-4.6*h));
- vec2 p=v.xz/(h+.1)*1.08;
- float c=smoothstep(.44,.72,fbm(p*vec2(.69,1.05)))*smoothstep(0.,.19,h);
- col=mix(col,cloud,c*.87);
- col+=vec3(1.,.73,.37)*(pow(s,10.)*.32+pow(s,900.)*1.6)*(1.-night);
- vec3 photo=texture2D(env,vec2(atan(v.z,v.x)/6.283185+.19,.5+asin(h)/3.141592)).rgb;
- photo=mix(horizon,photo*vec3(.97,1.24,1.48),smoothstep(-.04,.10,h));
- col=mix(col,photo,.88*(1.-smoothstep(0.,.13,night)));
- vec2 sUV=vec2(atan(v.z,v.x)*190.,asin(h)*190.);
- col+=night*step(.993,hash(floor(sUV)))*smoothstep(.22,.04,length(fract(sUV)-.5))*smoothstep(.08,.42,h)*.95;
- gl_FragColor=vec4(col,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
-}`}),false,false);sky.frustumCulled=false;sky.renderOrder=8
+const sky=createSkyDome({host:scene,skyU,radius:5400,widthSegs:40,heightSegs:24})
 // Static ground artwork is baked once, including contact shadows.
 const bakeGround=false
+const embeddedGround=$('groundData')?.textContent
+const groundUrl=embeddedGround?'data:image/webp;base64,'+embeddedGround:small?'/gaomi/ground-lite.webp':'/gaomi/ground.webp'
+let groundDone=false,groundFailed=false,onGroundLoad=null,onGroundError=null
+const preloadedGround=bakeGround?null:new T.TextureLoader().load(groundUrl,t=>{groundDone=true;onGroundLoad?.(t)},undefined,()=>{groundFailed=true;onGroundError?.()})
 const noop=()=>{}
 const G=bakeGround?canvas(4096):new Proxy({createRadialGradient:()=>({addColorStop:noop})},{get:(obj,k)=>obj[k]||noop}), S=4;G.scale(S,S);G.translate(580,650)
 const rect=(x,z,w,d,c)=>{G.fillStyle=c;G.fillRect(x-w/2,z-d/2,w,d)}

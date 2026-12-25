@@ -9,6 +9,7 @@ withGroup(gateGroup,()=>{
  const gx=-298,gz=164,gy=level(gx,gz),ca=cos(ANG),sa=sin(ANG)
  const at=(u,v)=>[gx+ca*u+sa*v,gz-sa*u+ca*v]
  const gateW=17.4,gateH=6.6,thick=1.65
+ cameraWalls.box(gx,gz,gateW,thick,ANG,gy+5.65,gy+gateH+1.2)
  // 构造真正镂空的三孔半圆拱券主体墙（单轮廓连续描边，杜绝底边三角穿模；中拱宽 5.2m，两副拱各宽 3.1m）
  const s=new T.Shape()
  const arches=[[-5.7,1.55,2.75],[0,2.6,3.05],[5.7,1.55,2.75]] // [centerU, radius, springY]
@@ -44,6 +45,7 @@ withGroup(gateGroup,()=>{
  // 四个砖墩底部青灰花岗岩蘑菇石勒脚 + 拱脚线脚/拱心石/浅色壁柱装饰 + 碰撞体（按百度街景 郑州路南一门）
  for(const [u,pw] of [[-8.0,1.45],[-3.35,1.45],[3.35,1.45],[8.0,1.45]]){
   const [px,pz]=at(u,0)
+  cameraWalls.box(px,pz,pw,thick,ANG,gy,gy+5.65)
   box(px,gy+.58,pz,pw+.28,1.16,thick+.28,'#8f9498',ANG)
   box(px,gy+1.22,pz,pw+.34,.12,thick+.34,'#e4dfd3',ANG,lit,false)
   box(px,gy+3.02,pz,pw+.26,.16,thick+.26,'#efeae0',ANG,lit,false)

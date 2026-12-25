@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
+import {createCameraWalls} from './camera-walls.mjs'
 
 // Shells registered here are static, opaque extrusions. Only combine meshes in
 // the same parent and tile. Keep custom stone / brick materials separate.
@@ -47,6 +48,7 @@ function mergeShells(shells){
 // A tile has one immutable instance buffer. Long-lived instances are packed
 // first, so changing detail only changes count and the shared geometry.
 export function createInstanceBatches({small, cube, ball, cyl, leaf, bulbs, nearTile, farTile}) {
+  const cameraWalls=createCameraWalls()
   const groups=new Map(), detailTiles=[], transform=new T.Object3D()
   // Some landmarks use large box facades in place of extruded footprints.
   // Keep only these matrix references for picking, without adding draw calls.
@@ -123,7 +125,12 @@ export function createInstanceBatches({small, cube, ball, cyl, leaf, bulbs, near
     transform.updateMatrix()
     group.maxTier=Math.max(group.maxTier,tier)
     const matrix=transform.matrix.clone()
-    if(g===cube&&h>=3&&Math.max(w,d)>=5&&!tilt&&!roll&&y+h/2>2)facades.push(matrix)
+    if(g===cube&&!tilt&&!roll){
+      if(h>=3&&Math.max(w,d)>=5&&y+h/2>2)facades.push(matrix)
+      if((h>=2.5&&Math.max(w,d)>=4)||(h>=2&&Math.min(w,d)>=1.8)){
+        cameraWalls.box(x,z,w,d,angle,y-h/2,y+h/2)
+      }
+    }
     group.items.push([matrix,new T.Color(color),tier])
   }
 
@@ -193,5 +200,5 @@ export function createInstanceBatches({small, cube, ball, cyl, leaf, bulbs, near
       }
     }
   }
-  return {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker}
+  return {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker,cameraWalls}
 }

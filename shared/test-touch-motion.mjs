@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {pairMotion,flick} from './touch-motion.mjs'
+import {pairMotion,flick,tapDragZoom} from './touch-motion.mjs'
 
 const pair=()=>({
   start:{x:100,y:100,d:160},leftY:100,rightY:100,
@@ -27,4 +27,19 @@ assert.ok(drift.dx>0&&drift.dy>0&&drift.duration>=200&&drift.duration<=320)
 assert.ok(Math.hypot(drift.dx,drift.dy)<=390*.22)
 assert.equal(flick(swipe,200,390),null)
 assert.equal(flick(swipe.slice(0,2),55,390),null)
-console.log('PASS: pinch, rotation threshold, tilt, mixed gestures and flick decay')
+
+// Tap-drag-zoom: dead zone below 8px, axis lock once decided, origin restores scale.
+const vZoom={quick:'pending'}
+assert.equal(tapDragZoom(vZoom,0,7,844),null)
+assert.equal(vZoom.quick,'pending')
+const zoomedIn=tapDragZoom(vZoom,2,90,844)
+assert.equal(vZoom.quick,'zoom')
+assert.ok(zoomedIn<1)
+assert.ok(tapDragZoom(vZoom,2,-90,844)>1)
+assert.equal(tapDragZoom(vZoom,0,0,844),1)
+const hDrag={quick:'pending'}
+assert.equal(tapDragZoom(hDrag,14,4,844),null)
+assert.equal(hDrag.quick,'drag')
+assert.equal(tapDragZoom(hDrag,14,120,844),null)
+
+console.log('PASS: pinch, rotation threshold, tilt, mixed gestures, tap-drag-zoom and flick decay')

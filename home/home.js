@@ -1,8 +1,24 @@
 const cards=[...document.querySelectorAll('.campus')]
 const local=location.protocol==='file:'
 const lastKey='qust.lastCampus'
+let warmed=false
+function warmCampusRuntime(){
+  if(warmed||local||navigator.connection?.saveData)return
+  warmed=true
+  const list=document.querySelector('meta[name="qust-warmup"]')?.content
+  if(!list)return
+  for(const href of list.split(',').filter(Boolean)){
+    const link=document.createElement('link')
+    link.rel='prefetch'
+    link.as=href.endsWith('.css')?'style':'script'
+    link.href=href
+    document.head.append(link)
+  }
+}
 for(const card of cards){
   if(!local)card.href='/'+card.dataset.id
+  card.addEventListener('pointerenter',warmCampusRuntime,{once:true})
+  card.addEventListener('focus',warmCampusRuntime,{once:true})
   card.addEventListener('click',()=>{try{localStorage.setItem(lastKey,card.dataset.id)}catch{}})
 }
 async function updateHome(){

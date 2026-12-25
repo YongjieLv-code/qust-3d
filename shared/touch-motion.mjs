@@ -1,6 +1,18 @@
 const radians = Math.PI / 180
 const beyond = (value, threshold) => Math.sign(value) * Math.max(0, Math.abs(value) - threshold)
 
+// A tap followed by a vertical drag zooms around the second contact.
+// Decide the axis once. Returning to the origin restores the starting scale.
+export function tapDragZoom(g, dx, dy, height) {
+  if (g.quick === 'pending') {
+    if (Math.hypot(dx,dy) < 8) return null
+    g.quick = Math.abs(dy) > Math.abs(dx) * 1.2 ? 'zoom' : 'drag'
+  }
+  if (g.quick !== 'zoom') return null
+  const step = Math.max(92,Math.min(170,height*.18))
+  return 2 ** (-beyond(dy,6) / step)
+}
+
 // Evaluate both fingers together once per frame. An ordinary pinch often
 // contains a few degrees of twist, especially when the thumbs are asymmetric.
 export function pairMotion(g, current, a, b) {

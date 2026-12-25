@@ -76,16 +76,6 @@ athletics()
 const foliageKeepOut=[]
 const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
 const foliageGeo=new T.PlaneGeometry(1,1)
-const crowns=__CROWNS__
-function canopy(type){
- const t=new T.TextureLoader().load(crowns[type],()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
- t.colorSpace=T.SRGBColorSpace;t.anisotropy=2
- const m=new T.MeshLambertMaterial({map:t,side:T.DoubleSide,alphaTest:.38,shadowSide:T.DoubleSide})
- m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(-.16,.92,.04));')}
- m.customProgramCacheKey=()=>'ls_canopy'
- return m
-}
-const woods=[0,1,2,3,4].map(canopy)
 for(const [ox,oy,oz,ang,k] of songlingShrubs){
  const prev=ornament;ornament=true
  const col=k%4?'#843934':'#6e2e2a'

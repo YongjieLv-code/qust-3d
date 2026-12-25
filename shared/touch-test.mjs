@@ -30,14 +30,28 @@ for(const d of ['laoshan','gaomi','sifang']){
  await p.evaluate(()=>document.querySelector('#pins').click())
  const initial=await pose()
  // Keep the two taps 150 ms apart even on a busy software renderer.
+ // Include a slight 6px thumb wobble on the second tap (within the 8px quick-zoom dead zone).
  const time=Date.now()/1000-.25
- for(const t of [time,time+.15]){
-  await send('touchStart',[[179,360]],t)
-  await send('touchEnd',[],t+.045)
- }
+ await send('touchStart',[[179,360]],time)
+ await send('touchEnd',[],time+.045)
+ await send('touchStart',[[179,360]],time+.15)
+ await send('touchMove',[[179,366]],time+.17)
+ await send('touchEnd',[],time+.195)
  await p.waitForTimeout(800)
  const focused=await pose()
  assert.ok(focused[3]<initial[3],d+' double tap on building')
+ // Double-tap then drag downward zooms in without changing heading or pitch.
+ const zoomTime=Date.now()/1000-.25
+ await send('touchStart',[[195,410]],zoomTime)
+ await send('touchEnd',[],zoomTime+.04)
+ await send('touchStart',[[195,410]],zoomTime+.14)
+ await send('touchMove',[[195,520]],zoomTime+.20)
+ await waitFrame()
+ await send('touchEnd',[],zoomTime+.24)
+ await waitFrame()
+ const quickZoomed=await pose()
+ assert.ok(quickZoomed[3]<focused[3],d+' tap-drag-zoom down must zoom in')
+ assert.deepEqual(quickZoomed.slice(4),focused.slice(4),d+' tap-drag-zoom must keep heading and pitch')
  await send('touchStart',[[95,365],[265,365]])
  // Keep moving past the adaptive quality sampling interval.
  for(let i=1;i<=18;i++){
@@ -47,8 +61,8 @@ for(const d of ['laoshan','gaomi','sifang']){
  await waitFrame()
  const tilted=await pose()
  assert.equal(await width(),full,d+' sustained movement must keep resolution')
- assert.deepEqual(tilted.slice(0,5),focused.slice(0,5))
- assert.ok(tilted[5]>focused[5]+.2)
+ assert.deepEqual(tilted.slice(0,5),quickZoomed.slice(0,5))
+ assert.ok(tilted[5]>quickZoomed[5]+.2)
  await send('touchEnd',[[96,437]])
  await send('touchMove',[[99,438]])
  await waitFrame()

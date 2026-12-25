@@ -1,6 +1,7 @@
 # 依赖与缓存
 node_modules/
 __pycache__/
+dist/
 
 # 从学校官网抓取的参考照片与网页快照，体积大且非运行所需
 gaomi/study/exterior/*.jpg

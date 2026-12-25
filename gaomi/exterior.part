@@ -154,6 +154,7 @@ function willowMaterial(){
  }
  const m=woods[2].clone();m.map=tex(g);m.map.anisotropy=2;m.alphaTest=.24
  m.onBeforeCompile=woods[2].onBeforeCompile
+ m.customProgramCacheKey=()=>'q_canopy'
  return m
 }
 const willowMat=willowMaterial()

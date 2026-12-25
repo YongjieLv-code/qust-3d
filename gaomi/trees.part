@@ -3,15 +3,6 @@
 const foliageKeepOut=[]
 const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
 const foliageGeo=new T.PlaneGeometry(1,1)
-const crowns=__CROWNS__
-function canopy(type){
- const t=new T.TextureLoader().load(crowns[type],()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
- t.colorSpace=T.SRGBColorSpace;t.anisotropy=2
- const m=new T.MeshLambertMaterial({map:t,side:T.DoubleSide,alphaTest:.38,shadowSide:T.DoubleSide})
- m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(-.16,.92,.04));')}
- return m
-}
-const woods=[0,1,2,3,4].map(canopy)
 // Keep the plinth and the approach from the east clear of generated planting.
 const statueApproach=(x,z)=>Math.hypot(clamp(x,kongzi.x,kongzi.x+9)-x,kongzi.z-z)<2.4
 function tree(x,z,h=10,k=0){

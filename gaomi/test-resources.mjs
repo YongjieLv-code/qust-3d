@@ -39,10 +39,11 @@ try{
     if(!offline){
       const ground=mobile?'/gaomi/ground-lite.webp':'/gaomi/ground.webp'
       assert.deepEqual(requests.filter(p=>p.includes('/ground')), [ground])
+      assert.ok(requests.some(p=>p.includes(mobile?'/assets/sky-lite-':'/assets/sky-')),mode+' sky variant')
       const bytes=await page.evaluate(()=>performance.getEntriesByType('navigation')[0].encodedBodySize+
-        performance.getEntriesByType('resource').find(e=>e.name.includes('/ground')).encodedBodySize)
-      assert.ok(bytes>0&&bytes<(mobile?1250000:1600000),mode+' initial bytes '+bytes)
-      console.log(mode,'HTML + ground bytes',bytes)
+        performance.getEntriesByType('resource').reduce((n,e)=>n+(e.encodedBodySize||0),0))
+      assert.ok(bytes>0&&bytes<(mobile?980000:1600000),mode+' initial total bytes '+bytes)
+      console.log(mode,'initial total bytes',bytes)
     }
     if(mode!=='default'){
       await page.keyboard.press('h')
@@ -64,6 +65,19 @@ try{
       console.log(mode,'nearby rigs decoded',count)
     }
     assert.deepEqual(errors,[])
+    if(mode==='mobile'){
+      // Switching to another campus in the same browser context must reuse cached shared chunks & textures.
+      const switchReqs=[]
+      const onReq=r=>{if(/^https?:/.test(r.url()))switchReqs.push(new URL(r.url()).pathname)}
+      page.on('request',onReq)
+      await page.goto(root+'/laoshan')
+      await page.locator('#loader').waitFor({state:'detached',timeout:60000})
+      const switchBytes=await page.evaluate(()=>performance.getEntriesByType('navigation')[0].encodedBodySize+
+        performance.getEntriesByType('resource').reduce((n,e)=>n+(e.transferSize>0?e.encodedBodySize:0),0))
+      assert.ok(switchBytes>0&&switchBytes<260000,'mobile switch to laoshan wire bytes '+switchBytes)
+      console.log('mobile switch gaomi->laoshan wire bytes',switchBytes)
+      page.off('request',onReq)
+    }
     await page.close()
   }
 }finally{

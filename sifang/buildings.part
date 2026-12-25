@@ -25,6 +25,7 @@ function orientedRectInfo(p,a=ANG){
 
 // 青岛机制红瓦四坡屋顶（带出挑檐口、屋脊瓦与山花节点）
 function pitchedRoof(x,z,w,d,y,h,a=ANG,tileMat=MAT.redRoof,trimColor='#eee7d7'){
+ cameraWalls.box(x,z,w+.96,d+.96,a,y-.3,y+h+.2)
  withGroup(roofGroup,()=>{
   const longAlongU=w>=d,W=longAlongU?w:d,D=longAlongU?d:w,ang=longAlongU?a:a+PI/2
   const q=W*.5+.48,v=D*.5+.48,q1=Math.max(.6,q-.38*D)
@@ -136,6 +137,7 @@ function wallPanels(x,z,X,Z,base,floors,dh,opt={}){
 function shell(p,base,floors,dh,mat,opt={}){
  const roof=base+floors*dh
  const floor=Math.min(base-.45,...p.map(([x,z])=>level(x,z)-.85))
+ cameraWalls.add(p,floor,roof+.5)
  const plinthH=opt.plinth||1.05
  // 1. 勒脚基座写入 baseGroup（青岛花岗岩蘑菇石基座）
  withGroup(baseGroup,()=>{
@@ -282,6 +284,7 @@ for(const b of buildings){
   const at=(u,v)=>[info.cx+ca*u+sa*v,info.cz-sa*u+ca*v]
   // 中央标志性圆柱形蓝色反光玻璃幕墙塔楼（高出主体 1 层）
   const [tx,tz]=at(0,info.d/2-.4),towerH=b.h*dh+3.8
+  cameraWalls.add(Array.from({length:24},(_,i)=>[tx+5.9*cos(i*TAU/24),tz+5.9*sin(i*TAU/24)]),base,base+towerH+1.1)
   withGroup(facadeGroup,()=>{
    const cylGeo=new T.CylinderGeometry(5.6,5.6,towerH,28,1,true,-PI*.55,PI*1.1)
    const tower=mesh(cylGeo,MAT.towerGlass,true,false,facadeGroup)
@@ -315,6 +318,7 @@ for(const b of buildings){
   // 西南角标志性深灰花岗岩蘑菇石端墙（sf-1043.jpg 左侧）
   withGroup(facadeGroup,()=>{
    const [mx,mz]=at(-info.w/2-.55,info.d/2-9.5)
+   cameraWalls.box(mx,mz,1.6,19.5,ANG,base,base+b.h*dh+1.4)
    const mwGeo=new T.BoxGeometry(1.6,b.h*dh+1.4,19.5)
    {const uv=mwGeo.attributes.uv;for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)*4.2,uv.getY(i)*4.2)}
    const mWall=mesh(mwGeo,MAT.darkStone,true,true,facadeGroup)

@@ -25,18 +25,7 @@ function preset(i){
 }
 const linkedView={'#confucius':'CONFUCIUS STATUE','#m1':'M1 · MAIN ENTRANCE'}[location.hash]
 const initialStop=Math.max(0,stops.findIndex(s=>s[1]===linkedView))
-const sharedView=(()=>{
- const m=location.hash.match(/^#v=([-\d.,]+)$/)
- if(!m)return null
- const a=m[1].split(',').map(Number)
- if(a.length<6||a.slice(0,6).some(n=>!Number.isFinite(n)))return null
- if(Math.abs(a[0])>3000||Math.abs(a[2])>3000||a[3]<3||a[3]>4500||a[5]<-.2||a[5]>1.55)return null
- if(a.length>=7&&Number.isFinite(a[6])){
-  if(a[6]>=5&&a[6]<=23)setSunHour(a[6])
-  else timeOfDay(clamp(Math.round(a[6]),0,2))
- }
- return a.slice(0,6)
-})()
+const sharedView=parseSharedView(location.hash,{setSunHour,timeOfDay,legacyMax:2})
 let state=sharedView||preset(initialStop),goal=state.slice(),lastPose=[]
 function setPlay(active){
  playing=active;elapsed=0
@@ -86,15 +75,7 @@ $('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins)
 $('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
 $('places').querySelector('button').onclick=()=>{$('places').hidden=true}
 const modalOpen=()=>$('atlas').open||$('about').open||$('project').open||$('album').open
-function bindModal(id,btn){
- const d=$(id);$(btn).onclick=()=>{if(walk.active)releaseCursor();stop();d.showModal()}
- d.querySelector('button').onclick=()=>d.close()
- d.onclick=e=>{const r=d.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)d.close()}
-}
-bindModal('about','help');bindModal('project','infoBtn')
-document.querySelectorAll('a:not(#campus a):not(.jump):not([href^="mailto:"])').forEach(a=>{a.target='_blank';a.rel='noopener noreferrer'})
-$('full').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{$('full').title='请按 F11 切换全屏'}}
-document.addEventListener('fullscreenchange',()=>{$('full').title=document.fullscreenElement?'退出全屏':'全屏'})
+bindCampusChrome({modals:[['about','help'],['project','infoBtn']],stop,walk,releaseCursor,fullBtn:$('full')})
 window.onkeydown=e=>{
  if(walk.active||e.code==='KeyP')return walkKey(e)
  if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
@@ -162,14 +143,14 @@ function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
  if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
+ const inFlight=!!fly
  if(!walk.active)advanceGesture(now)
  let moved
  if(walk.active)moved=updateWalk(dt,now)
  else{
  if(fly){
   fly.at+=dt;const f=clamp(fly.at/fly.duration,0,1),s=f*f*f*(f*(f*6-15)+10)
-  state=fly.to.map((v,i)=>mix(fly.from[i],v,s))
-  state[1]+=fly.rise*4*s*(1-s)
+  state=flightView(fly,s,cameraWalls,viewFloor)
   if(f===1)fly=null
  }else{
   if(playing){
@@ -178,6 +159,7 @@ function frame(now){
   }
   for(let i=0;i<6;i++){let delta=goal[i]-state[i];state[i]=Math.abs(delta)<.00002?goal[i]:state[i]+delta*(1-Math.exp(-dt*15))}
  }
+ if(state.some((v,i)=>lastPose[i]!==v))protectOrbit(inFlight)
  moved=state.some((v,i)=>lastPose[i]!==v)
  }
  const loading=$('loader')
@@ -186,7 +168,7 @@ function frame(now){
  if(moved){
   if(!walk.active){
   const [x,y,z,r,a,e]=state
-  const near=clamp((r-175)*.05,.45,115)
+  const near=orbitNear(state)
   if(camera.near!==near){camera.near=near;camera.updateProjectionMatrix()}
   viewPose(camera,state);dirty=true;lastPose=state.slice()
 

@@ -3,6 +3,7 @@
 const surface=(color)=>enhanceSurface(new T.MeshLambertMaterial({color}),skyU,{seam:true,seamW:2.2,seamH:1.35,seamAmt:.11,grain:.042,ao:.14,eaveAO:.14,aoY:0,aoSpan:2.3,sheen:.08,key:'gm_wall',software})
 const blocked=[],entrances=[]
 function footprint(p,y,h,color,holes=[]){
+ if(h>2)cameraWalls.add(p,y,y+h+.7,holes)
  const ring=a=>a.map(([x,z])=>new T.Vector2(x,-z)),s=new T.Shape(ring(p))
  for(const b of holes)s.holes.push(new T.Path(ring(b)))
  const g=new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:1})
@@ -161,6 +162,7 @@ function library(){
  for(let i of [-24,24])vents(local(bx+i,-32),24,13,40.98)
  disc(bx,43.28,-32,4,.88,silver);inst(ball,lit,'#f4f4eb',bx,47.92,-32,4.98,4.98,4.98)
  const X=-2.91,Z=-4.08
+ cameraWalls.add(Array.from({length:24},(_,i)=>[X+12.65*cos(i*TAU/24),Z+12.65*sin(i*TAU/24)]),0,23.3)
  disc(X,5.53,Z,12.54,11.06,'#1b3040')
  for(let j=0;j<4;j++)disc(X,1.05+j*3.16,Z,12.66,.18,ivory)
  const dome=new T.SphereGeometry(12.64,64,32,0,TAU,0,PI/2)

@@ -56,6 +56,12 @@ try{
  await request('spots',null,400)
  await post(key(),{position:[509,1,20]},undefined,400)
  await post(key(),{},[Buffer.from('invalid')],400)
+ const badForm=new FormData()
+ badForm.set('meta',JSON.stringify({campus:'gaomi',consent:true,title:'明镜湖',description:'',view:[8,7,26,239,.079,.205],position:[41,1,115]}))
+ badForm.set('receipt',key())
+ badForm.append('photos','not-a-file')
+ const badRes=await request('submissions',badForm,400)
+ assert.equal(badRes.error,'上传文件格式无效')
  await post(key(),{},Array(7).fill(photo),400)
  await post(key(),{consent:false},undefined,400)
  const receipt=key()
@@ -246,7 +252,17 @@ try{
  const proxyLaoshan=await fetch(root+'/laoshan/'+encodeURIComponent('青岛科技大学崂山校区.html'),{headers:{'X-Forwarded-Proto':'https','X-Forwarded-Host':'qust3d.example.com'}})
  const laoshanHtml=await proxyLaoshan.text()
  assert.ok(laoshanHtml.includes('property="og:image" content="https://qust3d.example.com/share-cover/laoshan.jpg"'))
- assert.ok(laoshanHtml.includes('<img src="https://qust3d.example.com/share-cover/laoshan.jpg"'))
+ assert.ok(laoshanHtml.includes('<img src="https://qust3d.example.com/share-cover/laoshan.jpg" alt="" width="320" height="320" decoding="async" fetchpriority="low">'))
+ // Verify online split assets are served with immutable caching and compression.
+ const moduleSrc=laoshanHtml.match(/<script type="module" src="(\/assets\/[^"]+\.js)"><\/script>/)?.[1]
+ assert.ok(moduleSrc,'online campus page must reference split module asset')
+ assert.ok(laoshanHtml.includes('rel="modulepreload"'))
+ const modRes=await fetch(root+moduleSrc,{headers:{'Accept-Encoding':'br'}})
+ assert.equal(modRes.status,200)
+ assert.equal(modRes.headers.get('content-encoding'),'br')
+ assert.match(modRes.headers.get('cache-control'),/immutable/)
+ assert.equal((await fetch(root+'/assets/nonexistent.js')).status,404)
+ assert.ok(homeHtml.includes('name="qust-warmup"'))
  // Verify spoofed CF-Connecting-IP and prepended X-Forwarded-For cannot bypass rate limiting in standard proxy mode.
  for(let i=0;i<10;i++){
   const attempt=await fetch(root+'/api/admin/login',{

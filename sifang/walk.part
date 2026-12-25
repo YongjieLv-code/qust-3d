@@ -2,46 +2,16 @@ const walk={active:false,x:0,z:0,bearing:0,pitch:0,vx:0,vz:0,floor:0,phase:0,wei
  bob:!matchMedia('(prefers-reduced-motion: reduce)').matches,stickX:0,stickY:0,stickID:null,drag:null,
  yawTarget:0,pitchTarget:0,source:null,mapAt:0,step:0,sound:false,touch:matchMedia('(pointer:coarse)').matches}
 const body=document.body
-const locked=()=>document.pointerLockElement===world
 const setHint=(text,delay=3700)=>{
  const el=$('walkHint')
  clearTimeout(walk.hintTimer);el.textContent=text;el.classList.add('show')
  if(delay)walk.hintTimer=setTimeout(()=>el.classList.remove('show'),delay)
 }
-function releaseCursor(){
- clearControls()
- if(locked())document.exitPointerLock()
-}
-let ignoreWarpUntil=0
-function grabCursor(){
- if(!walk.active||walk.touch||locked()||modalOpen())return
- const fallback=()=>{if(walk.active&&!locked())setHint('按住左键拖动环视 · WASD 行走 · P 返回航拍')}
- if(!world.requestPointerLock){fallback();return}
- ignoreWarpUntil=performance.now()+220
- try{world.requestPointerLock()?.catch(fallback)}catch{fallback()}
-}
-document.addEventListener('pointerlockchange',()=>{
- if(locked()&&!walk.active){document.exitPointerLock();return}
- body.classList.toggle('captured',locked())
- if(!walk.active)return
- walk.drag=null
- if(locked()){
-  ignoreWarpUntil=performance.now()+220
-  setHint('WASD 行走　 Shift 跑步　 M 地图　 Esc 释放鼠标　 P 航拍',5500)
- }else{
-  clearControls()
-  if(!modalOpen())setHint('点击画面继续环视 · P 返回航拍')
- }
-})
 function aim(dx,dy,k){
  walk.yawTarget+=dx*k
  walk.pitchTarget=clamp(walk.pitchTarget-dy*k,-1.4,1.41)
 }
-document.addEventListener('mousemove',e=>{
- if(!walk.active||!locked()||modalOpen())return
- if(performance.now()<ignoreWarpUntil&&Math.max(Math.abs(e.movementX),Math.abs(e.movementY))>115)return
- aim(e.movementX,e.movementY,.00223)
-})
+const {locked,releaseCursor,grabCursor}=createPointerLook({world,body,walk,modalOpen,setHint,clearControls,aim})
 function spawn(info){
  const w=walk
  let [x,z,yaw,pitch,place]=info
@@ -177,36 +147,11 @@ function segmentDistance(x,z,a,b,c,d){
  const u=c-a,v=d-b,t=clamp(((x-a)*u+(z-b)*v)/(u*u+v*v||1),0,1)
  return Math.hypot(x-a-u*t,z-b-v*t)
 }
-let audioCtx,noiseBuffer
-function setSound(on){
- if(on){
-  try{
-   if(!audioCtx){
-    audioCtx=new AudioContext()
-    noiseBuffer=audioCtx.createBuffer(1,Math.floor(.22*audioCtx.sampleRate),audioCtx.sampleRate)
-    const buf=noiseBuffer.getChannelData(0)
-    for(let i=0;i<buf.length;i++)buf[i]=Math.random()*2-1
-   }
-   audioCtx.resume()
-  }catch{setHint('当前浏览器无法启用音效');return}
- }
- walk.sound=on;$('audioBtn').setAttribute('aria-pressed',on)
- if(walk.active)setHint(on?'脚步声已开启':'脚步声已关闭',1700)
-}
+const {setSound,play:playFootfall}=createFootstepAudio({walk,audioBtn:$('audioBtn'),setHint})
 function footfall(running){
- if(!walk.sound||audioCtx?.state!=='running')return
- const ctx=audioCtx,t=ctx.currentTime
  const rubber=interior(walk.x,walk.z,geo(1569911368))
  const lawn=!rubber&&nearMap.some(b=>['grass','wood'].includes(b.kind)&&walk.x>b.l&&walk.x<b.r&&walk.z>b.t&&walk.z<b.b&&interior(walk.x,walk.z,b.p))
- const filters=rubber?[114,760]:lawn?[92,2900]:[134,1820]
- filters.forEach((f,i)=>{
-  const source=ctx.createBufferSource(),eq=ctx.createBiquadFilter(),amp=ctx.createGain()
-  source.buffer=noiseBuffer;eq.type=i?'bandpass':'lowpass';eq.frequency.value=f*(.92+Math.random()*.16)
-  const a=t+i*.044
-  amp.gain.setValueAtTime(0,a);amp.gain.linearRampToValueAtTime((i?.045:.49)*(running?1.16:1)*(lawn?.62:rubber?.78:1),a+.009)
-  amp.gain.exponentialRampToValueAtTime(.0001,a+.19)
-  source.connect(eq).connect(amp).connect(ctx.destination);source.start(a);source.stop(a+.21)
- })
+ playFootfall(running,rubber?[114,760]:lawn?[92,2900]:[134,1820],lawn?.62:rubber?.78:1)
 }
 function updateWalk(dt,now){
  const w=walk,keys=w.keys,held=k=>Number(keys.has(k))

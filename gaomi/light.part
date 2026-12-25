@@ -11,8 +11,6 @@ const glowDots=new T.Points(pointGeo,new T.PointsMaterial({size:6.8,map:glowMap,
 scene.add(glowDots)
 for(const [x,y,z] of lamps)inst(glowGeo,glowMat,'#ffcd80',x,.036,z,y>8?23:13,y>8?23:13,1,0,-PI/2,0,false)
 for(const [x,y,z,w,h,a=0,c='#ffbe6b'] of uplights)inst(glowGeo,uplightMat,c,x,y,z,w,h,1,a,0,0,false)
-const embeddedGround=$('groundData')?.textContent
-const groundUrl=embeddedGround?'data:image/webp;base64,'+embeddedGround:small?'/gaomi/ground-lite.webp':'/gaomi/ground.webp'
 function groundReady(texture){
  if(small&&texture.image.width>2048){
   const ctx=canvas(2048)
@@ -21,14 +19,18 @@ function groundReady(texture){
  }
  texture.needsUpdate=true;dirty=true;lastPose=[]
 }
-const groundTex=new T.TextureLoader().load(groundUrl,groundReady,undefined,()=>{
+function groundFail(){
  // A missing mobile texture must not leave the entire scene behind the loader.
  if(!embeddedGround&&small){
   new T.ImageLoader().load('/gaomi/ground.webp',image=>{
    groundTex.image=image;groundReady(groundTex)
   },undefined,groundError)
  }else groundError()
-})
+}
+const groundTex=preloadedGround||new T.TextureLoader().load(groundUrl,groundReady,undefined,groundFail)
+onGroundLoad=groundReady;onGroundError=groundFail
+if(groundDone)groundReady(groundTex)
+else if(groundFailed)groundFail()
 function groundError(){
  const loader=$('loader')
  if(loader)loader.textContent='地面贴图加载失败，请检查网络后刷新页面。'

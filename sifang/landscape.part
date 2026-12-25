@@ -96,15 +96,6 @@ withGroup(siteGroup,()=>{
 const foliageKeepOut=[]
 const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
 const foliageGeo=new T.PlaneGeometry(1,1)
-const crowns=__CROWNS__
-function canopy(type){
- const t=new T.TextureLoader().load(crowns[type],()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
- t.colorSpace=T.SRGBColorSpace;t.anisotropy=2
- const m=new T.MeshLambertMaterial({map:t,side:T.DoubleSide,alphaTest:.38,shadowSide:T.DoubleSide})
- m.onBeforeCompile=shader=>{shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>','#include <normal_fragment_begin>\n normal=normalize(mat3(viewMatrix)*vec3(-.16,.92,.04));')}
- return m
-}
-const woods=[0,1,2,3,4].map(canopy)
 function tree(x,z,h=10,k=0){
  withGroup(siteGroup,()=>{
   let a=range(0,PI),w=h*(k===4?.45:k===3?.58:range(.72,1)),c=new C().setScalar(range(.94,1.27))
@@ -244,10 +235,10 @@ for(let edge=0;edge<4;edge++){
 const groundTex=tex(G)
 function groundFinish(){
  const m=new T.MeshLambertMaterial({map:groundTex})
- if(!software)m.onBeforeCompile=s=>{
+ if(!software){m.onBeforeCompile=s=>{
   s.vertexShader='varying vec2 geologyXZ;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n geologyXZ=transformed.xz;')
   s.fragmentShader='varying vec2 geologyXZ;\n'+noise+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n vec2 P=geologyXZ;\n float closeMask=1.-smoothstep(.13,1.4,max(length(dFdx(P)),length(dFdy(P))));\n float midNoise=.5+noise(P*12.)*.54+noise(P*2.8)*.13;\n diffuseColor.rgb*=mix(1.,midNoise,closeMask*.31);')
- }
+ };m.customProgramCacheKey=()=>'sf_ground'}
  return m
 }
 const ground=mesh(groundGeometry,groundFinish(),false,true,siteGroup)

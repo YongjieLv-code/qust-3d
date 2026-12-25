@@ -1,4 +1,5 @@
-import {pairMotion,flick} from '../shared/touch-motion.mjs'
+import {pairMotion,flick,tapDragZoom} from '../shared/touch-motion.mjs'
+import {flightView} from '../shared/camera-walls.mjs'
 // Use the solid shells and sampled ground, never raycast all tree/window instances.
 const pickRay=new T.Raycaster(),pointers=new Map()
 const pickShells=[],focusSurfaces=[]
@@ -7,10 +8,10 @@ scene.traverse(o=>{
  else if(o.userData.focusSurface)focusSurfaces.push(o)
 })
 const minOrbitRadius=()=>stops[index][1]==='CONFUCIUS STATUE'?3:12
-function anchorAt(x,y,view=camera,requireHit=false,buildingOnly=false){
+function anchorAt(x,y,view=camera,requireHit=false,buildingOnly=false,includeFacades=buildingOnly){
  pickRay.setFromCamera({x:x*2/innerWidth-1,y:1-y*2/innerHeight},view)
  const {ray}=pickRay,hits=pickRay.intersectObjects(pickShells,false)
- if(buildingOnly){
+ if(includeFacades){
   pickRay.intersectObjects(focusSurfaces,false,hits)
   const facades=facadePicker()
   if(facades)pickRay.intersectObject(facades,false,hits)
@@ -122,15 +123,35 @@ function viewPose(view,v){
  view.lookAt(x,y,z)
  view.updateMatrixWorld()
 }
-function startGesture(resumed=false){
+function protectOrbit(inFlight){
+ // Flights use a precomputed route. Fresh views (links, album jumps and
+ // leaving walk mode) must be checked at their destination, not swept from
+ // an unrelated camera. All continuous manual input shares the same sweep.
+ const previous=!inFlight&&lastPose.length===6?lastPose:null
+ if(!cameraWalls.constrain(state,previous,viewFloor))return
+ if(!fly)goal=state.slice()
+ coast=null
+ if(gesture&&pointers.size){
+  const quick=gesture.quick
+  for(const p of pointers.values())p.samples.length=0
+  startGesture(false,quick)
+ }
+}
+function orbitNear(v){
+ // A large orbit can still pass very close to a wall. Keep the near plane
+ // inside the clearance margin there, but preserve depth precision aloft.
+ const height=v[1]+v[3]*sin(v[5])
+ return Math.min(clamp((v[3]-175)*.05,.45,115),Math.max(.32,(height-cameraWalls.ceiling)*.4))
+}
+function startGesture(resumed=false,quick=null){
  gesture=null
  if(!pointers.size)return
  const start=midSpan(pointers),[first,second]=pointers.values()
  gestureView.copy(camera,false)
  viewPose(gestureView,state)
- const anchor=anchorAt(start.x,start.y,gestureView)
+ const anchor=anchorAt(start.x,start.y,gestureView,false,false,!!quick)
  const depth=-offset3.copy(anchor).applyMatrix4(gestureView.matrixWorldInverse).z
- gesture={start,anchor,depth,pose:state.slice(),rotate:first.mouseRotate,touch:first.touch,resumed,
+ gesture={start,anchor,depth,pose:state.slice(),rotate:first.mouseRotate,touch:first.touch,resumed,quick,
   leftY:first.y,rightY:second?.y,lastSpan:start.d,lastAngle:start.angle,turn:0,
   unit:2*Math.tan(camera.fov*PI/360)/innerHeight}
 }
@@ -147,7 +168,7 @@ function applyGesture(g,m,pair){
  }else{
   if(pair){
    v[4]+=pair.rotation
-   v[3]=clamp(g.pose[3]*pair.zoom,minOrbitRadius(),Math.max(1550,preset(stops.length-1)[3]))
+   v[3]=clamp(g.pose[3]*pair.zoom,Math.min(g.pose[3],minOrbitRadius()),Math.max(g.pose[3],1550,preset(stops.length-1)[3]))
   }
   const depth=g.depth*v[3]/g.pose[3]
   // Reconstruct the focus from the screen ray at the new angle and depth.
@@ -170,6 +191,14 @@ function flushGesture(){
   if(motion.rebase){startGesture();gesture.intent='transform';return}
   applyGesture(g,m,motion)
  }else{
+  if(g.quick){
+   const factor=tapDragZoom(g,m.x-g.start.x,m.y-g.start.y,innerHeight)
+   if(g.quick==='pending')return
+   if(factor!==null){
+    applyGesture(g,g.start,{rotation:0,zoom:factor})
+    return
+   }
+  }
   if(g.moving){m.x-=g.resumeX;m.y-=g.resumeY}
   applyGesture(g,m)
  }
@@ -203,9 +232,12 @@ function focusBuilding(x,y){
  fly.rise=0
  fly.touchFocus=true
 }
+function followsTap(e){
+ return lastTap&&e.timeStamp-lastTap.time<=330&&Math.hypot(e.clientX-lastTap.x,e.clientY-lastTap.y)<=26
+}
 function touchTap(e){
  const x=e.clientX,y=e.clientY,time=e.timeStamp
- if(lastTap&&time-lastTap.time<=330&&Math.hypot(x-lastTap.x,y-lastTap.y)<=26){
+ if(followsTap(e)){
   lastTap=null
   focusBuilding(x,y)
  }else lastTap={x,y,time}
@@ -224,7 +256,9 @@ function beginView(e){
  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,touch,down:e.timeStamp,
   samples:[{x:e.clientX,y:e.clientY,time:e.timeStamp}],
   mouseRotate:!touch&&(e.button===2||e.shiftKey)})
- startGesture()
+ const quick=touch&&pointers.size===1&&e.currentTarget===world&&followsTap(e)&&
+  !document.body.classList.contains('photoPicking')
+ startGesture(false,quick?'pending':null)
 }
 function cancelView(){pointers.clear();gesture=null;pendingMotion=false;coast=null;lastTap=null}
 function cancelTouches(){activeTouches.clear();orbitPress=null;cancelView()}
@@ -242,7 +276,8 @@ function moveView(e){
   gesture.resumeY=(p.y-gesture.start.y)*8/distance
   gesture.moving=true
  }
- if(!dragged&&distance<(p.touch?5:2))return
+ const threshold=gesture.quick==='pending'?8:p.touch?5:2
+ if(!dragged&&distance<threshold)return
  lastTap=null
  if(p.touch&&pointers.size===1&&!touchOrbit&&!gesture.resumed){
   p.samples.push({x:p.x,y:p.y,time:e.timeStamp})
@@ -259,7 +294,7 @@ function endView(e){
  const tap=e.type==='pointerup'&&e.currentTarget===world&&e.button===0&&
   pointers.size===1&&!dragged&&!p.mouseRotate
  const picking=document.body.classList.contains('photoPicking')
- if(p.touch&&dragged&&pointers.size===1&&!gesture.resumed&&!touchOrbit&&
+ if(p.touch&&dragged&&pointers.size===1&&!gesture.resumed&&!touchOrbit&&gesture.quick!=='zoom'&&
     !picking&&!reduceMotion.matches&&e.type==='pointerup'){
   const velocity=flick(p.samples,e.timeStamp,Math.min(innerWidth,innerHeight))
   if(velocity)coast={...velocity,g:gesture,x:p.x,y:p.y,start:performance.now()}

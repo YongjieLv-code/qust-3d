@@ -9,7 +9,7 @@ try{
  page.on('console',msg=>console.log(msg.text().slice(0,240)))
  const src=fs.readFileSync('campus.js','utf8')
  const entry=src.slice(0,src.indexOf('const groundTex='))+src.slice(src.indexOf('function segmentDistance('),src.indexOf('// A short surface-dependent'))
- const bake=entry.replace('const bakeGround=false','const bakeGround=true').replaceAll('__SKY__',fs.readFileSync('../shared/sky.webp').toString('base64'))+"\nlet lastPose=[];window.result=G.canvas.toDataURL('image/png')"
+ const bake=entry.replace('const bakeGround=false','const bakeGround=true')+"\nlet lastPose=[];window.result=G.canvas.toDataURL('image/png')"
  const {outputFiles}=await build({stdin:{contents:bake,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})
  await page.setContent('<canvas id="world"></canvas>')
  await page.addScriptTag({content:outputFiles[0].text})

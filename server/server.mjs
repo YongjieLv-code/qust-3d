@@ -49,6 +49,21 @@ const CSP="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'sel
 const gaomiCSP=CSP.replace("connect-src 'self'","connect-src 'self' blob:")
 
 const assetCache=new Map(), coverCache=new Map(), htmlCache=new Map(), inFlight=new Map()
+let manifestCache={stamp:'',data:null}
+async function loadManifest(){
+  const fileUrl=new URL('../dist/manifest.json',import.meta.url)
+  try{
+    const info=await stat(fileUrl)
+    const stamp=info.mtimeMs+':'+info.size
+    if(manifestCache.stamp===stamp)return manifestCache.data
+    const data=JSON.parse(await readFile(fileUrl,'utf8'))
+    manifestCache={stamp,data}
+    return data
+  }catch{
+    manifestCache={stamp:'',data:null}
+    return null
+  }
+}
 function dedupe(key,fn){
   const active=inFlight.get(key)
   if(active)return active
@@ -84,26 +99,26 @@ async function loadShareCover(route){
     return entry
   })
 }
-async function loadHtmlWithShareMeta(filePath,origin){
-  const base=await loadAsset(filePath,'text/html; charset=utf-8')
-  const key=filePath+'|'+base.stamp+'|'+origin
+async function loadHtmlWithShareMeta(filePath,origin,campus=pageCampus.get(filePath),warmup=''){
+  const base=await loadAsset(filePath,'text/html; charset=utf-8',campus)
+  const key=filePath+'|'+base.stamp+'|'+origin+'|'+warmup
   const cached=htmlCache.get(key)
   if(cached)return cached
   return dedupe('html:'+key,async()=>{
     const again=htmlCache.get(key)
     if(again)return again
-    const campus=pageCampus.get(filePath)
     const coverPath=campus?'/share-cover/'+campus+'.jpg':'/share-cover/home.jpg'
     const absCover=origin+coverPath
     const absUrl=origin+(campus?'/'+campus:'/')
     let html=base.raw.toString('utf8')
     const ogTitle=html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/)?.[1]||''
     const ogDesc=html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/)?.[1]||''
-    const extraMeta=`<meta property="og:url" content="${absUrl}"><meta property="og:image" content="${absCover}"><meta property="og:image:width" content="400"><meta property="og:image:height" content="400"><meta itemprop="name" content="${ogTitle}"><meta itemprop="description" content="${ogDesc}"><meta itemprop="image" content="${absCover}">`
+    const warmupTag=warmup&&!campus?`<meta name="qust-warmup" content="${warmup}">`:''
+    const extraMeta=`<meta property="og:url" content="${absUrl}"><meta property="og:image" content="${absCover}"><meta property="og:image:width" content="400"><meta property="og:image:height" content="400"><meta itemprop="name" content="${ogTitle}"><meta itemprop="description" content="${ogDesc}"><meta itemprop="image" content="${absCover}">${warmupTag}`
     html=html.replace(/<meta\s+property="og:image"\s+content="[^"]*">/,()=>extraMeta)
     if(campus){
       // WeChat in-app share without JS-SDK often picks the first >=300x300 <img> in DOM.
-      html=html.replace(/(<body[^>]*>)/,(_,m)=>`${m}<div aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:320px;height:320px;overflow:hidden;opacity:.001;pointer-events:none"><img src="${absCover}" alt="" width="320" height="320"></div>`)
+      html=html.replace(/(<body[^>]*>)/,(_,m)=>`${m}<div aria-hidden="true" style="position:fixed;left:-9999px;top:0;width:320px;height:320px;overflow:hidden;opacity:.001;pointer-events:none"><img src="${absCover}" alt="" width="320" height="320" decoding="async" fetchpriority="low"></div>`)
     }
     const raw=Buffer.from(html,'utf8')
     const etag='"'+createHash('sha1').update(raw).digest('base64url').slice(0,22)+'"'
@@ -113,7 +128,7 @@ async function loadHtmlWithShareMeta(filePath,origin){
     return entry
   })
 }
-async function loadAsset(filePath,type){
+async function loadAsset(filePath,type,campus=pageCampus.get(filePath)){
   const fileUrl=new URL('..'+filePath,import.meta.url)
   const info=await stat(fileUrl)
   const stamp=info.mtimeMs+':'+info.size
@@ -123,7 +138,7 @@ async function loadAsset(filePath,type){
     const again=assetCache.get(filePath)
     if(again&&again.stamp===stamp)return again
     let raw=await readFile(fileUrl)
-    if(pageCampus.get(filePath)==='gaomi'){
+    if(campus==='gaomi'){
       // Strip the inert offline payload once per build, before caching or inserting share tags.
       const endTag='<!--/gaomi-offline-->'
       const start=raw.indexOf('<!--gaomi-offline-->'),end=raw.indexOf(endTag)
@@ -212,6 +227,7 @@ async function processOne(file,i){
 }
 async function readImages(files,convert){
   check(files.length>=1&&files.length<=6,'每次请上传 1–6 张照片')
+  check(files.every(file=>file instanceof Blob),'上传文件格式无效')
   check(files.reduce((n,file)=>n+file.size,0)<=30*MB,'照片总大小不能超过 30 MB')
   const images=Array(files.length)
   for(let i=0;i<files.length;i+=2){
@@ -304,11 +320,11 @@ export function photoServer({path,secret,trustProxy=process.env.QUST_TRUST_PROXY
       res.writeHead(status,{'Content-Type':type,'Content-Length':len,...extra})
       res.end(head?undefined:payload)
     }
-    const sendAsset=async(filePath,type,cacheControl)=>{
+    const sendAsset=async(filePath,type,cacheControl,campus=pageCampus.get(filePath),warmup='')=>{
       const entry=type.startsWith('text/html')
-        ? await loadHtmlWithShareMeta(filePath,requestOrigin(req))
-        : await loadAsset(filePath,type)
-      if(type.startsWith('text/html'))res.setHeader('Content-Security-Policy',pageCampus.get(filePath)==='gaomi'?gaomiCSP:CSP)
+        ? await loadHtmlWithShareMeta(filePath,requestOrigin(req),campus,warmup)
+        : await loadAsset(filePath,type,campus)
+      if(type.startsWith('text/html'))res.setHeader('Content-Security-Policy',campus==='gaomi'?gaomiCSP:CSP)
       res.setHeader('Cache-Control',cacheControl)
       if(webpTargets.has(filePath)){
         res.setHeader('Vary','Accept')
@@ -339,7 +355,9 @@ export function photoServer({path,secret,trustProxy=process.env.QUST_TRUST_PROXY
       const url=new URL(req.url,'http://localhost')
       const p=parsed(()=>decodeURIComponent(url.pathname))
       const token=req.headers.cookie?.match(/(?:^|; *)qust_session=([a-f0-9]{64})(?:;|$)/)?.[1]
-      const admin=(sessions.get(token)||0)>Date.now()
+      const expiry=token?sessions.get(token):0
+      const admin=expiry>Date.now()
+      if(expiry&&!admin)sessions.delete(token)
       if(req.method==='GET'||head){
         if(p==='/healthz'){
           check(store.healthy(),'存储不可用',503)
@@ -352,6 +370,12 @@ export function photoServer({path,secret,trustProxy=process.env.QUST_TRUST_PROXY
           if(matchEtag(req,cover.etag)){res.writeHead(304,{ETag:cover.etag});return res.end()}
           return send(cover.bytes,200,'image/jpeg',{ETag:cover.etag})
         }
+        if(p.startsWith('/assets/')){
+          const manifest=await loadManifest()
+          const item=manifest?.assets?.[p]
+          if(!item)return send({error:'未找到资源'},404)
+          return await sendAsset('/dist/'+item.file,item.type,'public, max-age=31536000, immutable',undefined)
+        }
         if(homeFiles.has(p)){
           const type=homeFiles.get(p)
           const filePath=p==='/'?'/index.html':p==='/favicon.ico'?'/shared/icon.png':p
@@ -361,14 +385,20 @@ export function photoServer({path,secret,trustProxy=process.env.QUST_TRUST_PROXY
             : type.startsWith('text/')
               ? 'public, max-age=300, stale-while-revalidate=86400'
               : 'public, max-age=86400'
-          return await sendAsset(filePath,type,cache)
+          const warmup=type.startsWith('text/html')?(await loadManifest())?.warmup?.join(',')||'':''
+          return await sendAsset(filePath,type,cache,undefined,warmup)
         }
         if(p==='/api/photo-counts')return send(store.counts())
         if(p==='/admin'||pages.has(p)){
           res.writeHead(302,{Location:encodeURI(pages.get(p)??pages.get('/gaomi'))+(p==='/admin'?'#review':'')})
           return res.end()
         }
-        if(pagePaths.has(p))return await sendAsset(p,'text/html; charset=utf-8','public, no-cache')
+        if(pagePaths.has(p)){
+          const campus=pageCampus.get(p)
+          const manifest=await loadManifest()
+          const onlineFile=manifest?.pages?.[campus]?'/dist/'+manifest.pages[campus]:p
+          return await sendAsset(onlineFile,'text/html; charset=utf-8','public, no-cache',campus)
+        }
         if(p==='/api/spots'){
           return send(store.list(url.searchParams.get('campus')))
         }

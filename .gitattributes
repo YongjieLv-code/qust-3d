@@ -1,0 +1,13 @@
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.ico binary
+*.glb binary
+*.gz binary
+*.sqlite binary
+*.sqlite-wal binary
+*.sqlite-shm binary
+*.vrm binary

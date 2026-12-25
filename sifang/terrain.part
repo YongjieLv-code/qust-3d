@@ -73,7 +73,7 @@ outskirts()
 
 const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
 rect(0,0,side,side,'#848e74')
-const gScale=small?.18:1, gRad=small?1.5:1
+const gScale=small?.18:.35, gRad=small?1.5:1.35
 for(let i=0;i<22000*gScale;i++)circle(range(-640,640),range(-640,640),range(1.5,14)*gRad,pick(['#4a4f4418','#33522c1f','#d6cca91a','#9aa38820']))
 // 先绘校外对面街区铺装底板（严格置于校界绿地之下，确保零渗入校园围墙内）
 for(const [x,z,w,d,a,col] of [

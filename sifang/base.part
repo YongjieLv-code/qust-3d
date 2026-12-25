@@ -2,40 +2,13 @@ import * as T from "three"
 import {createInstanceBatches} from '../shared/instance-lod.mjs'
 import {deviceProfile,createRenderQuality} from '../shared/render-quality.mjs'
 import {enhanceSurface,enhanceWindow,createShadowFocuser} from '../shared/shading.mjs'
-const elevations=(raw=>{
- const unpack=g=>{
-  const bin=atob(g.d),out=new Float32Array(g.w*g.h)
-  let p=0,k=0
-  for(let y=0;y<g.h;y++){
-   let prev=0
-   for(let x=0;x<g.w;x++){
-    let b=bin.charCodeAt(p++);if(b>127)b-=256
-    if(b===127){
-     const lo=bin.charCodeAt(p++),hi=bin.charCodeAt(p++)
-     let v=lo|(hi<<8);if(v>32767)v-=65536
-     prev=v
-    }else prev+=b
-    out[k++]=prev*.1
-   }
-  }
-  return {x:g.x,z:g.z,step:g.step,w:g.w,h:g.h,data:out}
- }
- return {wide:unpack(raw.wide),near:unpack(raw.near)}
-})(__ELEV__)
+import {SKY_NOISE_GLSL as noise,unpackElevation,createCampusRenderer,resolveSkyUrl,createSkyDome,createCanopyMaterials,parseSharedView,bindCampusChrome,createFootstepAudio,createPointerLook} from '../shared/campus-runtime.mjs'
+const elevations=unpackElevation(__ELEV__)
 const $=id=>document.getElementById(id), V=T.Vector3, C=T.Color, PI=Math.PI, TAU=2*PI, sin=Math.sin,cos=Math.cos, clamp=T.MathUtils.clamp, mix=T.MathUtils.lerp
 const world=$('world')
 const scene=new T.Scene(), camera=new T.PerspectiveCamera(44,1,.4,7600)
 let renderer,contextLost=false
-try {renderer=new T.WebGLRenderer({canvas:world,antialias:true,alpha:false,powerPreference:'high-performance'})}
-catch(e){$('loader').innerText='请使用支持 WebGL 2 的浏览器，并开启图形加速。';throw e}
-world.addEventListener('webglcontextlost',e=>{
- e.preventDefault();contextLost=true
- let tip=$('glLost');if(!tip){tip=document.createElement('div');tip.id='glLost';tip.style.cssText='position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;gap:12px;align-items:center;justify-content:center;background:rgba(12,33,52,.86);color:#fff;font:500 15px/1.6 system-ui,sans-serif;text-align:center;padding:24px';tip.innerHTML='<div>三维画面因切换应用暂时挂起，正在尝试恢复…</div><button type="button" style="padding:8px 18px;border:0;border-radius:999px;background:#fff;color:#0c2134;font-weight:600;cursor:pointer">重新加载场景</button>';tip.querySelector('button').onclick=()=>location.reload();document.body.append(tip)}
-},false)
-world.addEventListener('webglcontextrestored',()=>{
- contextLost=false;$('glLost')?.remove()
- renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]
-},false)
+renderer=createCampusRenderer(world,()=>{contextLost=true},()=>{contextLost=false;dirty=true;lastPose=[]})
 const {small,software}=deviceProfile(renderer)
 renderer.shadowMap.enabled=true
 const renderQuality=createRenderQuality({small,software})
@@ -76,7 +49,7 @@ const mesh=(g,m,casts=true,receive=true,host=activeGroup)=>{
 const dimWin=new T.MeshLambertMaterial()
 const lit=new T.MeshLambertMaterial(),lightWin=new T.MeshLambertMaterial(), bulbs=new T.MeshBasicMaterial()
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,28,16), rock=new T.DodecahedronGeometry(1),cyl=new T.CylinderGeometry(1,1,1,36),pine=new T.ConeGeometry(1,1,8),leaf=new T.IcosahedronGeometry(1,0)
-const {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker}=createInstanceBatches({small,cube,ball,cyl,leaf,bulbs,nearTile:195,farTile:510})
+const {groups,detailTiles,enqueue,batch,updateDistanceBands,shellMesh,facadePicker,cameraWalls}=createInstanceBatches({small,cube,ball,cyl,leaf,bulbs,nearTile:195,farTile:510})
 camera.layers.enable(1)
 const uplights=[],lamps=[]
 let ornament=false
@@ -100,40 +73,13 @@ function sign(text,x,y,z,w,h,a,color='#b52e25',bg=null,vertical=false){
  obj.position.set(x,y,z);obj.rotation.y=a;obj.layers.set(1);detailTiles.push({mesh:obj,range:420,bounds:{x,z,w,d:0}})
  return obj
 }
-const noise=`
-float hash(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
-float noise(vec2 p){
-vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
-return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);}
-float fbm(vec2 p){float v=.0;float a=.52;for(int i=0;i<5;i++){v+=a*noise(p);p=mat2(1.73,1.,-1.,1.73)*p+4.3;a*=.5;}return v;}
-`
 import plan from './plan.json'
-const skyMap=new T.TextureLoader().load('data:image/webp;base64,__SKY__',()=>{dirty=true;lastPose=[]})
+const skyMap=new T.TextureLoader().load(resolveSkyUrl(__SKY_SRC__,small),()=>{dirty=true;lastPose=[]})
 skyMap.colorSpace=T.SRGBColorSpace;skyMap.wrapS=T.RepeatWrapping;skyMap.generateMipmaps=false;skyMap.minFilter=T.LinearFilter
+const woods=createCanopyMaterials(__CROWNS__,()=>{renderer.shadowMap.needsUpdate=true;dirty=true;lastPose=[]})
 const skyU={env:{value:skyMap},horizon:{value:scene.fog.color},zenith:{value:new C()},cloud:{value:new C()},night:{value:0},roomGlow:{value:0},sunTint:{value:new C('#fff5e4')},sunDir:{value:new V()}}
 enhanceSurface(lit,skyU,{grain:.042,ao:0,eaveAO:.15,sheen:.08,key:'sf_lit',software})
-const sky=mesh(new T.SphereGeometry(7300,48,28),new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:skyU,vertexShader:`
-varying vec3 dir;
-void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-fragmentShader:`uniform sampler2D env;varying vec3 dir;uniform vec3 horizon,zenith,cloud,sunDir;uniform float night;
-${noise}
-void main(){
- vec3 v=normalize(dir);float h=max(0.,v.y);
- float s=max(0.,dot(sunDir,v));
- vec3 col=mix(horizon,zenith,1.-exp(-4.6*h));
- vec2 p=v.xz/(h+.1)*1.08;
- float c=smoothstep(.44,.72,fbm(p*vec2(.69,1.05)))*smoothstep(0.,.19,h);
- col=mix(col,cloud,c*.87);
- col+=vec3(1.,.73,.37)*(pow(s,10.)*.32+pow(s,900.)*1.6)*(1.-night);
- vec3 photo=texture2D(env,vec2(atan(v.z,v.x)/6.283185+.19,.5+asin(h)/3.141592)).rgb;
- photo=mix(horizon,photo*vec3(.97,1.24,1.48),smoothstep(-.04,.10,h));
- col=mix(col,photo,.88*(1.-smoothstep(0.,.13,night)));
- vec2 sUV=vec2(atan(v.z,v.x)*190.,asin(h)*190.);
- col+=night*step(.993,hash(floor(sUV)))*smoothstep(.22,.04,length(fract(sUV)-.5))*smoothstep(.08,.42,h)*.95;
- gl_FragColor=vec4(col,1.);
- #include <tonemapping_fragment>
- #include <colorspace_fragment>
-}`}),false,false,scene);sky.frustumCulled=false;sky.renderOrder=8
+const sky=createSkyDome({host:scene,skyU,radius:7300,widthSegs:48,heightSegs:28})
 let dirty=true
 const side=1280, bakeGround=true, G=canvas(software?1536:small?2048:4096), S=G.canvas.width/side
 G.scale(S,S); G.translate(side/2,side/2)
@@ -183,7 +129,9 @@ function interior(x,z,p){
 function lawn(p,base){
  poly(p,base)
  let {w,d,l,t}=limits(p)
+ const raw=Math.floor(w*d*(small?.005:.014)),count=Math.min(raw,small?1200:2400)
+ const rScale=(small?1.4:1.2)*Math.sqrt(Math.max(1,raw/Math.max(1,count)))
  G.save();G.clip()
- for(let i=0;i<w*d*(small?.006:.03);i++)circle(l+rand()*w,t+rand()*d,range(1,6)*(small?1.4:1),pick(['#2c431616','#9a99431e','#3c71361f','#ebcf7822']))
+ for(let i=0;i<count;i++)circle(l+rand()*w,t+rand()*d,range(1,6)*rScale,pick(['#2c431616','#9a99431e','#3c71361f','#ebcf7822']))
  G.restore()
 }

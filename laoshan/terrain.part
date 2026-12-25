@@ -98,7 +98,7 @@ outskirts()
 const roads=ofKind('service','footway'),buildings=entries.filter(o=>o.h)
 const paver='#d1c9bd', ivory='#eae2d5'
 rect(0,0,side,side,'#758657')
-const gScale=small?.18:1, gRad=small?1.5:1
+const gScale=small?.18:.35, gRad=small?1.5:1.35
 for(let i=0;i<26000*gScale;i++)circle(range(-640,640),range(-640,640),range(1,15)*gRad,pick(['#412f1517','#1e562324','#ffdd6517','#c5c54721']))
 poly(boundary,'#9cab71')
 for(let b of ofKind('wood','grass'))lawn(b.p,b.kind==='wood'?'#647e47':'#8fa45b')

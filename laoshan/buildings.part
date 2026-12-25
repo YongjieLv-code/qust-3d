@@ -5,6 +5,7 @@ const glassColors=['#3b555b','#46636c','#536f79','#6d8992','#8a9da1','#465b64','
 const buildingSolids=[],solidDetails=[],doors=[],verges=[]
 const rectLoop=(x,z,w,d,a=0)=>[[-1,-1],[1,-1],[1,1],[-1,1],[-1,-1]].map(([u,v])=>[x+cos(a)*u*w/2+sin(a)*v*d/2,z-sin(a)*u*w/2+cos(a)*v*d/2])
 function bodyShape(p,base,top,color){
+ if(top-base>2)cameraWalls.add(p,base,top+.7)
  const shape=new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z)))
  const g=new T.ExtrudeGeometry(shape,{depth:top-base,bevelEnabled:false}).rotateX(-PI/2).translate(0,base,0)
  const m=enhanceSurface(new T.MeshLambertMaterial({color}),skyU,{seam:true,seamW:2.6,seamH:1.5,seamAmt:.11,grain:.044,ao:0,eaveAO:.15,sheen:.08,key:'ls_wall',software})
