@@ -110,3 +110,11 @@ kbd{font:600 11px system-ui;border:1px solid #ffffff65;border-radius:4px;padding
 @media(max-height:530px){#sunControl{top:52px;height:28px}}
 @media(max-width:380px){#sunControl .sunTag{display:none}}
 @media(prefers-reduced-motion:reduce){.useTouch #stick:not(.steering) #knob,#toast{transition:none}}
+
+#tourSettings{margin:16px 0;padding:7px 14px 10px;border:1px solid #087d7936;border-radius:16px;background:#087d7907}
+#tourSettings legend{padding:0 6px;font-weight:700;color:var(--a)}
+#tourSettings label,#tourSettings #peopleRow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:39px;margin:0;font-size:13px;font-weight:600;cursor:pointer}
+#tourSettings label+label,#tourSettings #peopleRow{border-top:1px solid #087d7919}
+#tourSettings input{width:19px;height:19px;margin:0;accent-color:var(--a);cursor:pointer}
+#tourSettings label:has(:disabled){color:#667c82;cursor:default}
+#tourSettings input:disabled{cursor:default}

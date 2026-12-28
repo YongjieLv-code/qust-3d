@@ -14,6 +14,8 @@ const pages=new Map(Object.entries(campuses).map(([id,c])=>['/'+id,'/'+id+'/'+c.
 const pagePaths=new Set(pages.values())
 const homeFiles=new Map([
   ['/', 'text/html; charset=utf-8'],['/index.html','text/html; charset=utf-8'],
+  ['/home/search.css','text/css; charset=utf-8'],['/home/places.js','text/javascript; charset=utf-8'],
+  ['/home/search.js','text/javascript; charset=utf-8'],
   ['/home/home.css','text/css; charset=utf-8'],['/home/home.js','text/javascript; charset=utf-8'],
   ['/gaomi/ground.webp','image/webp'],['/gaomi/ground-lite.webp','image/webp'],
   ...studentFiles.map(file=>['/shared/models/optimized/'+file,'model/gltf-binary']),

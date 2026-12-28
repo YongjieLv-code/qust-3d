@@ -102,3 +102,76 @@
  #grid,#pins{font-size:0;gap:0;padding:0}
  #play{padding:0 12px}
 }
+
+/* Shared explorer tools and live camera */
+#exploreTools{position:fixed;left:var(--pad);top:43%;transform:translateY(-50%);z-index:3;padding:4px;display:grid;gap:2px;border-radius:24px;color:#086761}
+#exploreTools button{height:49px;flex-direction:column;gap:2px;font-size:11px}
+#exploreTools svg{fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+#exploreTools button+button{border-top:1px solid #16484220;border-radius:0 0 20px 20px}
+.captured #exploreTools,.photoPicking #exploreTools,body:has(#loader) #exploreTools,body:has(#archCard:not([hidden])) #exploreTools{display:none}
+#caption h1{max-width:min(64vw,400px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-height:600px){#exploreTools{display:flex;top:45%}#exploreTools button{height:39px;font-size:10px}#exploreTools svg{width:16px;height:16px}#exploreTools button+button{border:none}}
+@media(max-height:530px){.useTouch #exploreTools{top:50%;left:38%}}
+.framing>:is(header,nav,#side,#caption,#shade,#labels,#photoLayer,#sunControl,#walkHud,#places,#dragHint,#exploreTools,#credit,#archCard){display:none!important}
+#studio,#split,#thirds,#reference{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#studio{z-index:12;--portion:50%;color:#183948}
+#studio .glass{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;pointer-events:auto;padding:5px;width:max-content;max-width:98vw}
+#studioTop{top:max(16px,env(safe-area-inset-top))}
+#studioBottom{bottom:max(18px,env(safe-area-inset-bottom))}
+#studio button{font-size:13px;padding:0 12px;min-width:0}
+#studio button[aria-pressed=true]{color:#08635e;background:#d6eee9}
+#studioBottom label{font-size:12px;display:flex;align-items:center;gap:7px;padding:0 12px}
+#lens{width:min(24vw,145px);accent-color:#087d79;margin:0}
+#zoomText{display:inline-block;min-width:35px}
+#studio #shutter,#studio #endCompare{background:#087d79;color:white;padding:0 17px}
+#thirds{background:linear-gradient(90deg,#ffffff91 1px,transparent 1px),linear-gradient(#ffffff91 1px,transparent 1px);background-size:calc(100% / 3) calc(100% / 3)}
+#reference{object-fit:cover;clip-path:inset(0 calc(100% - var(--portion)) 0 0)}
+#reference.fit{object-fit:contain;background:#122735}
+#division:focus-visible{outline:none}
+#division:focus-visible::-webkit-slider-thumb{box-shadow:0 0 0 4px #6af5e7}
+#seam{position:absolute;inset:0;background:linear-gradient(to right,transparent calc(var(--portion) - 1px),white calc(var(--portion) - 1px),white calc(var(--portion) + 1px),transparent calc(var(--portion) + 1px))}
+#division{appearance:none;position:absolute;top:50%;left:-20px;width:calc(100% + 40px);height:46px;transform:translateY(-50%);margin:0;background:none;pointer-events:auto;touch-action:none;cursor:ew-resize}
+#division::-webkit-slider-thumb{appearance:none;width:40px;height:40px;background:#087d79 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath stroke='white' stroke-width='2' fill='none' d='M16 14l-6 6 6 6m8-12 6 6-6 6'/%3E%3C/svg%3E");border-radius:50%;border:2px solid white;box-shadow:0 2px 8px #0004}
+#division::-moz-range-thumb{width:36px;height:36px;background:#087d79;border-radius:50%;border:2px solid white}
+#compareName{position:absolute;left:50%;transform:translateX(-50%);top:calc(max(16px,env(safe-area-inset-top)) + 62px);max-width:85vw;padding:7px 14px;border-radius:20px;color:white;background:#102935ba;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+@media(max-width:365px){#studio button{padding:0 8px;font-size:12px}#studioBottom label{padding:0 6px}}
+
+#cardPreview{pointer-events:auto;width:fit-content;max-width:96vw;max-height:96dvh;padding:14px;border:0;border-radius:20px;color:#183948;background:#eff4f1;box-shadow:0 20px 80px #041f2c66}
+#cardPreview[open]{display:grid;justify-items:center;gap:12px}
+#cardPreview::backdrop{background:#081e29bd;backdrop-filter:blur(6px)}
+#cardPrint{display:block;max-width:min(84vw,1000px);max-height:calc(94dvh - 194px);width:auto;height:auto;box-shadow:0 4px 15px #102e3421}
+#cardStyles,#cardActions{display:flex;gap:5px;align-items:center;justify-content:center}
+#cardStyles{border-radius:22px;background:white;padding:3px}
+#cardStyles button{height:32px;padding:0 16px}
+#cardTitle{font:16px "KaiTi","STKaiti",serif;color:#26433e;background:#fff;border:1px solid #c9dad4;border-radius:10px;width:min(100%,340px);padding:8px 12px;text-align:center;user-select:text;outline-color:#087d79}
+#cardActions #saveCard{background:#087d79;color:white;padding:0 20px}
+@media(max-height:500px) and (min-width:540px){
+ #cardPreview[open]{grid-template-columns:auto 215px;grid-template-rows:1fr auto 1fr;align-items:center}
+ #cardPrint{grid-area:1/1/4/2;max-width:calc(95vw - 260px);max-height:calc(94dvh - 32px)}
+ #cardActions{grid-row:3}
+}
+
+#exploreTools #weatherBtn{border-radius:0}
+@media(min-height:531px) and (max-height:600px){.useTouch #exploreTools{top:51%}}
+#weatherBtn[data-season=spring]{color:#a54667}
+#weatherBtn[data-season=autumn]{color:#ae4d17}
+#weatherBtn[data-season=winter],#weatherBtn[data-weather=rain]{color:#356c9d}
+#climate{position:fixed;inset:auto auto max(24px,env(safe-area-inset-bottom)) 50%;transform:translateX(-50%);margin:0;width:min(360px,94vw);max-height:92dvh;border-radius:24px;padding:17px 19px 13px;background:#fbfdf9f5}
+#climate::backdrop{background:#112e3821}
+#climate .head{gap:10px}
+#weatherSummary{margin-right:auto;font-size:12px;color:#59787a;font-weight:500}
+#climate [role=group]{display:flex;gap:5px;margin:9px 0}
+#climate [role=group] button{flex:1;font-size:13px;background:#e9f0ed;border-radius:12px}
+#climate [role=group] button[aria-pressed=true],#climate #cicadas[aria-pressed=true]{background:#087d79;color:white}
+#climate [data-season]:before{content:"";background:var(--tone);width:9px;height:9px;border-radius:50%;box-shadow:0 0 0 1px #fff9}
+#climate [data-season=spring]{--tone:#f6a8c1}
+#climate [data-season=summer]{--tone:#77c87e}
+#climate [data-season=autumn]{--tone:#efaa39}
+#climate [data-season=winter]{--tone:#add6f7}
+.climateRow,.climateRow label{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
+.climateRow{justify-content:space-between;min-height:36px}
+.climateRow input{accent-color:#087d79;width:16px;height:16px}
+#cicadas{padding:0 12px;height:34px;background:#e9f0ed}
+#cicadas:after{content:"关"}
+#cicadas[aria-pressed=true]:after{content:"开"}
+@media(max-height:530px){#climate{left:auto;right:18px;transform:none;bottom:14px;width:min(330px,65vw)}}

@@ -1,0 +1,38 @@
+<svg id="texDefs" width="0" height="0" aria-hidden="true" focusable="false">
+<defs>
+<filter id="flt-stone" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="0.085 0.13" numOctaves="4" seed="7" result="n"/>
+<feDiffuseLighting in="n" lighting-color="#ffffff" surfaceScale="2.4" diffuseConstant="1.12" result="lit"><feDistantLight class="svgSunLight" azimuth="185" elevation="68"/></feDiffuseLighting>
+<feComposite in="SourceGraphic" in2="lit" operator="arithmetic" k1="0.82" k2="0.46" k3="0" k4="-0.03"/>
+</filter>
+<filter id="flt-brick" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="0.24 0.38" numOctaves="3" seed="11" result="n"/>
+<feDiffuseLighting in="n" lighting-color="#fff8f0" surfaceScale="1.35" diffuseConstant="1.06" result="lit"><feDistantLight class="svgSunLight" azimuth="185" elevation="68"/></feDiffuseLighting>
+<feComposite in="SourceGraphic" in2="lit" operator="arithmetic" k1="0.78" k2="0.46" k3="0" k4="0"/>
+</filter>
+<filter id="flt-tile" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="turbulence" baseFrequency="0.06 0.28" numOctaves="2" seed="3" result="n"/>
+<feDiffuseLighting in="n" lighting-color="#fff4ec" surfaceScale="1.5" diffuseConstant="1.08" result="lit"><feDistantLight class="svgSunLight" azimuth="185" elevation="68"/></feDiffuseLighting>
+<feComposite in="SourceGraphic" in2="lit" operator="arithmetic" k1="0.8" k2="0.44" k3="0" k4="0"/>
+</filter>
+<filter id="flt-wood" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+<feTurbulence type="fractalNoise" baseFrequency="0.024 0.42" numOctaves="3" seed="19" result="n"/>
+<feColorMatrix in="n" type="matrix" values="0 0 0 0 .05  0 0 0 0 .25  0 0 0 0 .4  0 0 0 .24 0" result="g"/>
+<feBlend in="SourceGraphic" in2="g" mode="multiply"/>
+</filter>
+</defs>
+</svg>
+<aside id="archCard" class="glass" hidden>
+<div class="head"><div class="titleBlock"><span id="archTitle">建筑测绘与材料考据</span><small id="archSheetMeta">实景立面测绘图 · 南偏西 25.3° · 北纬 36°09′N</small></div><button id="archClose" data-i="close" title="关闭考据工作台"></button></div>
+<div id="bpTabs" role="tablist" aria-label="代表建筑立面测绘图切换"></div>
+<div class="bpWrap"><svg id="archSvg" viewBox="0 0 740 356" role="img" aria-label="建筑实景比例立面与构造测绘线稿"></svg></div>
+<p id="archText"></p>
+<div class="matHead"><strong>核心建筑材料肌理板</strong><span>CSS 多层渐变 + SVG 噪点浮雕 · 点击样块查看产地、规格与施工工艺</span></div>
+<div id="matBoard" role="list" aria-label="四方校区建筑材料样板"></div>
+</aside>
+<dialog id="matModal" class="glass">
+<div class="head"><span id="matModalTitle">材料工艺考据</span><button id="matModalClose" data-i="close" title="关闭材料详情"></button></div>
+<div id="matMacro"><div id="matMacroTex" class="matTex"></div><div id="matMacroBadge"></div></div>
+<dl id="matSpecs"></dl>
+<div class="matFoot"><span id="matBuildings"></span><button id="matJump" type="button">前往代表建筑 →</button></div>
+</dialog>

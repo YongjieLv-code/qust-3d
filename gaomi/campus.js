@@ -2191,6 +2191,7 @@ function setSunHour(hour){
  sun.position.copy(sun.target.position).add(new V(vx,vy,vz))
  lerpC(A[1],B[1],t,sun.color);sun.intensity=mix(A[8],B[8],t)
  lerpC(A[2],B[2],t,hemi.color);lerpC(A[3],B[3],t,hemi.groundColor);hemi.intensity=mix(A[9],B[9],t)
+ if(sun.userData.rain){sun.intensity*=.24;hemi.intensity*=.88}
  lerpC(A[4],B[4],t,scene.fog.color)
  lerpC(A[5],B[5],t,skyU.zenith.value);lerpC(A[6],B[6],t,skyU.cloud.value)
  lerpC(A[7],B[7],t,lakeM.uniforms.water.value)
@@ -2213,8 +2214,6 @@ function setSunHour(hour){
  if(meta)meta.textContent=(sol.altDeg>=0?'仰角 '+Math.round(sol.altDeg)+'° · '+azCard:'暮光 '+Math.round(sol.altDeg)+'°')+' · '+(roomGlow>.6?'2700K/9000K':kelvin+'K')
 }
 function timeOfDay(i){setSunHour(presetHours[clamp(i,0,2)]??13.5)}
-;[...$('period').children].forEach((el,i)=>el.onclick=()=>timeOfDay(i))
-if($('sunSlider'))$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
 timeOfDay(0)
 
 const icons={
@@ -2328,34 +2327,6 @@ function select(i,auto=false,init=false){
 }
 select(initialStop,false,true)
 if(sharedView)focusView=sharedView.slice()
-$('play').onclick=()=>{
- if(playing){
-  paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
- }else{
-  setPlay(true)
-  if(paused){({fly,elapsed,goal}=paused);paused=null}
-  else travel(preset(index),1.2)
- }
-}
-$('prev').onclick=()=>select(index-1);$('next').onclick=()=>select(index+1)
-$('reset').onclick=()=>{if(focusView){stop();travel([...focusView],1)}else select(index)}
-$('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
-$('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=!showPins;lastPose=[]}
-$('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
-$('places').querySelector('button').onclick=()=>{$('places').hidden=true}
-const modalOpen=()=>$('atlas').open||$('about').open||$('project').open||$('album').open
-bindCampusChrome({modals:[['about','help'],['project','infoBtn']],stop,walk,releaseCursor,fullBtn:$('full')})
-window.onkeydown=e=>{
- if(walk.active||e.code==='KeyP')return walkKey(e)
- if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
- const key=e.key.toLowerCase()
- if(key===' '&&e.target.closest('#places'))return
- if(key==='h'&&!e.repeat){$('peopleBtn').click();return}
- let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','=':'zin','-':'zout'})[key]
- if(action){e.preventDefault();$(action).click()}
- if(['1','2','3'].includes(key)){e.preventDefault();timeOfDay(Number(key)-1)}
- if(key==='escape')stop()
-}
 const blockers=entries.filter(b=>b.h).map(b=>({...b,...limits(b.p)}))
 function occluded(to){
  const from=camera.position
@@ -2411,7 +2382,7 @@ let last=0,lastDraw=0
 function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
- if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
+ if(document.hidden||(modalOpen()&&!$('climate').open)||contextLost){renderQuality.resetSamples();return}
  const inFlight=!!fly
  if(!walk.active)advanceGesture(now)
  let moved
@@ -2433,7 +2404,7 @@ function frame(now){
  }
  const loading=$('loader')
  if(renderQuality.sample(now,moved&&!loading&&canSampleMotion()))renderQuality.resize(renderer,world)
- if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
+ if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!climate.due(now-lastDraw)&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
  if(moved){
   if(!walk.active){
   const [x,y,z,r,a,e]=state
@@ -2454,6 +2425,7 @@ function frame(now){
  animatePeople(Math.min(.105,(now-lastDraw)*.001))
  lakeM.uniforms.clock.value=now*.001;
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
+ climate.tick(now,moved)
  renderer.render(scene,camera);lastDraw=now
  loading?.remove()
 }
@@ -3177,7 +3149,7 @@ function walkPointerMove(e){
 }
 function walkPointerEnd(e){
  if(e.pointerId!==walk.drag?.id)return
- if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
+ if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse'&&!body.classList.contains('framing'))grabCursor()
  walk.drag=null
 }
 function stickMove(e){
@@ -3327,7 +3299,62 @@ $('peopleBtn').onclick=()=>{
  lastPose=[]
 }
 
+// Appended after the scene, walking controls and campus-specific tools are initialized.
+import {shareView} from '../shared/share.mjs'
+function modalOpen(){
+ return Boolean(document.querySelector('dialog[open]'))
+}
+bindCampusChrome({stop,walk,releaseCursor})
+import {mountWeather} from '../shared/weather.mjs'
+const climate=mountWeather({
+ renderer,scene,camera,ground,sky,skyU,woods:typeof willowMat==='undefined'?woods:[...woods,willowMat],small:small||software,
+ level:typeof level==='function'?level:()=>0,
+ water:typeof lake!=='undefined'?lake:typeof pondMat!=='undefined'?{material:pondMat}:null,
+ prepare(){
+  if(walk.active)releaseCursor()
+  cancelView();stop();goal=state.slice()
+ },
+ refresh(rain){
+  sun.userData.rain=rain
+  setSunHour(sunState.hour)
+  lastPose=[];walk.draw=true;dirty=true
+ }
+})
+$('shareView').onclick=()=>shareView(state,sunState.hour,climate.suffix)
+Array.from($('period').children).forEach((el,i)=>el.onclick=()=>timeOfDay(i))
+$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
+$('play').onclick=()=>{
+ if(playing){
+  paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
+ }else{
+  setPlay(true)
+  if(paused){({fly,elapsed,goal}=paused);paused=null}
+  else travel(preset(index),1.2)
+ }
+}
+$('prev').onclick=()=>select(index-1);$('next').onclick=()=>select(index+1)
+$('reset').onclick=()=>{if(focusView){stop();travel([...focusView],1)}else select(index)}
+$('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
+$('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=walk.active||!showPins;lastPose=[]}
+$('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
+$('places').querySelector('button').onclick=()=>{$('places').hidden=true}
+window.onkeydown=e=>{
+ if(walk.active||e.code==='KeyP')return walkKey(e)
+ if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
+ const key=e.key.toLowerCase()
+ if(key===' '&&e.target.closest('#places'))return
+ if(key==='h'&&!e.repeat&&$('peopleBtn')){$('peopleBtn').click();return}
+ let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','=':'zin','-':'zout'})[key]
+ if(action){e.preventDefault();$(action).click()}
+ if(/^[1-9]$/.test(key)&&Number(key)<=presetHours.length){e.preventDefault();timeOfDay(Number(key)-1)}
+ if(key==='escape'){stop();$('archClose')?.click()}
+}
+
+import {showToast,shareSpot} from '../shared/share.mjs'
 // Shared real-photo layer. It has its own visibility and never changes the tour stops.
+import '../home/places.js'
+import '../home/search.js'
+import {mountStudio} from '../shared/studio.mjs'
 import photoCampuses from '../shared/campuses.json'
 const {photoMarkers,cancelPhotoPick}=(()=>{
  const campus=document.body.dataset.campus
@@ -3358,28 +3385,6 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
   img.src='/api/photos/'+id+(thumb?'/thumb':'')
   return img
  }
- let toastTimer
- function showToast(text,ms=2800){
-  let el=$('toast')
-  if(!el){el=create('output');el.id='toast';el.setAttribute('role','status')}
-  ;(dialog.open?dialog:document.body).append(el)
-  el.textContent=text
-  el.classList.add('show')
-  clearTimeout(toastTimer)
-  toastTimer=setTimeout(()=>el.classList.remove('show'),ms)
- }
- async function copyText(text,okMsg){
-  try{await navigator.clipboard.writeText(text);showToast(okMsg);return true}
-  catch{
-   const ta=create('textarea');ta.value=text;ta.style.cssText='position:fixed;opacity:0'
-   ;(dialog.open?dialog:document.body).append(ta);ta.select()
-   let ok=false
-   try{ok=document.execCommand('copy')}catch{}
-   ta.remove()
-   showToast(ok?okMsg:'请长按或手动复制地址栏链接')
-   return ok
-  }
- }
  function askConfirm(message,confirmLabel,onConfirm,anchorEl){
   host.querySelector('.photoPrompt')?.remove()
   const box=create('div','photoPrompt')
@@ -3404,13 +3409,6 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
   ))
   if(anchorEl)anchorEl.after(box);else host.append(box)
   box.scrollIntoView({block:'nearest'});area.focus()
- }
- {
-  const home=document.createElement('a')
-  home.href=online?'/':'../index.html';home.id='homeLink';home.title='返回首页';home.setAttribute('aria-label',home.title)
-  home.innerHTML='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/></svg>'
-  $('campus').prepend(home)
-  if(online&&!reviewLink)try{localStorage.setItem('qust.lastCampus',campus)}catch{}
  }
  const error=msg=>{$('albumError').textContent=msg}
  const entry=button('',list,'glass')
@@ -3651,7 +3649,7 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
   }
   render()
  }
- function detail(s,manage=false){
+ function detail(s,manage=false,start=0){
   if(picking||walk.active)return
   page(manage?photoCampuses[s.campus].name+' · '+s.title:s.title)
   let coverBtn=null
@@ -3661,7 +3659,7 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
    coverBtn.textContent=isCover?'✓ 当前封面':'设为封面'
    coverBtn.disabled=isCover
   }
-  const current=gallery(s.photos,0,manage?syncCover:null)
+  const current=gallery(s.photos,start,manage?syncCover:null)
   if(s.description)host.append(create('p','',s.description))
   if(manage){
    const hide=whole=>askConfirm(
@@ -3676,13 +3674,13 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
     line(button('下架此图',()=>hide(false),'danger'),button('下架相册',()=>hide(true),'danger'))
    )
   }else{
-   const shareSpot=()=>{
-    const link=(online?location.origin+'/'+campus:location.href.split('#')[0])+'#spot='+s.id
-    try{history.replaceState(null,'','#spot='+s.id)}catch{}
-    copyText(link,'已复制「'+s.title+'」分享链接')
-   }
-   host.append(line(button('定位视角',()=>locate(s)),button('补充照片',()=>compose(null,s),'primary')),
-    line(button('全部地点',list,'link'),button('分享地点',shareSpot,'link'),button('反馈此图',()=>{
+   host.append(line(button('定位视角',()=>locate(s)),button('实景对照',()=>{
+     const id=current()
+     close()
+     studio.compare('/api/photos/'+id,s.title,()=>detail(s,false,s.photos.indexOf(id)))
+     state=spotPose(s);goal=state.slice();lastPose=[]
+    }),button('补充照片',()=>compose(null,s),'primary')),
+    line(button('全部地点',list,'link'),button('分享地点',()=>shareSpot(s),'link'),button('反馈此图',()=>{
      askReason('请说明这张照片的问题（180 字以内）','例如：地点不符、含车牌或隐私信息…','提交反馈',async reason=>{
       try{await api('report',{id:current(),reason});error('已提交反馈，感谢提醒')}catch(e){error(e.message)}
      })
@@ -3949,14 +3947,65 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
   decisions.classList.add('reviewActions')
   host.append(decisions)
  }
- if($('shareView'))$('shareView').onclick=()=>{
-  const look=typeof sunState!=='undefined'?Number(sunState.hour.toFixed(2)):(typeof currentLook!=='undefined'?currentLook:0)
-  const hash='#v='+state.map((n,i)=>Number(n.toFixed(i<4?1:3))).join(',')+','+look
-  const link=(online?location.origin+'/'+campus:location.href.split('#')[0])+hash
-  try{history.replaceState(null,'',hash)}catch{}
-  copyText(link,'已复制当前视角链接，发给校友可直达同款机位')
+ function prepareTools(){
+  if(walk.active){releaseCursor();clearControls()}
+  if($('archCard')&&!$('archCard').hidden)$('archClose').click()
+  cancelView();stop();goal=state.slice()
  }
- if(matchMedia('(pointer:coarse)').matches&&!reviewLink&&!spotLink){
+ const studio=mountStudio({camera,renderer,scene,world,campusName,notify:showToast,
+  prepare:prepareTools,refresh:()=>{lastPose=[];walk.draw=true;dirty=true}})
+ function visit({key,spot},onFoot){
+  if(walk.active)setMode(false)
+  if(spot){
+   state=spotPose(spot);goal=state.slice();lastPose=[]
+   requestAnimationFrame(()=>detail(spot))
+   return
+  }
+  const id=Number(key.slice(1))
+  if(key[0]==='s'){
+   if(!stops[id])return
+   select(id)
+  }else{
+   const b=entries.find(o=>o.id===id&&o.h&&o.name)
+   if(!b)return
+   const {x,z,w,d}=limits(b.p)
+   const mapped=campus==='gaomi'&&mapSpots.find(o=>o.id===id)
+   const distance=o=>Math.hypot(x-o.x,z-o.z)
+   const nearest=mapped||mapSpots.reduce((a,o)=>distance(o)<distance(a)?o:a)
+   select(nearest.n)
+   const ground=campus==='gaomi'?0:level(x,z)
+   focusSpot={...nearest,id,x,z,w,d,name:b.name,h:b.h}
+   if(!mapped){
+    // Aim back at the building from a collision-tested point outside its bounds.
+    for(const [dx,dz] of [[0,d/2+10],[0,-d/2-10],[w/2+10,0],[-w/2-10,0]]){
+     const point=clearSpawn(x+dx,z+dz,[x,z])
+     if(!point)continue
+     focusSpot.start=[...point,Math.atan2(x-point[0],point[1]-z),.22,b.name]
+     break
+    }
+   }
+   focusView=[x,ground+b.h*1.65,z,Math.max(72,Math.max(w,d)*1.55)*clamp(innerHeight/innerWidth,1,2.35),.35,.58]
+   travel([...focusView],1.4)
+   if($('archBtn'))$('archBtn').hidden=true
+   document.querySelector('h1').textContent=b.name
+   $('sub').textContent=campusName+'校区 · '+b.h+' 层'
+  }
+  if(onFoot){
+   // Keep the destination as the return view even if the flight has not begun.
+   state=goal.slice();lastPose=[]
+   setMode(true)
+  }
+ }
+ window.mountCampusSearch($('findCampus'),visit,prepareTools)
+ const placeLink=location.hash.match(/^#place=([sb][0-9]+)(\.walk)?$/)
+ if(placeLink){
+  const arrive=()=>{
+   if($('loader'))return requestAnimationFrame(arrive)
+   visit({key:placeLink[1]},Boolean(placeLink[2]))
+  }
+  requestAnimationFrame(arrive)
+ }
+ if(matchMedia('(pointer:coarse)').matches&&!reviewLink&&!spotLink&&!placeLink){
   let seen=false
   try{seen=Boolean(localStorage.getItem('qust.touchTip'))}catch{}
   if(!seen){

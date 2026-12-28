@@ -123,3 +123,6 @@ for(const dialog of document.querySelectorAll('dialog')){
   }
   dialog.onclose=()=>{notice.hidden=true;autoplay()}
 }
+
+const finder=window.mountCampusSearch(document.querySelector('#findCampus'),null,()=>clearTimeout(timer))
+finder.onclose=autoplay

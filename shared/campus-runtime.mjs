@@ -120,7 +120,7 @@ export function createCanopyMaterials(crowns, onLoad) {
 }
 
 export function parseSharedView(hash, { setSunHour, timeOfDay, legacyMax = 2 } = {}) {
-  const m = hash.match(/^#v=([-\d.,]+)$/)
+  const m = hash.split('&', 1)[0].match(/^#v=([-\d.,]+)$/)
   if (!m) return null
   const a = m[1].split(',').map(Number)
   if (a.length < 6 || a.slice(0, 6).some(n => !Number.isFinite(n))) return null
@@ -132,18 +132,42 @@ export function parseSharedView(hash, { setSunHour, timeOfDay, legacyMax = 2 } =
   return a.slice(0, 6)
 }
 
-export function bindCampusChrome({ modals, stop, walk, releaseCursor, fullBtn }) {
+export function bindCampusChrome({ stop, walk, releaseCursor }) {
+  const fullBtn = document.getElementById('full')
+  const modals = [['about','help'], ['project','infoBtn']]
+  const settings = document.querySelectorAll('#tourSettings [data-control]')
+  // The toolbar buttons remain the source of truth, including keyboard changes.
+  function syncSettings() {
+    for (const field of settings) {
+      const control = document.getElementById(field.dataset.control)
+      field.checked = control.getAttribute('aria-pressed') === 'true'
+      field.disabled = field.dataset.control === 'audioBtn' && !walk.active
+    }
+  }
+  for (const field of settings) {
+    field.onchange = () => {
+      document.getElementById(field.dataset.control).click()
+      syncSettings()
+    }
+  }
+  if (/^https?:$/.test(location.protocol)) {
+    document.getElementById('homeLink').href = '/'
+    if (!location.hash.startsWith('#review')) {
+      try { localStorage.setItem('qust.lastCampus', document.body.dataset.campus) } catch {}
+    }
+  }
   for (const [id, btn] of modals) {
     const d = document.getElementById(id)
     document.getElementById(btn).onclick = () => {
       if (walk.active) releaseCursor()
       stop()
+      if (id === 'about') syncSettings()
       d.showModal()
     }
-    d.querySelector('button').onclick = () => d.close()
+    d.querySelector('.head button').onclick = () => d.close()
     d.onclick = e => {
       const r = d.getBoundingClientRect()
-      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close()
+      if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close()
     }
   }
   document.querySelectorAll('a:not(#campus a):not(.jump):not([href^="mailto:"])').forEach(a => {

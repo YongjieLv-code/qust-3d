@@ -1,21 +1,16 @@
+import fs from 'node:fs'
 // Render a clean still directly from the WebGL scene and inspect collisions.
 import {chromium} from 'playwright-core'
-import fs from 'node:fs'
+import {campusSource,offlinePage} from '../shared/campus-page.mjs'
 import {build} from 'esbuild'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
-import {packElevationFile} from '../shared/pack-elevation.mjs'
 process.chdir(fileURLToPath(new URL('.',import.meta.url)))
 
-const read=p=>fs.readFileSync(p,'utf8'), b64=p=>fs.readFileSync(p).toString('base64')
-const source=['base','terrain','library','buildings','axis','place','facades','landscape','navigation','light','views','input','atlas','../shared/gestures','walk','../shared/walk-controls','../shared/photos']
- .map(x=>read(x+'.part')).join('\n')
- .replace('__ELEV__',()=>packElevationFile('elevation.json'))
- .replace('__CROWNS__', JSON.stringify(Array.from({length:5},(_,i)=>'data:image/webp;base64,'+b64('../shared/crown'+i+'.webp'))))
-
+const source=campusSource('laoshan')
 const code=source+'\nwindow.modelStudy={camera,scene,renderer,walkwayHeight,freePoint,moveBy,starts,spawn,walk,updateDistanceBands,skyMap,buildingSolids,pondFoot,interior};'
 const js=(await build({stdin:{contents:code,resolveDir:process.cwd()},bundle:true,format:'iife',write:false})).outputFiles[0].text
-const page=read('template.html').replace('__PHOTOS__',()=>read('../shared/photos-ui.html')).replace('__WALK__',()=>read('../shared/walk-ui.html')).replace('__STYLE__',()=>read('../shared/style.css')+read('../shared/photos.css')+read('laoshan.css')).replaceAll('__ICON__',b64('../shared/icon.png')).replace('__LOGO__',b64('../shared/logo.png')).replace('__JS__',()=>js.replace(/<\/script/gi,'<\\/script')).replace('__SKY__',b64('../shared/sky.webp'))
+const page=offlinePage('laoshan',js)
 const b=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
 try{
  const p=await b.newPage({viewport:{width:1920,height:1080},offline:true})

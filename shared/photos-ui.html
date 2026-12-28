@@ -4,3 +4,38 @@
 <div class="head"><b id="albumTitle">实景相册</b><button id="albumClose" title="关闭实景相册" data-i="close"></button></div>
 <div id="albumBody"></div><div role="alert" id="albumError"></div>
 </dialog>
+<div id="exploreTools" class="glass">
+ <button id="findCampus" title="全局搜索" aria-label="全局搜索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索</button>
+ <button id="weatherBtn" aria-label="四季与天气" title="四季与天气"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20c1-5 5-9 10-12M6 16C1 6 14 5 20 3c0 11-4 18-14 13Z"/></svg>四季</button>
+ <button id="shoot" title="拍照模式" aria-label="拍照模式"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5"/><circle cx="12" cy="12" r="4"/></svg>拍照</button>
+</div>
+<section id="studio" hidden aria-label="拍照模式">
+ <div id="split" hidden>
+  <img id="reference" alt="实景参考图">
+  <div id="seam"><input id="division" type="range" min="0" max="100" value="50" aria-label="实景占比"></div>
+  <div id="compareName"></div>
+ </div>
+ <div id="thirds" hidden></div>
+ <div id="studioTop" class="glass">
+  <button id="exitStudio">退出</button>
+  <button id="guideGrid" aria-pressed="false">九宫格</button>
+  <button id="postcard" aria-pressed="false">明信片</button>
+  <button id="fitRef" aria-pressed="false" hidden>全图</button>
+  <button id="importRef">本地对照</button>
+  <input type="file" accept="image/*" id="refFile" hidden>
+ </div>
+ <div id="studioBottom" class="glass">
+  <label>焦距 <input type="range" min="0.75" max="3" step="0.05" value="1" id="lens"><output id="zoomText">1×</output></label>
+  <button id="shutter">保存照片</button>
+  <button id="endCompare" hidden>结束对照</button>
+ </div>
+ <dialog id="cardPreview" aria-label="明信片预览">
+  <div id="cardStyles">
+   <button id="filmStyle" aria-pressed="true">文艺胶片</button>
+   <button id="simpleStyle" aria-pressed="false">简约款</button>
+  </div>
+  <canvas id="cardPrint" aria-label="明信片成品"></canvas>
+  <input type="text" id="cardTitle" aria-label="明信片题字" placeholder="输入景点名称或寄语" maxlength="24">
+  <div id="cardActions"><button id="retake">重新构图</button><button id="saveCard">保存明信片</button></div>
+ </dialog>
+</section>

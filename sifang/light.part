@@ -64,6 +64,7 @@ function setSunHour(hour){
  sun.position.copy(sun.target.position).add(new V(vx,vy,vz))
  lerpCol(A[1],B[1],t,sun.color);sun.intensity=mix(A[7],B[7],t)
  lerpCol(A[2],B[2],t,hemi.color);lerpCol(A[3],B[3],t,hemi.groundColor);hemi.intensity=mix(A[8],B[8],t)
+ if(sun.userData.rain){sun.intensity*=.24;hemi.intensity*=.88}
  lerpCol(A[4],B[4],t,scene.fog.color)
  lerpCol(A[5],B[5],t,skyU.zenith.value);lerpCol(A[6],B[6],t,skyU.cloud.value)
  skyU.sunTint.value.copy(sun.color)
@@ -124,8 +125,6 @@ function setSunHour(hour){
 
 const presetHours=[6.5,12.25,17.75,20.5] // 清晨 06:30 | 正午 12:15 | 黄昏 17:45 | 蓝调夜景 20:30
 function timeOfDay(i){setSunHour(presetHours[clamp(i,0,3)]??12.25)}
-;[...$('period').children].forEach((el,i)=>el.onclick=()=>timeOfDay(i))
-if($('sunSlider'))$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
 timeOfDay(1)
 
 const icons={

@@ -59,34 +59,6 @@ function select(i,auto=false,init=false){
 }
 select(initialStop,false,true)
 if(sharedView)focusView=sharedView.slice()
-$('play').onclick=()=>{
- if(playing){
-  paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
- }else{
-  setPlay(true)
-  if(paused){({fly,elapsed,goal}=paused);paused=null}
-  else travel(preset(index),1.2)
- }
-}
-$('prev').onclick=()=>select(index-1);$('next').onclick=()=>select(index+1)
-$('reset').onclick=()=>{if(focusView){stop();travel([...focusView],1)}else select(index)}
-$('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
-$('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=!showPins;lastPose=[]}
-$('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
-$('places').querySelector('button').onclick=()=>{$('places').hidden=true}
-const modalOpen=()=>$('atlas').open||$('about').open||$('project').open||$('album').open
-bindCampusChrome({modals:[['about','help'],['project','infoBtn']],stop,walk,releaseCursor,fullBtn:$('full')})
-window.onkeydown=e=>{
- if(walk.active||e.code==='KeyP')return walkKey(e)
- if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
- const key=e.key.toLowerCase()
- if(key===' '&&e.target.closest('#places'))return
- if(key==='h'&&!e.repeat){$('peopleBtn').click();return}
- let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','=':'zin','-':'zout'})[key]
- if(action){e.preventDefault();$(action).click()}
- if(['1','2','3'].includes(key)){e.preventDefault();timeOfDay(Number(key)-1)}
- if(key==='escape')stop()
-}
 const blockers=entries.filter(b=>b.h).map(b=>({...b,...limits(b.p)}))
 function occluded(to){
  const from=camera.position
@@ -142,7 +114,7 @@ let last=0,lastDraw=0
 function frame(now){
  requestAnimationFrame(frame)
  let dt=last?Math.min(software?.54:.25,(now-last)*.001):0;last=now
- if(document.hidden||modalOpen()||contextLost){renderQuality.resetSamples();return}
+ if(document.hidden||(modalOpen()&&!$('climate').open)||contextLost){renderQuality.resetSamples();return}
  const inFlight=!!fly
  if(!walk.active)advanceGesture(now)
  let moved
@@ -164,7 +136,7 @@ function frame(now){
  }
  const loading=$('loader')
  if(renderQuality.sample(now,moved&&!loading&&canSampleMotion()))renderQuality.resize(renderer,world)
- if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
+ if(!moved&&!renderer.shadowMap.needsUpdate&&!loading&&!climate.due(now-lastDraw)&&!renderQuality.animationDue(now-lastDraw,lakeInView,peopleVisible))return
  if(moved){
   if(!walk.active){
   const [x,y,z,r,a,e]=state
@@ -185,6 +157,7 @@ function frame(now){
  animatePeople(Math.min(.105,(now-lastDraw)*.001))
  lakeM.uniforms.clock.value=now*.001;
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
+ climate.tick(now,moved)
  renderer.render(scene,camera);lastDraw=now
  loading?.remove()
 }

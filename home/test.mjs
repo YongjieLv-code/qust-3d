@@ -67,7 +67,7 @@ try{
     for(const [width,height] of [[320,568],[667,375],[740,600],[844,390],[932,430],[390,844]]){
       await page.setViewportSize({width,height})
       const overlaps=await page.evaluate(()=>{
-        const controls=['.brand','#campus','#period','#help','#full','#sunControl','#toast','#side','#caption','nav']
+        const controls=['.brand','#campus','#period','#help','#full','#sunControl','#toast','#side','#caption','nav','#exploreTools']
         const boxes=controls.map(s=>[s,document.querySelector(s)?.getBoundingClientRect()]).filter(([,r])=>r?.width&&r.height)
         const conflicts=[]
         for(const [i,[a,r]] of boxes.entries()){

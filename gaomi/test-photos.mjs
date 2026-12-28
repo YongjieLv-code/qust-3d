@@ -20,6 +20,15 @@ async function visit(path='/gaomi',mobile=false){
  await p.waitForSelector('#loader',{state:'detached',timeout:60000})
 }
 const click=async name=>p.getByRole('button',{name,exact:true}).click()
+async function checkComparison(){
+ const src=await p.locator('.photoGallery>img').getAttribute('src')
+ await click('实景对照')
+ await p.waitForFunction(()=>document.querySelector('#reference').naturalWidth>0)
+ assert.equal(await p.locator('#reference').getAttribute('src'),src)
+ assert.ok(await p.locator('#shutter').isHidden())
+ await click('退出')
+ assert.equal(await p.locator('.photoGallery>img').getAttribute('src'),src)
+}
 const shot=async name=>{if(process.env.PHOTO_SHOTS)await p.screenshot({path:process.env.PHOTO_SHOTS+'/'+name+'.jpg'})}
 try{
  browser=await chromium.launch({channel:'chrome',headless:true,args:['--enable-unsafe-swiftshader']})
@@ -112,6 +121,7 @@ try{
   await click('实景相册')
   await p.locator('.albumItem').click()
   assert.equal(await p.locator('#albumTitle').innerText(),place)
+  await checkComparison()
   await click('定位视角')
   await p.locator('.cameraPin').waitFor()
   assert.equal(await p.locator('.cameraPin').count(),1)
@@ -122,6 +132,7 @@ try{
  await p.locator('.albumItem').click()
  await p.waitForFunction(()=>document.querySelector('.photoGallery img')?.naturalWidth>0)
  await shot('mobile')
+ await checkComparison()
  // Verify custom feedback prompt (no native browser prompt) & spot deep-link share.
  await click('分享地点')
  const spotHash=await p.evaluate(()=>location.hash)

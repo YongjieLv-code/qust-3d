@@ -1,3 +1,4 @@
+import {offlinePage} from '../shared/campus-page.mjs'
 import {chromium} from 'playwright-core'
 import {readFileSync} from 'node:fs'
 import {build} from 'esbuild'
@@ -10,7 +11,7 @@ const read=f=>readFileSync(f,'utf8')
 const entry=read('campus.js')+`\n window.qa={walkers,pOffset,pTangent,starts,walk,moveBy,spawn,freePoint,walkwayHeight,mapSpots,moveToSpot,setMode,camera};`
 const js=(await build({stdin:{contents:entry,resolveDir:process.cwd()},bundle:true,write:false,format:'iife'})).outputFiles[0].text
 const offline=read('高密校区·实景比例版.html').split('<!--gaomi-offline-->')[1].split('<!--/gaomi-offline-->')[0]
-const html=read('template.html').replace('__PHOTOS__',()=>read('../shared/photos-ui.html')).replace('__STYLE__',()=>read('../shared/style.css')+read('../shared/photos.css')+read('style.css')).replace('__WALK__',()=>read('../shared/walk-ui.html')).replace('__LOGO__',readFileSync('../shared/logo.png').toString('base64')).replace('__JS__',()=>js.replaceAll('</script','<\\/script')).replace('__OFFLINE__',()=>offline).replace('__SKY__',readFileSync('../shared/sky.webp').toString('base64'))
+const html=offlinePage('gaomi',js,offline)
 await p.setContent(html)
 await p.waitForSelector('#loader',{state:'detached'})
 const reports=await p.evaluate(()=>{

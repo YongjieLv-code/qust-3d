@@ -38,7 +38,7 @@ function walkPointerMove(e){
 }
 function walkPointerEnd(e){
  if(e.pointerId!==walk.drag?.id)return
- if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse')grabCursor()
+ if(e.type==='pointerup'&&walk.drag.travel<5&&e.pointerType==='mouse'&&!body.classList.contains('framing'))grabCursor()
  walk.drag=null
 }
 function stickMove(e){

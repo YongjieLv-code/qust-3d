@@ -171,6 +171,8 @@ function hvac(x,y,z,a=ANG){
 }
 
 // 爬山虎生态绿墙（还原 sf-1040.jpg / sf-1041.jpg / sf-1043.jpg 中红砖与棕砖墙面的细腻攀援藤蔓）
+const ivyMaterial=new T.MeshLambertMaterial()
+ivyMaterial.userData.deciduous=true
 function ivyPatch(cx,cz,w,h,y0,a=ANG){
  withGroup(facadeGroup,()=>{
   const ca=cos(a),sa=sin(a)
@@ -178,7 +180,7 @@ function ivyPatch(cx,cz,w,h,y0,a=ANG){
   for(let i=0;i<count;i++){
    const u=range(-w/2,w/2),v=range(0,h)
    const px=cx+ca*u+sa*.14,pz=cz-sa*u+ca*.14
-   inst(leaf,lit,pick(['#2d6f29','#388231','#235920','#438f35','#4f9c3d']),px,y0+v,pz,range(.28,.62),range(.26,.58),range(.12,.22),a,0,0,false)
+   inst(leaf,ivyMaterial,pick(['#2d6f29','#388231','#235920','#438f35','#4f9c3d']),px,y0+v,pz,range(.28,.62),range(.26,.58),range(.12,.22),a,0,0,false)
   }
  })
 }

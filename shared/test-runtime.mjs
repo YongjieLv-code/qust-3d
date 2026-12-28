@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict'
+import {viewHash} from './share.mjs'
 import { unpackElevation, parseSharedView, resolveSkyUrl } from './campus-runtime.mjs'
 import { packElevationFile } from './pack-elevation.mjs'
+
+const hash=viewHash([10.04,5,20,120,.5001,.3],17.456)
+assert.equal(hash,'#v=10,5,20,120,0.5,0.3,17.46')
+assert.deepEqual(parseSharedView(hash),[10,5,20,120,.5,.3])
 
 // Round-trip elevation pack/unpack using real campus data.
 const packed = JSON.parse(packElevationFile(new URL('../sifang/elevation.json', import.meta.url)))

@@ -150,3 +150,5 @@ dialog .close:hover{color:#007577}
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after,#backdrop img{transition:none!important}
 }
+@media(max-width:540px){header nav{gap:10px}header nav svg{display:none}.wordmark{width:min(34vw,145px)}}
+@media(max-width:360px){header nav{gap:7px}header nav button{font-size:11px}}

@@ -1,0 +1,97 @@
+<!doctype html><html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0c2134">
+<meta name="description" content="{{description}}">
+<link rel="icon" type="image/png" href="data:image/png;base64,__ICON__">
+<link rel="apple-touch-icon" href="data:image/png;base64,__ICON__">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="QUST-3D">
+<meta property="og:title" content="青岛科技大学 · {{name}}校区 ｜ 3D 校园漫游">
+<meta property="og:description" content="{{shareDescription}}">
+<meta property="og:image" content="{{cover}}">
+<meta name="twitter:card" content="summary_large_image"><title>青岛科技大学 · {{name}}校区 ｜ 3D 校园漫游 · {{version}}</title><style>__STYLE__</style></head>
+<body data-campus="{{id}}">
+<canvas id="world" aria-label="{{name}}校区三维校园，左键平移，滚轮定点缩放，右键旋转"></canvas>
+<div id="shade"></div>
+<div id="dragHint">左键平移　右键旋转　滚轮定点缩放</div>
+<div id="labels"></div>
+{{photos}}
+<dialog class="glass" id="climate" aria-label="四季与天气">
+ <div class="head">四季与天气<small id="weatherSummary" role="status"></small><button data-close data-i="close" title="关闭天气面板"></button></div>
+ <div role="group" aria-label="季节">
+  <button data-season="spring">春日</button><button data-season="summer">盛夏</button>
+  <button data-season="autumn">金秋</button><button data-season="winter">冬日</button>
+ </div>
+ <div role="group" aria-label="天气">
+  <button data-weather="clear">晴天</button><button data-weather="rain">雨天</button><button data-weather="snow">飘雪</button>
+ </div>
+ <div class="climateRow"><label><input id="fallMotion" type="checkbox" checked>飘落与涟漪</label><button id="cicadas" aria-pressed="false" title="夏日晴天白昼可听">白昼蝉鸣</button></div>
+</dialog>
+<header>
+<div class="brand"><div class="crest"><img alt="" src="data:image/png;base64,__LOGO__"></div><div><strong>青岛科技大学<span></span>{{name}}校区</strong><small>QUST &nbsp;·&nbsp; {{english}} CAMPUS</small></div></div>
+<div class="bar">
+<div id="campus" class="glass" role="navigation" aria-label="校区切换与关于">
+<a href="../index.html" id="homeLink" title="返回首页" aria-label="返回首页"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v11h-6v-7H9v7H3z"/></svg></a>
+{{navigation}}
+<i></i><button id="infoBtn" type="button" title="关于本项目">关于</button>
+</div>
+<div id="period" class="glass" role="group" aria-label="时段光影">{{periods}}</div>
+<button class="glass" id="help" data-i="help" title="操作指南与设置"></button>
+<button class="glass" id="full" data-i="full" title="全屏"></button></div>
+</header>
+<div id="sunControl" class="glass" title="{{sunTitle}}"><span class="sunTag" id="sunPhase">{{phase}}</span><input id="sunSlider" type="range" min="5.5" max="22.0" step="0.05" value="{{sunHour}}" aria-label="{{name}}日照时刻"><span id="sunLabel">{{time}}</span><small id="sunMeta">{{sunMeta}}</small></div>
+<dialog id="atlas" class="glass"><div class="head">{{name}}校区 · 楼栋索引<button id="atlasClose" data-i="close" title="关闭平面图"></button></div>
+<svg id="site" viewBox="{{viewBox}}" role="group" aria-label="校园平面图"></svg>
+<div id="mapFoot">拖动平移，滚轮或双指定点缩放<button id="mapMinus" data-i="minus" title="缩小平面图"></button><button id="mapPlus" data-i="plus" title="放大平面图"></button></div></dialog>
+<div id="side"><button id="mapBtn" class="glass" aria-label="校区平面图" title="校区平面图"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="m2 5 7-3 6 3 7-3v17l-7 3-6-3-7 3Zm7-3v17m6-14v17"/></svg></button>
+<button class="glass" id="north" title="朝向正北"><span id="dial">N<svg viewBox="0 0 20 28"><path fill="#ed644c" d="M10 0L18 18L10 14L2 18Z"/><path fill="#7192a2" d="M10 28L18 18L10 14L2 18Z"/></svg></span></button>
+<div class="glass stack"><button id="zin" data-i="plus" title="拉近"></button><button id="zout" data-i="minus" title="拉远"></button><button id="reset" data-i="target" title="恢复当前视角"></button><button id="shareView" data-i="share" title="分享当前视角"></button></div>
+</div>
+{{architecture}}
+<div id="caption"><div id="count"><b>01</b><span id="meter"></span><span id="total"></span>{{archButton}}</div><h1>{{first}}</h1><div id="sub"></div></div>
+<nav class="glass">
+<button id="grid" data-i="grid" title="选择场景">场景</button><i></i>
+<button id="prev" title="上一景" data-i="left"></button><button id="play" title="自动导览" data-i="play">自动导览</button><button id="next" title="下一景" data-i="right"></button><i></i>
+<button id="walkMode" title="第一人称步行 (P)" data-i="walk" aria-pressed="false">步行漫游</button><button id="pins" title="切换地标标注" data-i="pin" aria-pressed="true">标注</button>
+</nav>
+{{walk}}
+<aside id="places" class="glass" hidden><div class="head">漫游场景<button data-i="close" title="关闭场景"></button></div><div id="list"></div></aside>
+<dialog id="about" class="glass"><div class="head">{{name}}校区 · 操作指南与设置<button data-i="close" title="关闭"></button></div>
+<p>{{address}}</p>
+<fieldset id="tourSettings">
+<legend>漫游设置</legend>
+<label>地标标注<input type="checkbox" data-control="pins"></label>
+<label>步行起伏<input type="checkbox" data-control="bob"></label>
+<label>脚步声（步行时可调）<input type="checkbox" data-control="audioBtn"></label>
+{{peopleSetting}}
+</fieldset>
+<dl><dt>第一人称</dt><dd>按 P 切换步行和航拍。WASD 行走，按住 Shift 跑步。手机按住左下区域唤出摇杆，轻推慢走，向前推出圆圈跑步，右手滑动转向。移动鼠标环视，Esc 释放鼠标。也可按住左键拖动，或用方向键环视。</dd>
+<dt>手机航拍</dt><dd>单指拖动平移，快滑松手后短暂滑行，轻触即停。双击建筑拉近，双击后按住上下滑可单指缩放。双指捏合缩放、扭转转向、同向上下滑调俯仰。点右侧「旋转」可用单指转向和俯仰，再点一次恢复平移。</dd>
+<dt>步行地图</dt><dd>按 M 或点小地图选楼栋，抵达楼外。按 R 回到本次起点。</dd>
+<dt>步行体验</dt><dd>B 切换步行起伏，V 开关脚步声{{peopleKey}}。{{sunKeys}}手机用左侧摇杆移动，滑动画面转向。</dd>
+<dt>航拍旋转</dt><dd>右键或 Shift 加左键拖动</dd>
+<dt>缩放与平移</dt><dd>左键或单指拖动平移，滚轮围绕指针缩放，双指围绕中点缩放</dd>
+<dt>切换场景</dt><dd>点击地标或场景列表，点右侧地图可选择地点</dd>
+<dt>自动导览</dt><dd>空格键播放或暂停，拖动可接管视角</dd>
+<dt>航拍按键</dt><dd>R 复位，M 标注，F 全屏，Esc 关闭</dd>
+<dt>四季天气</dt><dd>点左侧「四季」切换季节，冬日默认飘雪。任意季节都可切换雨天。盛夏晴天的白昼可开启蝉鸣。</dd>
+<dt>全局搜索</dt><dd>搜索校区、景点和楼栋，点名称飞往该处，或选择「步行抵达」。在线时也可搜索公开相册。</dd>
+<dt>拍照与对照</dt><dd>点「拍照」保存画面，或选「明信片」预览胶片款和简约款。可选本地照片对照，也能从公开相册进入「实景对照」。</dd>
+<dt>分享</dt><dd>航拍时点右侧分享按钮复制当前视角和日照时间。在线相册中可单独分享地点。</dd>
+{{archHelp}}
+</dl>
+</dialog>
+<dialog id="project" class="glass"><div class="head">关于 · 青岛科技大学 3D 校园<button data-i="close" title="关闭"></button></div>
+<p>为青岛科技大学打造的多校区三维数字漫游作品。无需联网或安装插件，单个离线网页即可在自由航拍与第一人称步行之间切换，供校友重温校园记忆、新生提前熟悉环境、师生云端漫步。</p>
+<div class="wipNote">开发进度说明：崂山与四方校区正在开发完善中，建筑细节与校园场景持续更新。</div>
+<div class="campuses">
+{{introductions}}
+</div>
+{{details}}
+</dialog>
+<a id="credit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap 贡献者</a><div id="loader"><span></span>正在加载校园模型</div>
+<!-- Three.js and addons
+__LICENSE__ -->
+{{offline}}
+<script>__JS__</script></body></html>

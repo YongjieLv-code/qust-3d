@@ -1,0 +1,50 @@
+// Appended after the scene, walking controls and campus-specific tools are initialized.
+import {shareView} from '../shared/share.mjs'
+function modalOpen(){
+ return Boolean(document.querySelector('dialog[open]'))
+}
+bindCampusChrome({stop,walk,releaseCursor})
+import {mountWeather} from '../shared/weather.mjs'
+const climate=mountWeather({
+ renderer,scene,camera,ground,sky,skyU,woods:typeof willowMat==='undefined'?woods:[...woods,willowMat],small:small||software,
+ level:typeof level==='function'?level:()=>0,
+ water:typeof lake!=='undefined'?lake:typeof pondMat!=='undefined'?{material:pondMat}:null,
+ prepare(){
+  if(walk.active)releaseCursor()
+  cancelView();stop();goal=state.slice()
+ },
+ refresh(rain){
+  sun.userData.rain=rain
+  setSunHour(sunState.hour)
+  lastPose=[];walk.draw=true;dirty=true
+ }
+})
+$('shareView').onclick=()=>shareView(state,sunState.hour,climate.suffix)
+Array.from($('period').children).forEach((el,i)=>el.onclick=()=>timeOfDay(i))
+$('sunSlider').oninput=e=>setSunHour(Number(e.target.value))
+$('play').onclick=()=>{
+ if(playing){
+  paused={fly,elapsed,goal};setPlay(false);fly=null;goal=state.slice()
+ }else{
+  setPlay(true)
+  if(paused){({fly,elapsed,goal}=paused);paused=null}
+  else travel(preset(index),1.2)
+ }
+}
+$('prev').onclick=()=>select(index-1);$('next').onclick=()=>select(index+1)
+$('reset').onclick=()=>{if(focusView){stop();travel([...focusView],1)}else select(index)}
+$('north').onclick=()=>{stop();const v=[...state];v[4]=0;travel(v,.9)}
+$('pins').onclick=()=>{$('pins').setAttribute('aria-pressed',showPins=!showPins);$('labels').hidden=walk.active||!showPins;lastPose=[]}
+$('grid').onclick=()=>{const was=$('places').hidden;stop();$('places').hidden=!was}
+$('places').querySelector('button').onclick=()=>{$('places').hidden=true}
+window.onkeydown=e=>{
+ if(walk.active||e.code==='KeyP')return walkKey(e)
+ if(modalOpen()||e.ctrlKey||e.metaKey||e.altKey)return
+ const key=e.key.toLowerCase()
+ if(key===' '&&e.target.closest('#places'))return
+ if(key==='h'&&!e.repeat&&$('peopleBtn')){$('peopleBtn').click();return}
+ let action=({' ':'play',arrowleft:'prev',arrowright:'next',m:'pins',r:'reset',f:'full','+':'zin','=':'zin','-':'zout'})[key]
+ if(action){e.preventDefault();$(action).click()}
+ if(/^[1-9]$/.test(key)&&Number(key)<=presetHours.length){e.preventDefault();timeOfDay(Number(key)-1)}
+ if(key==='escape'){stop();$('archClose')?.click()}
+}

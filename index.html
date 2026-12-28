@@ -15,6 +15,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <title>青岛科技大学 · 3D 校园漫游 | QUST-3D</title>
   <link rel="stylesheet" href="home/home.css">
+  <link rel="stylesheet" href="home/search.css">
+  <script defer src="home/places.js"></script>
+  <script defer src="home/search.js"></script>
   <script defer src="home/home.js"></script>
 </head>
 <body>
@@ -35,6 +38,7 @@
   <header>
     <div class="brand"><div class="wordmark"><img src="shared/logo.png" alt="青岛科技大学" width="397" height="85"></div><span>QUST-3D</span></div>
     <nav aria-label="项目信息">
+      <button id="findCampus" aria-label="全局搜索"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>搜索</button>
       <button data-dialog="about"><svg aria-hidden="true"><use href="#aboutIcon"/></svg>关于项目</button>
       <button data-dialog="contact"><svg aria-hidden="true"><use href="#chat"/></svg>交流反馈</button>
     </nav>

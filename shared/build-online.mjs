@@ -1,10 +1,10 @@
+import {campusPage,campusSource,campusIds,campusCss,toolsCss} from './campus-page.mjs'
 import { build, transform } from 'esbuild'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
-import { packElevationFile } from './pack-elevation.mjs'
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const distDir = path.join(root, 'dist')
@@ -42,40 +42,11 @@ const iconUrl = emitAsset('icon', 'png', readBuf('shared/icon.png'), 'image/png'
 // shared/style.css -> <campus>.css -> shared/photos.css.
 const minCss = async css => (await transform(css, { loader: 'css', minify: true })).code
 const baseCssUrl = emitAsset('base', 'css', await minCss(readText('shared/style.css')), 'text/css; charset=utf-8')
-const photosCssUrl = emitAsset('photos', 'css', await minCss(readText('shared/photos.css')), 'text/css; charset=utf-8')
+const photosCssUrl = emitAsset('photos', 'css', await minCss(toolsCss()), 'text/css; charset=utf-8')
 
-const campusSpecs = {
-  gaomi: {
-    dir: 'gaomi',
-    parts: ['base', 'ground', 'water', 'dorm', 'architecture', 'trees', 'street', 'exterior', 'landscape', 'navigation', 'light', 'views', 'input', 'atlas', '../shared/gestures', 'walk', '../shared/walk-controls', 'life', '../shared/photos'],
-    css: 'gaomi/style.css',
-    walkTitle: null,
-    elevation: false
-  },
-  laoshan: {
-    dir: 'laoshan',
-    parts: ['base', 'terrain', 'library', 'buildings', 'axis', 'place', 'facades', 'landscape', 'navigation', 'light', 'views', 'input', 'atlas', '../shared/gestures', 'walk', '../shared/walk-controls', '../shared/photos'],
-    css: 'laoshan/laoshan.css',
-    walkTitle: '松岭路东门',
-    elevation: true
-  },
-  sifang: {
-    dir: 'sifang',
-    parts: ['base', 'materials', 'terrain', 'buildings', 'landmarks', 'landscape', 'navigation', 'light', 'views', 'input', 'study', 'atlas', '../shared/gestures', 'walk', '../shared/walk-controls', '../shared/photos'],
-    css: 'sifang/sifang.css',
-    walkTitle: '郑州路南一门',
-    elevation: true
-  }
-}
-
-const skySrcJson = JSON.stringify({ full: skyFullUrl, lite: skyLiteUrl })
-const crownsJson = JSON.stringify(crownUrls)
 const sources = {}
-for (const [id, spec] of Object.entries(campusSpecs)) {
-  let code = spec.parts.map(p => fs.readFileSync(path.join(root, spec.dir, p + '.part'), 'utf8')).join('\n')
-  if (spec.elevation) code = code.replace('__ELEV__', () => packElevationFile(path.join(root, spec.dir, 'elevation.json')))
-  code = code.replace('__SKY_SRC__', () => skySrcJson).replace('__CROWNS__', () => crownsJson)
-  sources[id] = code
+for (const id of campusIds) {
+  sources[id] = campusSource(id,{sky:{full:skyFullUrl,lite:skyLiteUrl},crowns:crownUrls})
 }
 
 // 3. Multi-entry ESM build with code-splitting so Three.js + shared runtime live in cached chunk(s).
@@ -85,17 +56,13 @@ const virtualPlugin = {
     b.onResolve({ filter: /^virtual:campus-/ }, args => ({ path: args.path, namespace: 'qust-campus' }))
     b.onLoad({ filter: /.*/, namespace: 'qust-campus' }, args => {
       const id = args.path.slice('virtual:campus-'.length)
-      return { contents: sources[id], resolveDir: path.join(root, campusSpecs[id].dir), loader: 'js' }
+      return { contents: sources[id], resolveDir: path.join(root, id), loader: 'js' }
     })
   }
 }
 
 const jsResult = await build({
-  entryPoints: {
-    gaomi: 'virtual:campus-gaomi',
-    laoshan: 'virtual:campus-laoshan',
-    sifang: 'virtual:campus-sifang'
-  },
+  entryPoints: Object.fromEntries(campusIds.map(id=>[id,'virtual:campus-'+id])),
   bundle: true,
   splitting: true,
   format: 'esm',
@@ -127,13 +94,10 @@ for (const [outPath, meta] of Object.entries(jsResult.metafile.outputs)) {
 }
 
 // 4. Emit lean online HTML shells with modulepreload + immutable CSS/JS/image references.
-const photosHtml = readText('shared/photos-ui.html')
-const walkHtml = readText('shared/walk-ui.html')
-const license = readText('node_modules/three/LICENSE')
 const pages = {}
 
-for (const [id, spec] of Object.entries(campusSpecs)) {
-  const campusCssUrl = emitAsset(id, 'css', await minCss(readText(spec.css)), 'text/css; charset=utf-8')
+for (const id of campusIds) {
+  const campusCssUrl = emitAsset(id, 'css', await minCss(campusCss(id)), 'text/css; charset=utf-8')
   const { url: entryUrl, preloads } = entryByCampus[id]
   const headTags = [
     `<link rel="stylesheet" href="${baseCssUrl}">`,
@@ -143,14 +107,10 @@ for (const [id, spec] of Object.entries(campusSpecs)) {
     `<link rel="modulepreload" href="${entryUrl}">`
   ].join('')
 
-  const walk = spec.walkTitle ? walkHtml.replaceAll('明镜湖畔', spec.walkTitle) : walkHtml
-  let html = readText(`${spec.dir}/template.html`)
+  const html = campusPage(id)
     .replaceAll('data:image/png;base64,__ICON__', iconUrl)
     .replaceAll('data:image/png;base64,__LOGO__', logoUrl)
     .replace('<style>__STYLE__</style>', () => headTags)
-    .replace('__PHOTOS__', () => photosHtml)
-    .replace('__WALK__', () => walk)
-    .replace('__LICENSE__', () => license)
     .replace(/<!--gaomi-offline-->__OFFLINE__<!--\/gaomi-offline-->\r?\n?/, '')
     .replace('<script>__JS__</script>', () => `<script type="module" src="${entryUrl}"></script>`)
 

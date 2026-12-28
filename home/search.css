@@ -1,0 +1,14 @@
+#finder{color-scheme:light;position:fixed;inset:0;margin:auto;width:min(490px,94vw);height:min(570px,85dvh);max-height:90dvh;padding:17px;border:none;border-radius:24px;background:#f7fbfa;color:#183948;box-shadow:0 18px 70px #09263145;overflow:hidden;font:14px "Microsoft YaHei UI",system-ui,sans-serif;text-align:left}
+#finder[open]{display:flex;flex-direction:column;gap:12px}
+#finder::backdrop{background:#06273470;backdrop-filter:blur(4px)}
+#finder button{color:#126861;font-weight:600;font-size:13px;min-width:0;padding:0 10px;flex:none;border-radius:18px;height:34px}
+#finder button:is(:hover,:focus-visible){background:#dbefea;outline-offset:0}
+#finder .findHead,#finder .findTabs,.findRows>div{display:flex;align-items:center;gap:4px}
+#finder input{min-width:0;flex:1;border-radius:14px;padding:11px 12px;border:1px solid #cbdfdb;background:white;color:#173e49;font-size:16px;outline-color:#087d79;outline-offset:0;user-select:text}
+#finder .findTabs button[aria-pressed=true]{background:#087d79;color:white}
+.findStatus,#finder small{font:12px/1.4 system-ui,sans-serif;color:#57747b}
+.findRows{overflow:auto;overscroll-behavior:contain;flex:1}
+.findRows>div{border-top:1px solid #dfeae7;padding:3px 0}
+#finder .findRows button:first-child{min-width:0;flex:1;height:auto;min-height:55px;padding:7px 9px;display:grid;justify-content:stretch;text-align:left;gap:4px;border-radius:12px;color:#183948;white-space:normal;overflow-wrap:anywhere}
+#finder strong{font-size:15px}
+@media(max-height:470px){#finder{padding:10px;gap:5px;height:94dvh}#finder[open]{gap:5px}}
