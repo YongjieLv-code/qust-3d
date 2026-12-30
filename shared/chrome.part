@@ -7,6 +7,8 @@ bindCampusChrome({stop,walk,releaseCursor})
 import {mountWeather} from '../shared/weather.mjs'
 const climate=mountWeather({
  renderer,scene,camera,ground,sky,skyU,woods:typeof willowMat==='undefined'?woods:[...woods,willowMat],small:small||software,
+ shore:typeof lakePts!=='undefined'?lakePts:typeof pondFoot!=='undefined'?pondFoot:null,
+ elevation:typeof pondElevation!=='undefined'?pondElevation:.32,
  level:typeof level==='function'?level:()=>0,
  water:typeof lake!=='undefined'?lake:typeof pondMat!=='undefined'?{material:pondMat}:null,
  prepare(){
@@ -18,6 +20,23 @@ const climate=mountWeather({
   setSunHour(sunState.hour)
   lastPose=[];walk.draw=true;dirty=true
  }
+})
+import {mountLighting} from '../shared/lighting.mjs'
+const lighting=mountLighting({renderer,scene,camera,skyU,sun,hemi,quality:renderQuality,world,
+ refresh(){
+  lastPose=[];walk.draw=true;dirty=true
+  if(typeof reflectionInvalid!=='undefined')reflectionInvalid=true
+ }
+})
+sun.userData.updateProbe=lighting.updateProbe
+lighting.updateProbe()
+import {nearScene} from '../shared/nearby.mjs'
+const detailFields=ofKind('pitch','football','track','court_b','court_t','basketball','tennis','grounds').map(o=>({...limits(o.p),p:o.p}))
+const updateNearby=nearScene({
+ scene,camera,ground,trees:plantedTrees,quality:renderQuality,weather:climate.uniforms,
+ level:typeof level==='function'?level:()=>0,walkwayHeight,freePoint,obstacle,starts,
+ insideField:(x,z)=>detailFields.some(b=>x>b.l&&x<b.r&&z>b.t&&z<b.b&&interior(x,z,b.p)),
+ roads:roads.filter(o=>!o.steps),leaf,ball
 })
 $('shareView').onclick=()=>shareView(state,sunState.hour,climate.suffix)
 Array.from($('period').children).forEach((el,i)=>el.onclick=()=>timeOfDay(i))

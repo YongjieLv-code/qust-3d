@@ -600,7 +600,7 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
   if($('archCard')&&!$('archCard').hidden)$('archClose').click()
   cancelView();stop();goal=state.slice()
  }
- const studio=mountStudio({camera,renderer,scene,world,campusName,notify:showToast,
+ const studio=mountStudio({camera,renderer,draw:lighting.draw,world,campusName,notify:showToast,
   prepare:prepareTools,refresh:()=>{lastPose=[];walk.draw=true;dirty=true}})
  function visit({key,spot},onFoot){
   if(walk.active)setMode(false)

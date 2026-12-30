@@ -1,3 +1,4 @@
+import {ambience} from './ambience.mjs'
 import * as T from 'three'
 import {Reflector} from 'three/addons/objects/Reflector.js'
 import {weatherSurfaces} from './weather-surfaces.mjs'
@@ -121,9 +122,13 @@ export function mountWeather(options){
   const toMirror=new T.Matrix4().makeRotationX(Math.PI/2)
   const wxSeason={value:1},wxRain={value:0},wxKind={value:0},wxClock={value:0}
   const wxProjection={value:new T.Matrix4()},wxMirror={value:null},wxScale={value:1}
-  const uniforms={wxSeason,wxRain,wxKind,wxClock,wxScale,wxProjection,wxMirror,wxNight:skyU.night}
+  const wxWind={value:0},wxTime={value:0},wxCloud={value:0}
+  const uniforms={wxWind,wxTime,wxCloud,wxSeason,wxRain,wxKind,wxClock,wxScale,wxProjection,wxMirror,wxNight:skyU.night}
   const foliage=weatherSurfaces({...options,uniforms})
   const sound=cicadas()
+  const environment=ambience(camera,options.shore,options.elevation)
+  const wind=document.getElementById('windMotion')
+  let previous=0
   const panel=document.getElementById('climate')
   const open=document.getElementById('weatherBtn')
   const seasons=['spring','summer','autumn','winter']
@@ -134,7 +139,7 @@ export function mountWeather(options){
   if(['rain','clear','snow'].includes(params.get('weather')))weather=params.get('weather')
   if(weather==='snow')season='winter'
   const fall=document.getElementById('fallMotion')
-  fall.checked=!motion.matches
+  wind.checked=fall.checked=!motion.matches
   function apply(){
     wxSeason.value=seasons.indexOf(season)
     wxRain.value=Number(weather==='rain')
@@ -143,7 +148,7 @@ export function mountWeather(options){
     for(const button of panel.querySelectorAll('[data-season],[data-weather]')){
       button.setAttribute('aria-pressed',String(button.dataset.season===season||button.dataset.weather===weather))
     }
-    document.getElementById('cicadas').hidden=season!=='summer'||weather!=='clear'
+    document.getElementById('cicadas').parentElement.hidden=season!=='summer'||weather!=='clear'
     document.getElementById('weatherSummary').textContent=panel.querySelector('[data-season][aria-pressed=true]').textContent+' · '+panel.querySelector('[data-weather][aria-pressed=true]').textContent
     open.dataset.season=season
     open.dataset.weather=weather
@@ -183,7 +188,11 @@ export function mountWeather(options){
     if(weather==='snow')season='winter'
     apply()
   }
-  fall.onchange=apply
+  wind.onchange=fall.onchange=apply
+  motion.addEventListener('change',()=>{
+    wind.checked=fall.checked=!motion.matches
+    apply()
+  })
   apply()
 
   // Sample a single low-resolution plane at the local ground elevation.
@@ -209,9 +218,19 @@ export function mountWeather(options){
     }finally{hidden.forEach((o,i)=>o.visible=visible[i])}
   }
   return {
+    uniforms,
     get suffix(){return season==='summer'&&weather==='clear'?'':'&season='+season+'&weather='+weather},
-    due(ms){return fall.checked&&wxKind.value!==0&&ms>=(small?50:33)},
+    due(ms){return (wind.checked&&ms>=(small?80:50))||(fall.checked&&wxKind.value!==0&&ms>=(small?50:33))},
     tick(now,moved){
+      const dt=Math.min(.18,(now-previous)*.001)
+      previous=now
+      const breeze=weather==='rain'?1.65:weather==='snow' ? .82 : 1
+      wxWind.value=wind.checked?breeze:0
+      if(wind.checked){
+        wxTime.value+=dt
+        wxCloud.value+=dt*breeze
+      }
+      environment(season,weather,skyU.night.value<.32)
       wxClock.value=fall.checked?now*.001:-1
       wxScale.value=Math.max(.8,Math.min(1.8,renderer.getPixelRatio()))
       sound(season==='summer'&&weather==='clear'&&skyU.night.value<.32)

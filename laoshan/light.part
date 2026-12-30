@@ -47,7 +47,8 @@ function setSunHour(hour){
  skyU.sunTint.value.copy(sun.color)
  skyU.night.value=night;skyU.roomGlow.value=roomGlow
  skyU.sunDir.value.set(vx,vy,vz).normalize()
- renderer.toneMappingExposure=exposure
+ renderer.toneMappingExposure=exposure*(.962+.065*night)
+ sun.userData.updateProbe?.()
  glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.10
  glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58);uplightMat.opacity=clamp(roomGlow*.48,0,.5)
  dimWin.emissive.set('#ffb464').multiplyScalar(roomGlow*.08);lightWin.emissive.set('#ffd493').multiplyScalar(roomGlow*.22);bulbs.color.set(roomGlow>.15?'#ffdc8c':'#fff9e1')

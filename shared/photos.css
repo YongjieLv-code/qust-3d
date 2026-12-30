@@ -171,6 +171,12 @@
 .climateRow,.climateRow label{display:flex;align-items:center;gap:7px;font-size:13px;cursor:pointer}
 .climateRow{justify-content:space-between;min-height:36px}
 .climateRow input{accent-color:#087d79;width:16px;height:16px}
+#ambientVolume{width:min(30vw,118px)}
+#ambientToggle{background:#e9f0ed;padding:0 12px;height:34px}
+#ambientToggle[aria-pressed=true]{background:#087d79;color:white}
+#ambientToggle:after{content:'关'}
+#ambientToggle[aria-pressed=true]:after{content:'开'}
+.climateRow small{color:#536d72}
 #cicadas{padding:0 12px;height:34px;background:#e9f0ed}
 #cicadas:after{content:"关"}
 #cicadas[aria-pressed=true]:after{content:"开"}

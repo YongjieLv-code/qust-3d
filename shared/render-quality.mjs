@@ -8,16 +8,29 @@ export function deviceProfile(renderer) {
   return {software, small: software || phone || (navigator.deviceMemory || 8) < 5}
 }
 
+export const presets={
+  low:      {title:'流畅',dpr:1,   pixels:1200000,shadow:1024,ao:0,radius:1},
+  standard: {title:'标准',dpr:1.5, pixels:2200000,shadow:2048,ao:0,radius:1.15},
+  high:     {title:'高清',dpr:1.85,pixels:3400000,shadow:4096,ao:8,radius:1.55},
+  ultra:    {title:'极致',dpr:2.25,pixels:5200000,shadow:4096,ao:16,radius:1.85}
+}
+
 export function createRenderQuality({small, software}) {
-  const maxDpr = software ? 1 : small ? 1.5 : 1.85
-  const pixels = small ? 2200000 : 3400000
-  const shadowSize = software ? 1024 : small ? 2048 : 4096
-  let scale = software ? .55 : 1
+  const recommended=small||software?'standard':'high'
+  let mode=recommended,scale=software ? .55 : 1
+  function choose(name){
+    if(!Object.hasOwn(presets,name))return false
+    mode=name
+    scale=software ? ({low:.48,standard:.55,high:.85,ultra:1})[name] : 1
+    resetSamples()
+    return true
+  }
   let previous = null, elapsed = 0, samples = 0, fastWindows = 0
 
   function ratio(width, height, dpr) {
+    const {dpr:maxDpr,pixels}=presets[mode]
     const cap = Math.sqrt(pixels / Math.max(1, width * height))
-    return Math.min(dpr, maxDpr, cap) * scale
+    return Math.min(dpr, software?1:maxDpr, cap) * scale
   }
 
   function resize(renderer, canvas) {
@@ -65,5 +78,7 @@ export function createRenderQuality({small, software}) {
     return sinceDraw >= 1000 / fps - 1
   }
 
-  return {shadowSize, ratio, resize, resetSamples, sample, animationDue}
+  return {
+    get shadowSize(){return Math.min(presets[mode].shadow,software?(presets[mode].ao?2048:1024):small?2048:4096)},
+    get mode(){return mode},get profile(){return presets[mode]},recommended,choose,ratio, resize, resetSamples, sample, animationDue}
 }

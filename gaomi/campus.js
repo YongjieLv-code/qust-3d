@@ -146,10 +146,11 @@ for(const {p} of ofKind('square'))poly(p,'#c9b394')
 for(let id of [264776715,510655182])road(geo(id),id===264776715?17:14,true)
 road([[-489,-670],[-494,420]],14,true);road([[326,-256],[326,380]],17,true)
 for(let i of [-482,-476,-470]){G.setLineDash([5,7]);line([[i,-650],[i-4,378]],.25,'#ebe8d6');G.setLineDash([])}
-for(const {id,kind,p} of ofKind('service','footway')){
+const roads=ofKind('service','footway').filter(o=>o.id!==3979).map(({id,kind,p})=>{
  const w=kind==='footway'?(id===3897?4.6:2.05):[4100,4096].includes(id)?14:[4093,4097,4098,4099,4084,3853].includes(id)?7.8:5.2
- let pts=id===4097?p.slice(14):p
- if(id===3979)continue
+ return {id,kind,p:id===4097?p.slice(14):p,w}
+})
+for(const {id,kind,p:pts,w} of roads){
  if([4093,4097,4084,3853,3852,4078,4073].includes(id)){
   line(pts,w+1.7,'#b6afa2');line(pts,w,'#626567')
   G.setLineDash([4,7]);line(pts,.16,'#eae7d9');G.setLineDash([])
@@ -471,10 +472,10 @@ function glazing(mode){
  return new T.ShaderMaterial({uniforms:skyU,vertexShader:`
  varying vec3 wp,N;varying vec2 st;
  void main(){
-  wp=(modelMatrix*vec4(position,1.)).xyz;N=normal;st=uv;
+  wp=(modelMatrix*vec4(position,1.)).xyz;N=mat3(modelMatrix)*normal;st=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
  }`,fragmentShader:`
- varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night,roomGlow;uniform vec3 sunDir,sunTint,horizon;
+ varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night,roomGlow,wxCloud,wxRain;uniform vec3 sunDir,sunTint,horizon;
  ${noise}
  void main(){
  vec3 v=normalize(cameraPosition-wp);
@@ -482,13 +483,15 @@ function glazing(mode){
  vec2 id=floor(cells);
  vec3 n=normalize(N+vec3(hash(id)-.5,hash(id+2.)-.5,.0)*.023);
  vec3 R=reflect(-v,n);
- vec3 c=texture2D(env,vec2(atan(R.z,R.x)/6.283185+.19,.5+asin(clamp(R.y,-.999,.999))/3.141592)).rgb;
+ vec3 cloudRay=normalize(R-vec3(.13,0.,.055)*max(R.y,0.)*sin(wxCloud*.032));
+ vec3 c=texture2D(env,vec2(fract(atan(cloudRay.z,cloudRay.x)/6.283185+.19-wxCloud*.0035),.5+asin(clamp(cloudRay.y,-.999,.999))/3.141592)).rgb;
+ c=mix(c,horizon*.57,wxRain*.81);
  float sky=smoothstep(-.20,.055,R.y);
  float fres=pow(1.-abs(dot(v,n)),3.);
- c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.18,.46,.72)*mix(vec3(1.),sunTint,.35),sky);
+ c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.26,.53,.72)*mix(vec3(1.),sunTint,.35),sky);
  c=c*(.73+.16*hash(id))*vec3(.58,.85,.97)+vec3(.001,.018,.029)+fres*vec3(.05,.088,.11);
  ${mode?'c=mix(c,vec3(.005,.044,.079),.35);c+=vec3(.055,.185,.255)*pow(max(0.,dot(R,normalize(vec3(-.34,.82,.51)))),10.);':''}
- c+=pow(max(0.,dot(R,sunDir)),240.)*sunTint*1.75*(1.-night*.7);
+ c+=pow(max(0.,dot(R,sunDir)),210.)*sunTint*1.75*(1.-night*.7)*(1.-.93*wxRain);
  vec2 floorBay=vec2(floor(cells.x*.5),floor(cells.y));
  float floorLit=step(.44,hash(vec2(floorBay.y,3.1)))*step(.28,hash(floorBay+1.7));
  float stripGrad=smoothstep(.08,.35,fract(cells.y))*smoothstep(.98,.58,fract(cells.y));
@@ -611,11 +614,6 @@ function library(){
   box(-2.78,h+.014,z+.19,w,.033,.066,'#81796e',0,lit,false)
   box(-2.78,h+.04,z,1.53,.088,.48,i%7===0?'#975445':'#67795e')
   for(let s of [-1,1])box(-2.78+s*.88,h+.103,z,.158,.222,.49,'#dbd3c5')
- }
- for(let s of [-1,1]){
-  let a=s*.243
-  inst(cube,lit,'#79776e',-2.76+s*4.94,3.07,16.26,.14,.12,14.75,a,.309)
-  for(let i=0;i<10;i++)box(-2.76+s*(3.24+i*.372),4.97-i*.49,9.65+i*1.46,.08,.91,.08,silver)
  }
  for(let k=3928;k<=3931;k++){
   const p=geo(k)
@@ -1121,8 +1119,81 @@ for(const s of [-1,1])uplights.push([-438.2,2.4,236.3+s*10,5.5,6.5,-PI/2,'#ffbe6
  uplights.push([kongzi.x+1.3*sin(kongzi.yaw),1.8,kongzi.z+1.3*cos(kongzi.yaw),4.5,4.2,kongzi.yaw,'#ffd08a'])
 }
 
+import {fittings,lobbyGlass} from '../shared/architecture-kit.mjs'
+
+function refineLibrary(){
+  const detail=fittings(scene,detailTiles,'gaomi-library',155)
+  const glass=lobbyGlass(skyU),steel='#a7b3b6',dark='#42606c'
+  const {panel,rod,pull}=detail.frame(-2.56,0,9.04)
+  // Each door pair has a separate transom, gasket, kick plate and offset pull.
+  for(let i=0;i<6;i++){
+    const x=(i-2.5)*.936
+    panel(x,6.02,.098,.87,2.62,.056,'#26465a',glass)
+    panel(x,7.707,.10,.87,.61,.06,'#486172',glass)
+    for(const y of [4.73,5.56,7.36,7.982])panel(x,y,.145,.91,.062,.061,steel)
+    panel(x,4.849,.14,.858,.17,.035,'#778588')
+    panel(x,5.97,.142,.866,.052,.012,'#cad6d4')
+    pull(x+(i%2===0?.326:-.326),5.865,.156,.73)
+  }
+  for(let j=-3;j<=3;j++)panel(j*.936,6.36,.14,.061,3.32,.089,steel)
+  for(const s of [-1,1]){
+    panel(s*3.14,6.33,.074,.55,3.39,.15,'#576466')
+    for(let j=0;j<7;j++)panel(s*(2.93+j*.072),6.33,.176,.025,3.37,.069,steel)
+    rod([s*3.2,9.77,.13],[s*3.2,8.33,2.39],.032,dark)
+    for(const [y,d] of [[9.77,.13],[8.33,2.39]])panel(s*3.2,y,d,.18,.17,.17,steel)
+  }
+  panel(0,8.12,2.726,7.75,.079,.067,dark)
+  for(const x of [-4.63,-.49])uplights.push([x,7.45,9.53,5.9,5.6,0,'#bc955d'])
+  for(let i=-2;i<=2;i++)panel(i*1.42,7.99,1.59,.88,.056,.185,'#fff0cb',bulbs)
+  // Follow the actual 30 risers rather than an approximate stair slope.
+  for(const s of [-1,1]){
+    const post=(i,h)=>[-.22+s*(3.05+i*.1135),4.62-.152*i+h,.41+i*.46]
+    for(let i=0;i<=29;i+=1){
+      if(i%3===0||i===29){
+        rod(post(i,0),post(i,.95),.033,steel)
+        panel(...post(i,.041),.132,.08,.134,'#727c80')
+      }
+    }
+    for(const h of [.47,.94])rod(post(0,h),post(29,h),h>.5?.046:.024,steel)
+  }
+  // Recessed blue spandrels under the glass hemisphere and its radial ribs.
+  const drum=detail.frame(-2.91,0,-4.08)
+  for(let j=0;j<48;j++){
+    const a=j*TAU/48
+    if(Math.abs(Math.atan2(sin(a),cos(a)))<.34)continue
+    const f=detail.frame(-2.91,0,-4.08,a)
+    for(let k=0;k<3;k++){
+      f.panel(0,2.63+3.16*k,12.55,1.56,2.88,.065,'#285065',windowDay)
+      f.panel(0,3.36+3.16*k,12.61,1.61,.043,.058,dark)
+    }
+    f.panel(.802,5.87,12.58,.061,9.33,.115,steel)
+  }
+  for(let j=0;j<24;j++){
+    const a=j*TAU/24
+    const surface=t=>[12.68*cos(t)*sin(a),10.66+12.68*sin(t),12.68*cos(t)*cos(a)]
+    for(let k=0;k<12;k++)drum.rod(surface(k*PI/24),surface((k+1)*PI/24),.038,'#3d6377')
+  }
+  // Mullions follow the curvature of each tall glazed wing.
+  for(const s of [-1,1]){
+    const f=detail.frame(-4.9,0,-23.49)
+    for(let j=0;j<=25;j++){
+      const t=j/25
+      f.panel(s*(11+26.8*t),20.9,1.96*t*t+.052,.069,38.7,.11,'#7491a1')
+    }
+    for(let j=0;j<2;j++){
+      const x=-4.9+24*s-7.5+9.5*j
+      const vent=detail.frame(x,40.98,-32+13*.29)
+      for(let l=0;l<8;l++)vent.panel(0,.34+.077*l,1.033,2.36,.03,.095,'#abb3b0')
+      for(let k of [-1,1])vent.panel(k*.89,.11,0,.21,.22,2.04,'#676e72')
+    }
+  }
+  detail.finishBatch()
+}
+refineLibrary()
+
 
 // Branching tree silhouettes drawn once. The crossed cards retain volume from above.
+const plantedTrees=[]
 const foliageKeepOut=[]
 const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
 const foliageGeo=new T.PlaneGeometry(1,1)
@@ -1141,6 +1212,7 @@ function tree(x,z,h=10,k=0){
  const trunk=h*.59
  const avenue=x> -428&&x< -119&&z>221&&z<253
  if(avenue){h*=1.18;w*=1.32}
+ plantedTrees.push({x,z,h,w,a,k,y:0})
  inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false,'trunk')
  if(h>5){
   for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false,'branch')
@@ -1302,6 +1374,7 @@ function textureDetail(mat,wall=false){
   #include <project_vertex>`)
   shader.uniforms.twilight=skyU.night
   shader.fragmentShader='uniform float twilight;\nvarying vec3 modelP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   {
    vec2 p=modelP.xz+modelP.y*vec2(.58,.92);
    float grit=hash(floor(p*19.))-.5;
    float patches=noise(p*.65)-.5;
@@ -1321,7 +1394,7 @@ function textureDetail(mat,wall=false){
     vec2 joint=abs(fract(tile)-.5);
     vec2 aa=max(fwidth(tile),vec2(.001));
     vec2 bevel=1.-smoothstep(vec2(.004),vec2(.006)+aa,joint);
-    float pavement=1.+fade*((hash(floor(tile+.5))-.5)*.095-.26*max(bevel.x,bevel.y)*clamp(.26/max(aa.x,aa.y),0.,1.));
+    float pavement=1.+fade*((hash(floor(tile+.5))-.5)*.095-.09*max(bevel.x,bevel.y)*clamp(.26/max(aa.x,aa.y),0.,1.));
     float grain=(noise(p*32.)-.5)*smoothstep(.0,.97,fade);
     float slabEdges=1.-smoothstep(.0,.045,min(joint.x,joint.y));
     pavement-=slab*slabEdges*.085*fade;
@@ -1345,7 +1418,8 @@ function textureDetail(mat,wall=false){
       float slots=step(.4,fract((track.y+track.x)*.88));
       diffuseColor.rgb=mix(vec3(.30,.085,.05),vec3(.04,.029,.021),slots*fade);
     }`}
-   diffuseColor.rgb*=variation;`)
+   diffuseColor.rgb*=variation;
+   }`)
   if(!wall)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     if(twilight>.01){
      vec2 pitchOffset=modelP.xz-vec2(229.5,-149.7);
@@ -1569,14 +1643,6 @@ entrance(-281.55,-382,PI/2,'通德会堂')
  patch.position.set(X,floor+.013,Z);patch.rotation.y=a
 }
 entrance(-341.4,-381.4,PI/2,'10号楼')
-for(let s of [-1,1]){
- for(let j=0;j<3;j++){
-  const x=-2.56+s*(j+.5)*.936
-  box(x,6.14,9.11,.881,2.87,.045,'#293c49')
-  box(x,5.58,9.152,.873,.076,.052,'#c5cbce')
-  box(x-s*.32,5.91,9.205,.045,.74,.064,'#cdd0c8')
- }
-}
 box(-2.56,9.51,9.04,6.94,1.87,.13,'#dad6ca')
 
 
@@ -2157,7 +2223,7 @@ function groundError(){
  if(loader)loader.textContent='地面贴图加载失败，请检查网络后刷新页面。'
 }
 groundTex.colorSpace=T.SRGBColorSpace;groundTex.anisotropy=Math.min(small?4:8,renderer.capabilities.getMaxAnisotropy())
-const groundMat=new T.MeshLambertMaterial({map:groundTex})
+const groundMat=new T.MeshStandardMaterial({map:groundTex,roughness:.88,metalness:0})
 textureDetail(groundMat)
 const ground=mesh(new T.PlaneGeometry(1024,1024),groundMat,false,true);ground.rotation.x=-PI/2;ground.position.set(-68,0,-138)
 collectModel()
@@ -2198,7 +2264,8 @@ function setSunHour(hour){
  skyU.sunTint.value.copy(sun.color)
  skyU.night.value=night;skyU.roomGlow.value=roomGlow
  skyU.sunDir.value.set(vx,vy,vz).normalize()
- renderer.toneMappingExposure=exposure
+ renderer.toneMappingExposure=exposure*(.962+.065*night)
+ sun.userData.updateProbe?.()
  glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.10
  glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58);uplightMat.opacity=clamp(roomGlow*.46,0,.48)
  dimWin.emissive.set('#ffb464').multiplyScalar(roomGlow*.08);lightWin.emissive.set('#ffd493').multiplyScalar(roomGlow*.22);bulbs.color.set(roomGlow>.15?'#ffe7ae':'#cdd2cb')
@@ -2425,8 +2492,9 @@ function frame(now){
  animatePeople(Math.min(.105,(now-lastDraw)*.001))
  lakeM.uniforms.clock.value=now*.001;
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
+ updateNearby()
  climate.tick(now,moved)
- renderer.render(scene,camera);lastDraw=now
+ lighting.draw();lastDraw=now
  loading?.remove()
 }
 requestAnimationFrame(frame)
@@ -3308,6 +3376,8 @@ bindCampusChrome({stop,walk,releaseCursor})
 import {mountWeather} from '../shared/weather.mjs'
 const climate=mountWeather({
  renderer,scene,camera,ground,sky,skyU,woods:typeof willowMat==='undefined'?woods:[...woods,willowMat],small:small||software,
+ shore:typeof lakePts!=='undefined'?lakePts:typeof pondFoot!=='undefined'?pondFoot:null,
+ elevation:typeof pondElevation!=='undefined'?pondElevation:.32,
  level:typeof level==='function'?level:()=>0,
  water:typeof lake!=='undefined'?lake:typeof pondMat!=='undefined'?{material:pondMat}:null,
  prepare(){
@@ -3319,6 +3389,23 @@ const climate=mountWeather({
   setSunHour(sunState.hour)
   lastPose=[];walk.draw=true;dirty=true
  }
+})
+import {mountLighting} from '../shared/lighting.mjs'
+const lighting=mountLighting({renderer,scene,camera,skyU,sun,hemi,quality:renderQuality,world,
+ refresh(){
+  lastPose=[];walk.draw=true;dirty=true
+  if(typeof reflectionInvalid!=='undefined')reflectionInvalid=true
+ }
+})
+sun.userData.updateProbe=lighting.updateProbe
+lighting.updateProbe()
+import {nearScene} from '../shared/nearby.mjs'
+const detailFields=ofKind('pitch','football','track','court_b','court_t','basketball','tennis','grounds').map(o=>({...limits(o.p),p:o.p}))
+const updateNearby=nearScene({
+ scene,camera,ground,trees:plantedTrees,quality:renderQuality,weather:climate.uniforms,
+ level:typeof level==='function'?level:()=>0,walkwayHeight,freePoint,obstacle,starts,
+ insideField:(x,z)=>detailFields.some(b=>x>b.l&&x<b.r&&z>b.t&&z<b.b&&interior(x,z,b.p)),
+ roads:roads.filter(o=>!o.steps),leaf,ball
 })
 $('shareView').onclick=()=>shareView(state,sunState.hour,climate.suffix)
 Array.from($('period').children).forEach((el,i)=>el.onclick=()=>timeOfDay(i))
@@ -3952,7 +4039,7 @@ const {photoMarkers,cancelPhotoPick}=(()=>{
   if($('archCard')&&!$('archCard').hidden)$('archClose').click()
   cancelView();stop();goal=state.slice()
  }
- const studio=mountStudio({camera,renderer,scene,world,campusName,notify:showToast,
+ const studio=mountStudio({camera,renderer,draw:lighting.draw,world,campusName,notify:showToast,
   prepare:prepareTools,refresh:()=>{lastPose=[];walk.draw=true;dirty=true}})
  function visit({key,spot},onFoot){
   if(walk.active)setMode(false)

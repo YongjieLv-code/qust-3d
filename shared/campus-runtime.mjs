@@ -73,21 +73,24 @@ export function createSkyDome({ host, skyU, radius, widthSegs = 48, heightSegs =
       vertexShader: `
 varying vec3 dir;
 void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-      fragmentShader: `uniform sampler2D env;varying vec3 dir;uniform vec3 horizon,zenith,cloud,sunDir;uniform float night;
+      fragmentShader: `uniform sampler2D env;varying vec3 dir;uniform vec3 horizon,zenith,cloud,sunDir;uniform float night,wxCloud;
 ${SKY_NOISE_GLSL}
 void main(){
  vec3 v=normalize(dir);float h=max(0.,v.y);
  float s=max(0.,dot(sunDir,v));
  vec3 col=mix(horizon,zenith,1.-exp(-4.6*h));
- vec2 p=v.xz/(h+.1)*1.08;
+ vec2 p=v.xz/(h+.1)*1.08-wxCloud*vec2(.025,.011);
  float c=smoothstep(.44,.72,fbm(p*vec2(.69,1.05)))*smoothstep(0.,.19,h);
  col=mix(col,cloud,c*.87);
  col+=vec3(1.,.73,.37)*(pow(s,10.)*.32+pow(s,900.)*1.6)*(1.-night);
- vec3 photo=texture2D(env,vec2(atan(v.z,v.x)/6.283185+.19,.5+asin(h)/3.141592)).rgb;
+ float drift=wxCloud*.0035;
+ vec3 cloudDir=normalize(v-vec3(.13,0.,.055)*h*sin(wxCloud*.032));
+ vec3 photo=texture2D(env,vec2(fract(atan(cloudDir.z,cloudDir.x)/6.283185+.19-drift),.5+asin(max(0.,cloudDir.y))/3.141592)).rgb;
  photo=mix(horizon,photo*vec3(.97,1.24,1.48),smoothstep(-.04,.10,h));
- col=mix(col,photo,.88*(1.-smoothstep(0.,.13,night)));
+ col=mix(col,photo,.80*(1.-smoothstep(0.,.13,night)));
+ col=mix(col,horizon,c*night*.22);
  vec2 sUV=vec2(atan(v.z,v.x)*190.,asin(h)*190.);
- col+=night*step(.993,hash(floor(sUV)))*smoothstep(.22,.04,length(fract(sUV)-.5))*smoothstep(.08,.42,h)*.95;
+ col+=night*(1.-c)*step(.993,hash(floor(sUV)))*smoothstep(.22,.04,length(fract(sUV)-.5))*smoothstep(.08,.42,h)*.95;
  gl_FragColor=vec4(col,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

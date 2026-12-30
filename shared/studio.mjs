@@ -2,7 +2,7 @@ import {filmCard} from './film-card.mjs'
 
 // A single live WebGL view sits underneath the optional photo overlay.
 // Local references never enter the export canvas or the album upload path.
-export function mountStudio({camera,renderer,scene,world,campusName,prepare,refresh,notify}){
+export function mountStudio({camera,renderer,draw,world,campusName,prepare,refresh,notify}){
   const get=id=>document.getElementById(id)
   const studio=get('studio'),split=get('split'),photo=get('reference'),lens=get('lens')
   const division=get('division'),file=get('refFile'),shutter=get('shutter')
@@ -138,7 +138,7 @@ export function mountStudio({camera,renderer,scene,world,campusName,prepare,refr
     try{
       if(renderer.getContext().isContextLost())throw Error()
       // Read before the browser discards the WebGL back buffer.
-      renderer.render(scene,camera)
+      draw()
       if(get('postcard').getAttribute('aria-pressed')==='true'){
         frame=document.createElement('canvas')
         frame.width=world.width;frame.height=world.height

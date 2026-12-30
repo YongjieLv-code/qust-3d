@@ -9,6 +9,17 @@ try{
  for(const [id,info] of Object.entries(campuses)){
   const page=await browser.newPage({viewport:{width:850,height:550},hasTouch:true,offline:true})
   const errors=[]
+  await page.addInitScript(()=>{
+    // Tap only the Web Audio output created by this page.
+    const connect=AudioNode.prototype.connect
+    AudioNode.prototype.connect=function(dest,...rest){
+      if(dest===this.context.destination){
+        window.monitor=this.context.createAnalyser()
+        connect.call(this,window.monitor)
+      }
+      return connect.call(this,dest,...rest)
+    }
+  })
   page.on('pageerror',e=>{console.error(e.message);errors.push(e.message)})
   page.on('console',m=>{
     if(m.type()==='error'||/GL_INVALID|INVALID_OPERATION|Shader Error/.test(m.text())){
@@ -29,6 +40,18 @@ try{
   await page.locator('#loader').waitFor({state:'detached',timeout:60000})
   const original=await capture('summer')
   await click('#weatherBtn')
+  assert.equal(await page.getAttribute('#ambientToggle','aria-pressed'),'false')
+  await click('#ambientToggle')
+  await page.waitForFunction(()=>{
+    const samples=new Float32Array(1024)
+    window.monitor?.getFloatTimeDomainData(samples)
+    return samples.some(n=>Math.abs(n)>.0001)
+  },null,{timeout:6000})
+  await click('#ambientToggle')
+  await page.waitForFunction(()=>window.monitor.context.state==='suspended')
+  await click('#windMotion')
+  assert.ok(!await page.isChecked('#windMotion'))
+  await click('#windMotion')
   await click('#cicadas')
   assert.equal(await page.getAttribute('#cicadas','aria-pressed'),'true')
   await click('#cicadas')

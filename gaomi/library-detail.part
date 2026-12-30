@@ -1,0 +1,71 @@
+import {fittings,lobbyGlass} from '../shared/architecture-kit.mjs'
+
+function refineLibrary(){
+  const detail=fittings(scene,detailTiles,'gaomi-library',155)
+  const glass=lobbyGlass(skyU),steel='#a7b3b6',dark='#42606c'
+  const {panel,rod,pull}=detail.frame(-2.56,0,9.04)
+  // Each door pair has a separate transom, gasket, kick plate and offset pull.
+  for(let i=0;i<6;i++){
+    const x=(i-2.5)*.936
+    panel(x,6.02,.098,.87,2.62,.056,'#26465a',glass)
+    panel(x,7.707,.10,.87,.61,.06,'#486172',glass)
+    for(const y of [4.73,5.56,7.36,7.982])panel(x,y,.145,.91,.062,.061,steel)
+    panel(x,4.849,.14,.858,.17,.035,'#778588')
+    panel(x,5.97,.142,.866,.052,.012,'#cad6d4')
+    pull(x+(i%2===0?.326:-.326),5.865,.156,.73)
+  }
+  for(let j=-3;j<=3;j++)panel(j*.936,6.36,.14,.061,3.32,.089,steel)
+  for(const s of [-1,1]){
+    panel(s*3.14,6.33,.074,.55,3.39,.15,'#576466')
+    for(let j=0;j<7;j++)panel(s*(2.93+j*.072),6.33,.176,.025,3.37,.069,steel)
+    rod([s*3.2,9.77,.13],[s*3.2,8.33,2.39],.032,dark)
+    for(const [y,d] of [[9.77,.13],[8.33,2.39]])panel(s*3.2,y,d,.18,.17,.17,steel)
+  }
+  panel(0,8.12,2.726,7.75,.079,.067,dark)
+  for(const x of [-4.63,-.49])uplights.push([x,7.45,9.53,5.9,5.6,0,'#bc955d'])
+  for(let i=-2;i<=2;i++)panel(i*1.42,7.99,1.59,.88,.056,.185,'#fff0cb',bulbs)
+  // Follow the actual 30 risers rather than an approximate stair slope.
+  for(const s of [-1,1]){
+    const post=(i,h)=>[-.22+s*(3.05+i*.1135),4.62-.152*i+h,.41+i*.46]
+    for(let i=0;i<=29;i+=1){
+      if(i%3===0||i===29){
+        rod(post(i,0),post(i,.95),.033,steel)
+        panel(...post(i,.041),.132,.08,.134,'#727c80')
+      }
+    }
+    for(const h of [.47,.94])rod(post(0,h),post(29,h),h>.5?.046:.024,steel)
+  }
+  // Recessed blue spandrels under the glass hemisphere and its radial ribs.
+  const drum=detail.frame(-2.91,0,-4.08)
+  for(let j=0;j<48;j++){
+    const a=j*TAU/48
+    if(Math.abs(Math.atan2(sin(a),cos(a)))<.34)continue
+    const f=detail.frame(-2.91,0,-4.08,a)
+    for(let k=0;k<3;k++){
+      f.panel(0,2.63+3.16*k,12.55,1.56,2.88,.065,'#285065',windowDay)
+      f.panel(0,3.36+3.16*k,12.61,1.61,.043,.058,dark)
+    }
+    f.panel(.802,5.87,12.58,.061,9.33,.115,steel)
+  }
+  for(let j=0;j<24;j++){
+    const a=j*TAU/24
+    const surface=t=>[12.68*cos(t)*sin(a),10.66+12.68*sin(t),12.68*cos(t)*cos(a)]
+    for(let k=0;k<12;k++)drum.rod(surface(k*PI/24),surface((k+1)*PI/24),.038,'#3d6377')
+  }
+  // Mullions follow the curvature of each tall glazed wing.
+  for(const s of [-1,1]){
+    const f=detail.frame(-4.9,0,-23.49)
+    for(let j=0;j<=25;j++){
+      const t=j/25
+      f.panel(s*(11+26.8*t),20.9,1.96*t*t+.052,.069,38.7,.11,'#7491a1')
+    }
+    for(let j=0;j<2;j++){
+      const x=-4.9+24*s-7.5+9.5*j
+      const vent=detail.frame(x,40.98,-32+13*.29)
+      for(let l=0;l<8;l++)vent.panel(0,.34+.077*l,1.033,2.36,.03,.095,'#abb3b0')
+      for(let k of [-1,1])vent.panel(k*.89,.11,0,.21,.22,2.04,'#676e72')
+    }
+  }
+  detail.finishBatch()
+}
+refineLibrary()

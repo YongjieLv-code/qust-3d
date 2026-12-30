@@ -155,7 +155,7 @@ function makeReflectiveGlass(tint='#1e5884',cellsU=16,cellsV=14){
 }
 
 const MAT={
- redBrick:makeBrickMaterial('#9a403f','#ddd5ca',.24),         // 一号行政楼经典深红砖白缝
+ redBrick:makeBrickMaterial('#913e39','#c6b4a7',.48),         // 一号行政楼经典深红砖白缝
  gateBrick:makeBrickMaterial('#73302f','#c9bfb4',.35),        // 郑州路正门深枣红砖
  brownTile:makeBrickMaterial('#6b4f43','#9a887d',.26),        // 第一教学楼/实验楼深棕褐面砖
  grayStone:makeMushroomStoneMaterial('#b2b7b9','#e4e6e5',.42),// 青岛浅灰花岗岩蘑菇石勒脚

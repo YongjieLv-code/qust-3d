@@ -73,6 +73,7 @@ function athletics(){
 athletics()
 
 // Branching tree silhouettes drawn once. The crossed cards retain volume from above.
+const plantedTrees=[]
 const foliageKeepOut=[]
 const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
 const foliageGeo=new T.PlaneGeometry(1,1)
@@ -88,6 +89,7 @@ function tree(x,z,h=10,k=0){
  if(h<8)foliageKeepOut.push([x,z,w*.5+.68])
  const trunk=h*.55,base=level(x,z)
  if(h>4)solidDetails.push([x,z,h*.035,h*.035,0,true])
+ plantedTrees.push({x,z,h,w,a,k,y:base})
  inst(barkGeo,lit,'#584937',x,base+trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false,'trunk')
  if(h>5){
   for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),base+h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false,'branch')
@@ -205,7 +207,7 @@ for(let edge=0;edge<4;edge++){
 }
 const groundTex=tex(G)
 function groundFinish(){
- const m=new T.MeshLambertMaterial({map:groundTex})
+ const m=new T.MeshStandardMaterial({map:groundTex,roughness:.88,metalness:0})
  if(!software)m.onBeforeCompile=s=>{
  s.vertexShader='varying vec2 geologyXZ;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n geologyXZ=transformed.xz;')
  s.fragmentShader='varying vec2 geologyXZ;\n'+noise+'\n'+s.fragmentShader.replace('#include <color_fragment>','#include <color_fragment>\n vec2 P=geologyXZ;\n float closeMask=1.-smoothstep(.13,1.4,max(length(dFdx(P)),length(dFdy(P))));\n float midNoise=.5+noise(P*12.)*.54+noise(P*2.8)*.13;\n diffuseColor.rgb*=mix(1.,midNoise,closeMask*.33);')

@@ -9,9 +9,9 @@ const read=path=>fs.readFileSync(file(path),'utf8')
 const image=path=>fs.readFileSync(file(path)).toString('base64')
 const escape=value=>String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 const sceneParts={
-  gaomi:['ground','water','dorm','architecture','trees','street','exterior','landscape'],
-  laoshan:['terrain','library','buildings','axis','place','facades','landscape'],
-  sifang:['materials','terrain','buildings','landmarks','landscape']
+  gaomi:['ground','water','dorm','architecture','library-detail','trees','street','exterior','landscape'],
+  laoshan:['terrain','library','buildings','axis','library-detail','place','facades','landscape'],
+  sifang:['materials','terrain','hall-detail','buildings','landmarks','landscape']
 }
 export const campusIds=Object.keys(campuses)
 export const campusCss=id=>read(id+'/'+(id==='gaomi'?'style':id)+'.css')

@@ -59,10 +59,11 @@ for(const {p} of ofKind('square'))poly(p,'#c9b394')
 for(let id of [264776715,510655182])road(geo(id),id===264776715?17:14,true)
 road([[-489,-670],[-494,420]],14,true);road([[326,-256],[326,380]],17,true)
 for(let i of [-482,-476,-470]){G.setLineDash([5,7]);line([[i,-650],[i-4,378]],.25,'#ebe8d6');G.setLineDash([])}
-for(const {id,kind,p} of ofKind('service','footway')){
+const roads=ofKind('service','footway').filter(o=>o.id!==3979).map(({id,kind,p})=>{
  const w=kind==='footway'?(id===3897?4.6:2.05):[4100,4096].includes(id)?14:[4093,4097,4098,4099,4084,3853].includes(id)?7.8:5.2
- let pts=id===4097?p.slice(14):p
- if(id===3979)continue
+ return {id,kind,p:id===4097?p.slice(14):p,w}
+})
+for(const {id,kind,p:pts,w} of roads){
  if([4093,4097,4084,3853,3852,4078,4073].includes(id)){
   line(pts,w+1.7,'#b6afa2');line(pts,w,'#626567')
   G.setLineDash([4,7]);line(pts,.16,'#eae7d9');G.setLineDash([])

@@ -118,3 +118,10 @@ kbd{font:600 11px system-ui;border:1px solid #ffffff65;border-radius:4px;padding
 #tourSettings input{width:19px;height:19px;margin:0;accent-color:var(--a);cursor:pointer}
 #tourSettings label:has(:disabled){color:#667c82;cursor:default}
 #tourSettings input:disabled{cursor:default}
+
+#qualityPanel{padding:5px 0 10px;border-bottom:1px solid #087d7919;font-weight:600;font-size:13px}
+#qualityPanel small{color:#536d72;font-weight:400;font-size:12px;line-height:1.55}
+#recommend{margin-left:6px}
+#qualityModes{display:flex;gap:4px;margin:8px 0;background:#dfece9;border-radius:12px;padding:3px}
+#qualityModes button{transition:none;flex:1;min-width:0;height:34px;color:#305755;border-radius:10px}
+#qualityModes button[aria-pressed=true]{background:#087d79;color:#fff;box-shadow:0 2px 5px #15494129}

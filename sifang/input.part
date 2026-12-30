@@ -156,8 +156,9 @@ function frame(now){
   else updateShadow(false,state[0],state[1],state[2],state[3])
  }
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
+ updateNearby()
  climate.tick(now,moved)
- renderer.render(scene,camera);lastDraw=now
+ lighting.draw();lastDraw=now
  loading?.remove()
 }
 requestAnimationFrame(frame)

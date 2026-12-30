@@ -26,7 +26,9 @@
  <div role="group" aria-label="天气">
   <button data-weather="clear">晴天</button><button data-weather="rain">雨天</button><button data-weather="snow">飘雪</button>
  </div>
- <div class="climateRow"><label><input id="fallMotion" type="checkbox" checked>飘落与涟漪</label><button id="cicadas" aria-pressed="false" title="夏日晴天白昼可听">白昼蝉鸣</button></div>
+ <div class="climateRow"><label><input id="windMotion" type="checkbox" checked>流云与风动</label><label><input id="fallMotion" type="checkbox" checked>飘落与涟漪</label></div>
+ <div class="climateRow"><button id="ambientToggle" aria-pressed="false">环境音</button><label>音量<input id="ambientVolume" type="range" min="0" max="100" value="45" aria-label="环境音量"></label></div>
+ <div class="climateRow"><small>盛夏晴天可单独开启蝉鸣</small><button id="cicadas" aria-pressed="false" title="夏日晴天白昼可听">白昼蝉鸣</button></div>
 </dialog>
 <header>
 <div class="brand"><div class="crest"><img alt="" src="data:image/png;base64,__LOGO__"></div><div><strong>青岛科技大学<span></span>{{name}}校区</strong><small>QUST &nbsp;·&nbsp; {{english}} CAMPUS</small></div></div>
@@ -61,6 +63,11 @@
 <p>{{address}}</p>
 <fieldset id="tourSettings">
 <legend>漫游设置</legend>
+<div id="qualityPanel">
+<div>画质 <small id="recommend"></small></div>
+<div id="qualityModes" role="group" aria-label="画质档位"></div>
+<small id="qualityNote" role="status"></small>
+</div>
 <label>地标标注<input type="checkbox" data-control="pins"></label>
 <label>步行起伏<input type="checkbox" data-control="bob"></label>
 <label>脚步声（步行时可调）<input type="checkbox" data-control="audioBtn"></label>

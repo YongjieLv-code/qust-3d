@@ -70,7 +70,8 @@ function setSunHour(hour){
  skyU.sunTint.value.copy(sun.color)
  skyU.night.value=night;skyU.roomGlow.value=roomGlow
  skyU.sunDir.value.set(vx,vy,vz).normalize()
- renderer.toneMappingExposure=exposure
+ renderer.toneMappingExposure=exposure*(.962+.065*night)
+ sun.userData.updateProbe?.()
 
  // 室内灯光物理分级透射：清晨微弱早读灯、正午熄灭、黄昏渐次亮起、蓝调夜景暖黄 2700K 饱满透射
  glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.14

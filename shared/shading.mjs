@@ -100,6 +100,9 @@ export function enhanceWindow(material, skyU, opts = {}) {
  } = opts
  material.onBeforeCompile = shader => {
   shader.uniforms.qEnv = skyU.env
+  shader.uniforms.qCloud = skyU.wxCloud || {value:0}
+  shader.uniforms.qRain = skyU.wxRain || {value:0}
+  shader.uniforms.qHorizon = skyU.horizon
   shader.uniforms.qNight = skyU.night
   shader.uniforms.qGlow = skyU.roomGlow || skyU.night
   shader.uniforms.qSunDir = skyU.sunDir
@@ -112,18 +115,27 @@ export function enhanceWindow(material, skyU, opts = {}) {
     #endif
     vQWPos=(modelMatrix*qWp).xyz;
     #include <project_vertex>`)
-  shader.fragmentShader = 'varying vec3 vQWPos;\nuniform sampler2D qEnv;\nuniform float qNight,qGlow;\nuniform vec3 qSunDir,qSunTint;\n' +
+  shader.fragmentShader = 'varying vec3 vQWPos;\nuniform sampler2D qEnv;\nuniform float qNight,qGlow,qCloud,qRain;uniform vec3 qHorizon;\nuniform vec3 qSunDir,qSunTint;\n' +
    Q_NOISE +
    shader.fragmentShader.replace('#include <opaque_fragment>', `
     vec3 qEye=normalize(vViewPosition);
     vec3 qDir=inverseTransformDirection(reflect(-qEye,normal),viewMatrix);
     float qInc=1.-abs(dot(qEye,normal));
-    vec2 qUv=vec2(atan(qDir.z,qDir.x)/6.283185+.19,.5+asin(clamp(qDir.y,-.999,.999))/3.141592);
+    // Follow the same moving sky as the dome. Small pane-to-pane variations
+    // keep broad curtain walls from behaving as a single perfect mirror.
+    float pane=qHash(floor(vec2((vQWPos.x+vQWPos.z)*.52,vQWPos.y*.32)));
+    vec3 skyRay=normalize(qDir-vec3(.13,0.,.055)*max(qDir.y,0.)*sin(qCloud*.032));
+    vec2 qUv=vec2(fract(atan(skyRay.z,skyRay.x)/6.283185+.19-qCloud*.0035),
+                  .5+asin(clamp(skyRay.y,-.999,.999))/3.141592+.003*(pane-.5));
     vec3 qSky=texture2D(qEnv,qUv).rgb*vec3(${tint[0]},${tint[1]},${tint[2]});
     float qSheen=(${reflBase.toFixed(3)}+${reflFres.toFixed(3)}*pow(qInc,2.8))*(1.-.86*qNight)*smoothstep(-.15,.30,qDir.y);
-    outgoingLight=mix(outgoingLight,qSky,qSheen);
+    qSky=mix(qSky,qHorizon*.48,qRain*.78);
+    qSky=mix(qHorizon*vec3(.48,.57,.66),qSky,smoothstep(-.12,.18,qDir.y));
+    float fresnel=.055+.945*pow(qInc,5.);
+    float reflection=clamp(qSheen*1.3+fresnel*.34+.11*(1.-qNight),0.,.87);
+    outgoingLight=mix(outgoingLight,qSky*(.91+.17*pane),reflection);
     float qSunGlint=pow(max(0.,dot(qDir,normalize(qSunDir))),130.)*(1.-.85*qNight);
-    outgoingLight+=qSunTint*qSunGlint*(.55+.85*qInc);
+    outgoingLight+=qSunTint*qSunGlint*(.62+.93*qInc)*(1.-.91*qRain);
     ${lit > 0 || dim > 0 ? `
     vec2 qRoom=floor(vec2((vQWPos.x+vQWPos.z)*.52,vQWPos.y*.32));
     float qPick=qHash(qRoom);
@@ -155,9 +167,9 @@ export function createShadowFocuser(sun, full, shadowSize, renderer, isSmall) {
   }
   const moved = Math.hypot(tx - last.cx, tz - last.cz)
   const spanDiff = Math.abs(span - last.span) / Math.max(1, last.span)
-  if (!force && mode === last.mode && spanDiff < 0.14 && moved < span * 0.16) return false
+  if (!force && last.size === sun.shadow.mapSize.x && mode === last.mode && spanDiff < 0.14 && moved < span * 0.16) return false
   // Snap target to shadow-map texel grid to suppress edge swimming.
-  const texel = (span * 2) / Math.max(512, shadowSize)
+  const texel = (span * 2) / Math.max(512, sun.shadow.mapSize.x || shadowSize)
   const sx = mode === 'full' ? full.cx : Math.round(tx / texel) * texel
   const sy = mode === 'full' ? full.cy : ty
   const sz = mode === 'full' ? full.cz : Math.round(tz / texel) * texel
@@ -177,10 +189,10 @@ export function createShadowFocuser(sun, full, shadowSize, renderer, isSmall) {
   sun.target.updateMatrixWorld()
   // Tighter shadow bias when frustum is zoomed in so thin balusters and eaves cast crisp shadows.
   const ratio = span / fullSpan
-  sun.shadow.normalBias = 0.14 + 0.18 * ratio
-  sun.shadow.bias = -0.00010 - 0.00006 * ratio
+  sun.shadow.normalBias = T.MathUtils.clamp(.045 + texel*.48, .055, .36)
+  sun.shadow.bias = -.000035 - .000077 * ratio
   renderer.shadowMap.needsUpdate = true
-  last.cx = sx; last.cy = sy; last.cz = sz; last.span = span; last.mode = mode
+  last.size = sun.shadow.mapSize.x; last.cx = sx; last.cy = sy; last.cz = sz; last.span = span; last.mode = mode
   return true
  }
 }

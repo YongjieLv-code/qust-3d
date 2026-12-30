@@ -152,8 +152,9 @@ function frame(now){
  if(!woods.every(m=>m.map.image)||!skyMap.image||!groundTex.image)return
  pondInView=false
  pondClock.value=now*.001
+ updateNearby()
  climate.tick(now,moved)
- renderer.render(scene,camera);lastDraw=now
+ lighting.draw();lastDraw=now
  loading?.remove()
 }
 requestAnimationFrame(frame)

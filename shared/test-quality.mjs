@@ -34,4 +34,13 @@ assert.equal(scale(),.73)
 run(lite,1500,16)
 assert.equal(scale(),1)
 assert.equal(run(cpu,200,60),0)
+for(const [mode,size,ao] of [['low',1024,0],['standard',2048,0],['high',4096,8],['ultra',4096,16]]){
+  assert.ok(normal.choose(mode))
+  assert.equal(normal.shadowSize,size)
+  assert.equal(normal.profile.ao,ao)
+  assert.ok(lite.choose(mode))
+  assert.ok(lite.shadowSize<=2048)
+}
+assert.ok(!normal.choose('unknown'))
+assert.equal(normal.mode,'ultra')
 console.log('PASS: pixel budgets, frame sampling, hysteresis, pause and software rendering')

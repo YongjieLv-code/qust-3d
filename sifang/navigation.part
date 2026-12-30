@@ -11,7 +11,15 @@ function obstacle(x,z,w,d,a=0,round=false){
   collisions.get(key).push(item)
  }
 }
-const walkwayHeight=level
+// Five risers and the landing inside the historic hall portico.
+function walkwayHeight(x,z){
+ const dx=x+290.5,dz=z-128.2,u=Math.abs(dx*cos(ANG)-dz*sin(ANG)),v=dx*sin(ANG)+dz*cos(ANG)
+ if(u<=12.5&&v>1.68&&v<=6.235){
+  const step=clamp(Math.ceil((v-4.475)/.44),0,4)
+  if(u<=(21.4+step*.9)/2)return hallFloor+.23+(4-step)*.18
+ }
+ return level(x,z)
+}
 function wall(p,thickness){
  for(let j=1;j<p.length;j++){
   const [x,z]=p[j-1],[X,Z]=p[j]

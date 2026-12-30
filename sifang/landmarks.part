@@ -411,7 +411,6 @@ withGroup(siteGroup,()=>{
   lamps.push([tx,ty+18.4,tz])
  }
  uplights.push(
-  [-286,level(-286,126)+4.2,126,18,7.2,ANG,'#ffc77a'],
   [-206,level(-206,-44)+6.5,-44,14,12,ANG,'#ffd08e'],
   [26,level(26,56)+5.8,56,15,9.5,ANG+PI/2,'#ffc374']
  )

@@ -36,7 +36,7 @@ function groundError(){
  if(loader)loader.textContent='地面贴图加载失败，请检查网络后刷新页面。'
 }
 groundTex.colorSpace=T.SRGBColorSpace;groundTex.anisotropy=Math.min(small?4:8,renderer.capabilities.getMaxAnisotropy())
-const groundMat=new T.MeshLambertMaterial({map:groundTex})
+const groundMat=new T.MeshStandardMaterial({map:groundTex,roughness:.88,metalness:0})
 textureDetail(groundMat)
 const ground=mesh(new T.PlaneGeometry(1024,1024),groundMat,false,true);ground.rotation.x=-PI/2;ground.position.set(-68,0,-138)
 collectModel()
@@ -77,7 +77,8 @@ function setSunHour(hour){
  skyU.sunTint.value.copy(sun.color)
  skyU.night.value=night;skyU.roomGlow.value=roomGlow
  skyU.sunDir.value.set(vx,vy,vz).normalize()
- renderer.toneMappingExposure=exposure
+ renderer.toneMappingExposure=exposure*(.962+.065*night)
+ sun.userData.updateProbe?.()
  glowDots.visible=glowMat.visible=uplightMat.visible=roomGlow>.10
  glowDots.material.opacity=clamp(roomGlow*1.05,0,1);glowMat.opacity=clamp(roomGlow*.55,0,.58);uplightMat.opacity=clamp(roomGlow*.46,0,.48)
  dimWin.emissive.set('#ffb464').multiplyScalar(roomGlow*.08);lightWin.emissive.set('#ffd493').multiplyScalar(roomGlow*.22);bulbs.color.set(roomGlow>.15?'#ffe7ae':'#cdd2cb')

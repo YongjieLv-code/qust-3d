@@ -1,5 +1,6 @@
 import {branches,snowTexture,snowShader,groundSnow} from './winter.mjs'
 import * as T from 'three'
+import {surfaceGrain,patina,paving,finishPaving} from './surface-detail.mjs'
 
 // Keep the campus-specific lighting, maps and normal corrections intact.
 function extend(material,key,patch){
@@ -63,6 +64,7 @@ float wxRings(vec2 p,float t){
 
 export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
   const originals=woods.map(m=>m.map),bare=[]
+  const grain={value:surfaceGrain()}
   const cover={value:null},snow={value:null}
   const bind=s=>Object.assign(s.uniforms,uniforms)
   woods.forEach((m,k)=>extend(m,'tree'+k,s=>{
@@ -70,7 +72,7 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
     s.uniforms.wxNeedles={value:originals[k]}
     s.uniforms.wxSnow=snow
     // All crossed planes of a crown share a seed, including the overhead plane.
-    s.vertexShader='varying vec2 wxTree;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    s.vertexShader='uniform float wxTime,wxWind; varying vec2 wxTree;\n'+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       wxTree=vec2(.5,1.);
       #ifdef USE_INSTANCING
@@ -79,6 +81,15 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
         hash3+=dot(hash3,hash3.yzx+19.19);
         wxTree.x=fract((hash3.x+hash3.y)*hash3.z);
         wxTree.y=smoothstep(2.1,3.2,length(instanceMatrix[1].xyz));
+        // Travelling gusts move neighbouring crowns together. Anchor the lower edge.
+        float phase=wxTime*1.58-dot(root,vec2(.084,.041));
+        float sway=.34+.46*sin(phase)+.21*sin(phase*1.7+wxTree.x*3.);
+        vec2 windOffset=vec2(1.,.42)*sway+vec2(.075,-.14)*sin(wxTime*3.4+wxTree.x*16.+uv.x);
+        float flex=${k===5?'(1.-uv.y)*(1.-uv.y)':'uv.y*uv.y'};
+        vec3 bend=vec3(windOffset.x,0.,windOffset.y)*wxWind*flex*length(instanceMatrix[1].xyz)*.038;
+        // Convert world displacement back into the scaled card's local axes.
+        mat3 basis=mat3(instanceMatrix);
+        transformed+=(bend*basis)/max(vec3(.0001),vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2])));
       #endif
     `)
     s.fragmentShader='varying vec2 wxTree; uniform float wxSeason; uniform sampler2D wxNeedles,wxSnow;\n'+s.fragmentShader.replace('#include <map_fragment>',`
@@ -130,10 +141,11 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
   })
   for(const m of surfaces)extend(m,'snow',s=>{
     // Some plaza materials delegate to another material's compilation hook.
-    if(s.vertexShader.includes('varying float wxUp;'))return
+    if(s.vertexShader.includes('varying vec3 wxSurface;'))return
     bind(s)
     s.uniforms.wxSnow=snow
-    const varying='varying float wxUp; varying vec3 wxSurface;\n'
+    s.uniforms.wxGrain=grain
+    const varying='varying float wxWall,wxBase,wxUp; varying vec3 wxSurface;\n'
     s.vertexShader=varying+s.vertexShader.replace('#include <defaultnormal_vertex>',`
       #include <defaultnormal_vertex>
       wxUp=inverseTransformDirection(normalize(transformedNormal),viewMatrix).y;
@@ -146,10 +158,18 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
         surfacePoint=instanceMatrix*surfacePoint;
       #endif
       wxSurface=(modelMatrix*surfacePoint).xyz;
+      wxWall=1.-smoothstep(.045,.29,abs(wxUp));
+      wxBase=max(0.,wxSurface.y);
+      #ifdef USE_INSTANCING
+        float pieceHeight=length(instanceMatrix[1].xyz);
+        wxWall*=smoothstep(1.25,2.85,pieceHeight)*smoothstep(.8,2.,max(length(instanceMatrix[0].xyz),length(instanceMatrix[2].xyz)));
+        wxBase=max(0.,(position.y+.5)*pieceHeight);
+      #endif
       #include <project_vertex>
     `)
-    s.fragmentShader=varying+snowShader+'uniform float wxSeason,wxRain;\n'+s.fragmentShader.replace('#include <alphatest_fragment>',`
+    s.fragmentShader=varying+snowShader+'uniform sampler2D wxGrain; uniform float wxSeason,wxRain;\n'+s.fragmentShader.replace('#include <alphatest_fragment>',`
       #include <alphatest_fragment>
+      ${patina}
       if(wxSeason>2.5&&wxUp>.43){
         float mound=wxDrifts(wxSurface.xz+wxSurface.y*.13);
         float retention=smoothstep(.50,.91,wxUp+.23*(mound-.5));
@@ -162,6 +182,7 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
   extend(ground.material,'terrain',s=>{
     bind(s)
     s.uniforms.wxHorizon=skyU.horizon
+    s.uniforms.wxGrain=grain
     s.uniforms.wxLeafCover=cover
     s.uniforms.wxSnow=snow
     s.vertexShader='varying vec3 wxWorld;\n'+s.vertexShader.replace('#include <project_vertex>',`
@@ -171,7 +192,7 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
       varying vec3 wxWorld;
       uniform float wxSeason,wxRain,wxClock;
       uniform vec3 wxHorizon;
-      uniform sampler2D wxMirror,wxLeafCover;
+      uniform sampler2D wxMirror,wxLeafCover,wxGrain;
       uniform mat4 wxProjection;
       ${rings}
       ${snowShader}
@@ -180,6 +201,7 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
       vec2 roadP=wxWorld.xz;
       float lawn=smoothstep(.008,.048,diffuseColor.g-diffuseColor.r);
       float closeUp=1.-smoothstep(25.,105.,distance(wxWorld,cameraPosition));
+      ${paving}
       if(wxSeason<.5)diffuseColor.rgb*=mix(vec3(1.),vec3(1.21,1.29,.86),lawn);
       if(wxSeason>2.5){
         ${groundSnow}
@@ -219,12 +241,13 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
         outgoingLight+=wet*rings*(.18+.2*wxHorizon);
       }
       #include <opaque_fragment>`)
+    finishPaving(s)
   })
 
   bind(sky.material)
   sky.material.fragmentShader='uniform float wxRain,wxSeason;\n'+sky.material.fragmentShader.replace('gl_FragColor=vec4(col,1.);',`
     if(wxSeason>2.5)col=mix(col,horizon*1.12,.39);
-    if(wxRain>.0)col=mix(col,horizon*(.37+.42*fbm(v.xz*4.1)),.91);
+    if(wxRain>.0)col=mix(col,horizon*(.37+.42*fbm(v.xz*4.1-wxCloud*vec2(.033,.014))),.91);
     gl_FragColor=vec4(col,1.);`)
   if(water){
     const m=water.material
@@ -234,8 +257,11 @@ export function weatherSurfaces({scene,sky,skyU,ground,woods,water,uniforms}){
       vec2 wxP=${point};
       if(wxRain>.0)gl_FragColor.rgb+=vec3(.33,.42,.47)*wxRings(wxP*.95,wxClock)*(1.-.8*night);
       else if(wxSeason==1.){
-        float glint=sin(wxP.x*6.+sin(wxP.y*4.)+clock)*sin(wxP.y*18.-clock*2.);
-        gl_FragColor.rgb+=vec3(.49,.43,.29)*smoothstep(.91,1.,glint)*(1.-night);
+        // Reuse the three moving wave fields so specular flecks follow the
+        // ripples instead of forming periodic bands in aerial photographs.
+        float glint=.26*w1+.33*w2+.41*w3;
+        float resolved=1.-smoothstep(.085,.72,length(fwidth(wxP)));
+        gl_FragColor.rgb+=vec3(.27,.25,.17)*smoothstep(.745,.96,glint)*(1.-night)*resolved;
       }
       #include <tonemapping_fragment>`)
   }

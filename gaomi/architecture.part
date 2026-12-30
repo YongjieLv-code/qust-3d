@@ -42,10 +42,10 @@ function glazing(mode){
  return new T.ShaderMaterial({uniforms:skyU,vertexShader:`
  varying vec3 wp,N;varying vec2 st;
  void main(){
-  wp=(modelMatrix*vec4(position,1.)).xyz;N=normal;st=uv;
+  wp=(modelMatrix*vec4(position,1.)).xyz;N=mat3(modelMatrix)*normal;st=uv;
   gl_Position=projectionMatrix*viewMatrix*vec4(wp,1.);
  }`,fragmentShader:`
- varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night,roomGlow;uniform vec3 sunDir,sunTint,horizon;
+ varying vec3 wp,N;varying vec2 st;uniform sampler2D env;uniform float night,roomGlow,wxCloud,wxRain;uniform vec3 sunDir,sunTint,horizon;
  ${noise}
  void main(){
  vec3 v=normalize(cameraPosition-wp);
@@ -53,13 +53,15 @@ function glazing(mode){
  vec2 id=floor(cells);
  vec3 n=normalize(N+vec3(hash(id)-.5,hash(id+2.)-.5,.0)*.023);
  vec3 R=reflect(-v,n);
- vec3 c=texture2D(env,vec2(atan(R.z,R.x)/6.283185+.19,.5+asin(clamp(R.y,-.999,.999))/3.141592)).rgb;
+ vec3 cloudRay=normalize(R-vec3(.13,0.,.055)*max(R.y,0.)*sin(wxCloud*.032));
+ vec3 c=texture2D(env,vec2(fract(atan(cloudRay.z,cloudRay.x)/6.283185+.19-wxCloud*.0035),.5+asin(clamp(cloudRay.y,-.999,.999))/3.141592)).rgb;
+ c=mix(c,horizon*.57,wxRain*.81);
  float sky=smoothstep(-.20,.055,R.y);
  float fres=pow(1.-abs(dot(v,n)),3.);
- c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.18,.46,.72)*mix(vec3(1.),sunTint,.35),sky);
+ c=mix(vec3(.017,.047,.061)+noise(R.xz*52.)*.032,c*vec3(.26,.53,.72)*mix(vec3(1.),sunTint,.35),sky);
  c=c*(.73+.16*hash(id))*vec3(.58,.85,.97)+vec3(.001,.018,.029)+fres*vec3(.05,.088,.11);
  ${mode?'c=mix(c,vec3(.005,.044,.079),.35);c+=vec3(.055,.185,.255)*pow(max(0.,dot(R,normalize(vec3(-.34,.82,.51)))),10.);':''}
- c+=pow(max(0.,dot(R,sunDir)),240.)*sunTint*1.75*(1.-night*.7);
+ c+=pow(max(0.,dot(R,sunDir)),210.)*sunTint*1.75*(1.-night*.7)*(1.-.93*wxRain);
  vec2 floorBay=vec2(floor(cells.x*.5),floor(cells.y));
  float floorLit=step(.44,hash(vec2(floorBay.y,3.1)))*step(.28,hash(floorBay+1.7));
  float stripGrad=smoothstep(.08,.35,fract(cells.y))*smoothstep(.98,.58,fract(cells.y));
@@ -182,11 +184,6 @@ function library(){
   box(-2.78,h+.014,z+.19,w,.033,.066,'#81796e',0,lit,false)
   box(-2.78,h+.04,z,1.53,.088,.48,i%7===0?'#975445':'#67795e')
   for(let s of [-1,1])box(-2.78+s*.88,h+.103,z,.158,.222,.49,'#dbd3c5')
- }
- for(let s of [-1,1]){
-  let a=s*.243
-  inst(cube,lit,'#79776e',-2.76+s*4.94,3.07,16.26,.14,.12,14.75,a,.309)
-  for(let i=0;i<10;i++)box(-2.76+s*(3.24+i*.372),4.97-i*.49,9.65+i*1.46,.08,.91,.08,silver)
  }
  for(let k=3928;k<=3931;k++){
   const p=geo(k)

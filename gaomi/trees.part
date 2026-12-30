@@ -1,5 +1,6 @@
 
 // Branching tree silhouettes drawn once. The crossed cards retain volume from above.
+const plantedTrees=[]
 const foliageKeepOut=[]
 const barkGeo=new T.CylinderGeometry(.74,1,8,9,1,true).scale(1,.125,1)
 const foliageGeo=new T.PlaneGeometry(1,1)
@@ -18,6 +19,7 @@ function tree(x,z,h=10,k=0){
  const trunk=h*.59
  const avenue=x> -428&&x< -119&&z>221&&z<253
  if(avenue){h*=1.18;w*=1.32}
+ plantedTrees.push({x,z,h,w,a,k,y:0})
  inst(barkGeo,lit,'#584937',x,trunk*.5,z,.017*h,trunk,.017*h,a,0,0,false,'trunk')
  if(h>5){
   for(let s of [-1,1])inst(barkGeo,lit,'#5c503c',x+s*h*.048*cos(a),h*.396,z-s*h*.048*sin(a),h*.009,h*.194,h*.009,a,0,-s*.61,false,'branch')
@@ -179,6 +181,7 @@ function textureDetail(mat,wall=false){
   #include <project_vertex>`)
   shader.uniforms.twilight=skyU.night
   shader.fragmentShader='uniform float twilight;\nvarying vec3 modelP;\n'+noise+'\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   {
    vec2 p=modelP.xz+modelP.y*vec2(.58,.92);
    float grit=hash(floor(p*19.))-.5;
    float patches=noise(p*.65)-.5;
@@ -198,7 +201,7 @@ function textureDetail(mat,wall=false){
     vec2 joint=abs(fract(tile)-.5);
     vec2 aa=max(fwidth(tile),vec2(.001));
     vec2 bevel=1.-smoothstep(vec2(.004),vec2(.006)+aa,joint);
-    float pavement=1.+fade*((hash(floor(tile+.5))-.5)*.095-.26*max(bevel.x,bevel.y)*clamp(.26/max(aa.x,aa.y),0.,1.));
+    float pavement=1.+fade*((hash(floor(tile+.5))-.5)*.095-.09*max(bevel.x,bevel.y)*clamp(.26/max(aa.x,aa.y),0.,1.));
     float grain=(noise(p*32.)-.5)*smoothstep(.0,.97,fade);
     float slabEdges=1.-smoothstep(.0,.045,min(joint.x,joint.y));
     pavement-=slab*slabEdges*.085*fade;
@@ -222,7 +225,8 @@ function textureDetail(mat,wall=false){
       float slots=step(.4,fract((track.y+track.x)*.88));
       diffuseColor.rgb=mix(vec3(.30,.085,.05),vec3(.04,.029,.021),slots*fade);
     }`}
-   diffuseColor.rgb*=variation;`)
+   diffuseColor.rgb*=variation;
+   }`)
   if(!wall)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     if(twilight>.01){
      vec2 pitchOffset=modelP.xz-vec2(229.5,-149.7);
